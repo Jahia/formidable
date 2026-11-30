@@ -179,7 +179,7 @@ Declared by `formidable-quarantine`, under the prefix `fmdbqmix`
 
 | Mixin | Use | What it says | Read by | Carried by |
 |---|---|---|---|---|
-| `fmdbqmix:quarantineSite` | site setting, `extends = jnt:virtualsite` | The settings of the quarantine on a site, in the site settings of a site that has the module. `retentionDays` (long) lowers the retention of the completed and rejected held submissions of the site, in days: a value above the setting of the platform, or a negative one, is ignored. | `JcrQuarantineSites` (in the default workspace), for `QuarantineRetention` and the scheduled purge ([The scheduled purge](quarantine.md#the-scheduled-purge)) | a site, when its administrator sets the retention |
+| `fmdbqmix:quarantineSite` | site setting, `extends = jnt:virtualsite` | The settings of the quarantine on a site, in the site settings of a site that has the module. `retentionDays` (long) lowers the retention of the completed and rejected held submissions of the site, in days: a value above the setting of the platform, or a negative one, is ignored. `digestAddresses` (string, multiple) receives the review digest: one e-mail address per value, which the editor checks; empty sends none. | `JcrQuarantineSites` (in the default workspace), for `QuarantineRetention` and the scheduled purge ([The scheduled purge](quarantine.md#the-scheduled-purge)); `JcrDigestSources` (in the default workspace), for the review digest ([The review digest](quarantine.md#the-review-digest)) | a site, when its administrator sets the retention or the addresses of the digest |
 
 ## Field settings
 
