@@ -385,6 +385,59 @@ class QuarantineRunLockTest {
     }
 
     @Test
+    void theDigestOfThePassGoesOutOnceTheLocksAreReleased() throws Exception {
+        holdSubmissions(2);
+        QuarantineRun run = newRun(600, Duration.ZERO);
+        run.setDigest(report -> {
+            assertFalse(siteLocks.of(SITE).isLocked(), "the digest is sent under the lock of the site");
+            lock.calls.add("digest " + report.processed().size());
+        });
+
+        run.tryRun(SITE, null, false).orElseThrow();
+
+        assertEquals(List.of("take " + SITE, "release " + SITE, "digest 2"), lock.calls);
+    }
+
+    @Test
+    void aPassThatLostItsLeaseSendsTheDigestOfWhatItDidBeforeTheStop() {
+        holdSubmissions(4);
+        lock.lostAfter = 1;
+        QuarantineRun run = newRun(240, Duration.ofSeconds(70));
+        run.setDigest(report -> lock.calls.add("digest " + report.processed().size()));
+
+        assertThrows(PassStoppedException.class, () -> run.tryRun(SITE, null, false));
+
+        assertEquals(List.of("release " + SITE, "digest 2"), lock.calls.subList(lock.calls.size() - 2,
+                lock.calls.size()));
+    }
+
+    @Test
+    void aSiteThatAnotherRunHoldsSendsNoDigest() throws Exception {
+        holdSubmissions(1);
+        lock.heldElsewhere.add(SITE);
+        QuarantineRun run = newRun(600, Duration.ZERO);
+        run.setDigest(report -> lock.calls.add("digest"));
+
+        run.tryRun(SITE, null, false);
+
+        assertFalse(lock.calls.contains("digest"));
+    }
+
+    @Test
+    void aDigestThatFailsNeverFailsTheRun() throws Exception {
+        Held held = stores.hold(FORM, "VERDICT:PASS\nA note");
+        QuarantineRun run = newRun(600, Duration.ZERO);
+        run.setDigest(report -> {
+            throw new IllegalStateException("the mail service is down");
+        });
+
+        RunReport report = run.tryRun(SITE, null, false).orElseThrow();
+
+        assertEquals(1, report.processed().size());
+        assertEquals(HeldStates.NEEDS_REVIEW, held.state);
+    }
+
+    @Test
     void runNowNamesAStoppedPassAndCarriesItsReport() {
         holdSubmissions(4);
         lock.lostAfter = 1;

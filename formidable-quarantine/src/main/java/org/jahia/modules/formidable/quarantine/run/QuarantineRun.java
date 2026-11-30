@@ -8,6 +8,7 @@ import org.jahia.modules.formidable.quarantine.api.QuarantineRunStoppedException
 import org.jahia.modules.formidable.quarantine.api.QuarantineRunner;
 import org.jahia.modules.formidable.quarantine.api.RunReport;
 import org.jahia.modules.formidable.quarantine.api.RunnerSettings;
+import org.jahia.modules.formidable.quarantine.digest.ReviewDigest;
 import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.AuditRecord;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
@@ -53,6 +54,9 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p>A submission is due when its state is {@code held}, or {@code checking} with no next attempt or a next attempt
  * that is not in the future. A run that ignores the schedule takes every submission in one of these two states.</p>
+ *
+ * <p>Once a pass released its locks, it hands its report to the {@link ReviewDigest}, a pass that stopped on a lost
+ * lease included: only the server that ran the pass sends its digest.</p>
  */
 @Component(service = {QuarantineRun.class, QuarantineRunner.class}, configurationPid = QuarantineRun.PID,
         immediate = true)
@@ -79,6 +83,7 @@ public class QuarantineRun implements QuarantineRunner {
     private DeferredActions actions;
     private RunLock runLock;
     private SiteLocks siteLocks = new SiteLocks();
+    private ReviewDigest digest = ReviewDigest.NONE;
 
     public QuarantineRun() {
         this(new JcrCheckList(), new JcrFormPolicies(), Clock.systemUTC());
@@ -119,6 +124,12 @@ public class QuarantineRun implements QuarantineRunner {
     @Reference
     public void setSiteLocks(SiteLocks siteLocks) {
         this.siteLocks = siteLocks;
+    }
+
+    /** The review digest that a pass sends once it released its locks; a test that sets none sends nothing. */
+    @Reference
+    public void setDigest(ReviewDigest digest) {
+        this.digest = digest;
     }
 
     /** Every qualifier of the platform, matched to a check node by its node type. */
@@ -222,6 +233,32 @@ public class QuarantineRun implements QuarantineRunner {
      *                              report of the submissions processed before the stop
      */
     public Optional<RunReport> tryRun(String siteKey, String formId, boolean ignoreSchedule)
+            throws QuarantineStoreException {
+        Optional<RunReport> report;
+        try {
+            report = locked(siteKey, formId, ignoreSchedule);
+        } catch (PassStoppedException e) {
+            // what the pass did before it stopped is done: its digest goes out, and the rest waits for the next holder
+            sendDigest(e.report());
+            throw e;
+        }
+        report.ifPresent(this::sendDigest);
+        return report;
+    }
+
+    /** Sends the digest of a pass, after the locks: a failure to send is logged, and never fails the run. */
+    private void sendDigest(RunReport report) {
+        try {
+            digest.afterRun(report);
+        } catch (RuntimeException e) {
+            if (log.isWarnEnabled()) {
+                log.warn("Review digest of site {}: failed with {}, the run is not affected", report.siteKey(),
+                        e.getClass().getName());
+            }
+        }
+    }
+
+    private Optional<RunReport> locked(String siteKey, String formId, boolean ignoreSchedule)
             throws QuarantineStoreException {
         if (!siteLocks.tryLock(siteKey, SiteLocks.OPERATION_WAIT)) {
             log.info("Run of the quarantine of site {} skipped: a run or an operation of this server holds it",
