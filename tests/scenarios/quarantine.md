@@ -15,6 +15,8 @@ order.
 
 Specs:
 
+- `tests/cypress/e2e/quarantine/88-quarantine-digest.cy.ts` covers Q50 to Q54:
+  the review digest and its address list.
 - `tests/cypress/e2e/quarantine/89-quarantine-ui.cy.ts` covers Q45 to Q48:
   the manager screen in jContent.
 - `tests/cypress/e2e/quarantine/90-quarantine-graphql.cy.ts` covers Q32 to
@@ -1044,6 +1046,76 @@ test site.
 
 ---
 
+## The review digest
+
+Spec `88-quarantine-digest.cy.ts`. The spec enables the quarantine test module
+on the site, and sets the addresses of the digest in the site settings
+(`digestAddresses` of `fmdbqmix:quarantineSite`) to an address of its own for
+each test. A form with no check sends its submission to review at the run. The
+spec reads the digest in the mailbox, as root.
+
+### Q50 — A run that sends a submission to review mails one digest
+
+**Steps:**
+1. Set the addresses of the digest to a new address.
+2. Create and publish a form with the switch on, no check, and Save to JCR in
+   "Actions after release".
+3. Submit the form as a guest, with a value and a text file.
+4. "Run now" on the form.
+
+**Expected:**
+- The submission is in `needsReview` after the run
+- The address receives one e-mail, whose subject names the site and 1 submission
+- The e-mail names the title of the form and a reason code, and links the
+  manager screen of the site
+- Neither body holds the submitted value, the name of the file or its text
+
+### Q51 — A run that sends no submission to review mails nothing
+
+**Steps:**
+1. Set the addresses of the digest to a new address.
+2. Hold a submission on a form whose allow-list check passes the file, and
+   "run now": it is released.
+3. Hold a submission on a form with no check, and "run now": it goes to review.
+
+**Expected:**
+- The address receives one e-mail, the digest of the second run
+- That e-mail does not name the form of the released submission
+
+### Q52 — A site with no address gets no digest
+
+**Steps:**
+1. Remove the addresses of the digest.
+2. Hold a submission on a form with no check, and "run now": it goes to review.
+3. Set the addresses of the digest to a new address, then hold and run a second
+   form the same way.
+
+**Expected:**
+- The address receives the digest of the second form
+- No e-mail of the mailbox names the first form
+
+### Q53 — The digest escapes the title of a form
+
+**Steps:**
+1. Set the addresses of the digest to a new address.
+2. Hold a submission on a form with no check whose title holds HTML markup, a
+   `&` and a `"`, and "run now".
+
+**Expected:**
+- The HTML body of the digest holds the title escaped, and never its markup
+
+### Q54 — The site settings refuse a value that is not an e-mail address
+
+**Steps:**
+1. Set the addresses of the digest to a new address.
+2. Save the addresses again with that address and the value `not an address`.
+
+**Expected:**
+- The save is refused with an error
+- The addresses of the digest are still the one new address
+
+---
+
 ## Coverage map
 
 | Scenario | Proves |
@@ -1086,3 +1158,8 @@ test site.
 | Q47 | a release or a reject never runs by accident from the keyboard |
 | Q48 | a manager sees which fields of a submission are sensitive |
 | Q49 | a held submission is checked on schedule, with no request of a user |
+| Q50 | the addresses of a site learn that submissions wait for review, and the e-mail carries nothing that the submitter sent |
+| Q51 | a run that sends nothing to review mails nothing |
+| Q52 | a site with no address gets no e-mail |
+| Q53 | a title that an editor wrote cannot inject markup into the digest |
+| Q54 | no value that is not an e-mail address enters the address list of the digest |

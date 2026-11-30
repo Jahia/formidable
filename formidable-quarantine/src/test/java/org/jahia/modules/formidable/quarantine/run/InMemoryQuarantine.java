@@ -187,6 +187,9 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
 
     @Override
     public List<HeldRecord> list(String siteKey, String formId) throws QuarantineStoreException {
+        if (formId.equals(unlistable)) {
+            throw new QuarantineStoreException("the held submissions of the form cannot be listed");
+        }
         List<HeldRecord> records = new ArrayList<>();
         for (Held one : held.values()) {
             if (one.formId.equals(formId)) {
@@ -234,6 +237,9 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
 
     /** Runs once, before the next state write: another run or operation that moves the submission first. */
     public Runnable beforeStateWrite;
+
+    /** The form whose held submissions cannot be listed, as a repository that fails mid-pass. */
+    public String unlistable;
 
     /** The time setState writes as the last change. */
     public Instant changedAt = Instant.parse("2026-11-19T12:00:00Z");

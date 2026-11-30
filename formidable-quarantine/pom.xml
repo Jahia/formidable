@@ -114,6 +114,19 @@
             <artifactId>quartz</artifactId>
             <scope>provided</scope>
         </dependency>
+        <!-- The review digest sends through the mail service of Jahia: its overloads of sendMessage name a type of
+             Spring, which the compiler reads to choose one. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context-support</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- Mockito needs the types that the mail service of Jahia names in its methods (javax.mail) to mock it. -->
+        <dependency>
+            <groupId>com.sun.mail</groupId>
+            <artifactId>javax.mail</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- Mockito needs the supertypes of the Jahia types it mocks (org.apache.commons.lang.mutable). -->
         <dependency>
             <groupId>commons-lang</groupId>

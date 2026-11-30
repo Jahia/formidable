@@ -8,6 +8,7 @@ import org.jahia.modules.formidable.quarantine.api.QuarantineRunStoppedException
 import org.jahia.modules.formidable.quarantine.api.QuarantineRunner;
 import org.jahia.modules.formidable.quarantine.api.RunReport;
 import org.jahia.modules.formidable.quarantine.api.RunnerSettings;
+import org.jahia.modules.formidable.quarantine.digest.ReviewDigest;
 import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.AuditRecord;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
@@ -53,6 +54,9 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p>A submission is due when its state is {@code held}, or {@code checking} with no next attempt or a next attempt
  * that is not in the future. A run that ignores the schedule takes every submission in one of these two states.</p>
+ *
+ * <p>Once a pass released its locks, it hands its report to the {@link ReviewDigest}, a pass that stopped on a lost
+ * lease or failed included: only the server that ran the pass sends its digest.</p>
  */
 @Component(service = {QuarantineRun.class, QuarantineRunner.class}, configurationPid = QuarantineRun.PID,
         immediate = true)
@@ -65,8 +69,6 @@ public class QuarantineRun implements QuarantineRunner {
     public static final String PID = "org.jahia.modules.formidable.quarantine.run";
     /** How long the lock of the run of a site stays held after a server stopped without releasing it. */
     static final Duration DEFAULT_LEASE = Duration.ofMinutes(10);
-    /** The error of a submission that another run or an operation moved under the pass. */
-    static final String MOVED = "moved by another run or operation";
 
     private final CheckList checkList;
     private final FormPolicies policies;
@@ -79,6 +81,7 @@ public class QuarantineRun implements QuarantineRunner {
     private DeferredActions actions;
     private RunLock runLock;
     private SiteLocks siteLocks = new SiteLocks();
+    private final AtomicReference<ReviewDigest> digest = new AtomicReference<>(ReviewDigest.NONE);
 
     public QuarantineRun() {
         this(new JcrCheckList(), new JcrFormPolicies(), Clock.systemUTC());
@@ -119,6 +122,19 @@ public class QuarantineRun implements QuarantineRunner {
     @Reference
     public void setSiteLocks(SiteLocks siteLocks) {
         this.siteLocks = siteLocks;
+    }
+
+    /**
+     * The review digest that a pass sends once it released its locks. It is optional: a digest that is missing, or whose
+     * component failed to start, sends nothing and never stops the run.
+     */
+    @Reference(cardinality = ReferenceCardinality.OPTIONAL, policy = ReferencePolicy.DYNAMIC, unbind = "unsetDigest")
+    public void setDigest(ReviewDigest digest) {
+        this.digest.set(digest);
+    }
+
+    public void unsetDigest(ReviewDigest digest) {
+        this.digest.compareAndSet(digest, ReviewDigest.NONE);
     }
 
     /** Every qualifier of the platform, matched to a check node by its node type. */
@@ -220,9 +236,39 @@ public class QuarantineRun implements QuarantineRunner {
      *         nothing was read
      * @throws PassStoppedException when the pass lost the lock of the run of its site and stopped: it carries the
      *                              report of the submissions processed before the stop
+     * @throws QuarantineStoreException when the pass failed: the digest of the submissions it processed before the
+     *                                  failure still goes out
      */
     public Optional<RunReport> tryRun(String siteKey, String formId, boolean ignoreSchedule)
             throws QuarantineStoreException {
+        List<RunReport.Processed> processed = new ArrayList<>();
+        Optional<RunReport> report;
+        try {
+            report = locked(siteKey, formId, ignoreSchedule, processed);
+        } catch (QuarantineStoreException | RuntimeException e) {
+            // what the pass did before it stopped or failed is done: its digest goes out, the rest waits for a next pass
+            sendDigest(new RunReport(siteKey, formId, processed));
+            throw e;
+        }
+        report.ifPresent(this::sendDigest);
+        return report;
+    }
+
+    /** Sends the digest of a pass, after the locks: a failure to send is logged, and never fails the run. */
+    private void sendDigest(RunReport report) {
+        ReviewDigest current = digest.get();
+        try {
+            current.afterRun(report);
+        } catch (RuntimeException e) {
+            if (log.isWarnEnabled()) {
+                log.warn("Review digest of site {}: failed with {}, the run is not affected", report.siteKey(),
+                        e.getClass().getName());
+            }
+        }
+    }
+
+    private Optional<RunReport> locked(String siteKey, String formId, boolean ignoreSchedule,
+            List<RunReport.Processed> processed) throws QuarantineStoreException {
         if (!siteLocks.tryLock(siteKey, SiteLocks.OPERATION_WAIT)) {
             log.info("Run of the quarantine of site {} skipped: a run or an operation of this server holds it",
                     siteKey);
@@ -237,7 +283,7 @@ public class QuarantineRun implements QuarantineRunner {
             }
             try {
                 return Optional.of(pass(siteKey, formId, ignoreSchedule,
-                        new LeaseKeeper(taken.get(), leaseLength, clock)));
+                        new LeaseKeeper(taken.get(), leaseLength, clock), processed));
             } finally {
                 taken.get().release();
             }
@@ -246,14 +292,14 @@ public class QuarantineRun implements QuarantineRunner {
         }
     }
 
-    private RunReport pass(String siteKey, String formId, boolean ignoreSchedule, LeaseKeeper runLease)
-            throws QuarantineStoreException {
+    /** Runs the pass, adding each submission it processed to {@code processed}, which a caller reads after a failure. */
+    private RunReport pass(String siteKey, String formId, boolean ignoreSchedule, LeaseKeeper runLease,
+            List<RunReport.Processed> processed) throws QuarantineStoreException {
         Instant now = clock.instant();
         RunSettings current = settings.get();
         SubmissionRun submissionRun = new SubmissionRun(store, checkStore, checkList, qualifiers::get, release(),
                 new SubmissionRun.PassContext(current, clock, runLease::kept));
         List<String> forms = formId == null ? checkStore.forms(siteKey) : List.of(formId);
-        List<RunReport.Processed> processed = new ArrayList<>();
         try {
             for (String form : forms) {
                 for (HeldRecord heldRecord : store.list(siteKey, form)) {
@@ -293,7 +339,8 @@ public class QuarantineRun implements QuarantineRunner {
             if (log.isInfoEnabled()) {
                 log.info("Held submission {}: moved by another run or operation, the pass skips it", held.path());
             }
-            return new RunReport.Processed(held.path(), held.formId(), held.state(), stateOf(held.path()), MOVED);
+            return new RunReport.Processed(held.path(), held.formId(), held.state(), stateOf(held.path()),
+                    RunReport.Processed.MOVED);
         } catch (QuarantineStoreException | RepositoryException e) {
             log.warn("Held submission {}: the run failed, the pass goes on: {}", held.path(), e.toString());
             return failed(held, e.getClass().getSimpleName() + ": " + e.getMessage());
