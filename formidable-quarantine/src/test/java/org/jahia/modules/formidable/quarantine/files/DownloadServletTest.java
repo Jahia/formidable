@@ -35,13 +35,18 @@ import static org.mockito.Mockito.when;
  */
 class DownloadServletTest {
 
+    private static final String SITE_FIELD = "site";
+    private static final String ID_FIELD = "id";
+    private static final String ITEM_FIELD = "item";
     private static final String SITE = "siteA";
     private static final String ID = "6a1f0c3e-0000-4000-8000-000000000001/2026/11/19/held-00000000-0000-4000-8000-000000000000";
     private static final String ITEM = "item0";
-    private static final String BODY = new JSONObject().put("site", SITE).put("id", ID).put("item", ITEM).toString();
+    private static final String BODY = new JSONObject().put(SITE_FIELD, SITE).put(ID_FIELD,ID).put(ITEM_FIELD, ITEM).toString();
     private static final byte[] BYTES = "the bytes of the file".getBytes(StandardCharsets.UTF_8);
     /** A file name of the submitter: a value that no answer of a refusal may quote. */
     private static final String FILE_NAME = "claim.pdf";
+    private static final String UNSUPPORTED = "UNSUPPORTED_MEDIA_TYPE";
+    private static final String ERROR = "error";
 
     private DownloadServlet servlet;
     private FileDownloads downloads;
@@ -123,7 +128,7 @@ class DownloadServletTest {
     void aRequestThatTheApiFilterDoesNotAdmitIsRefused() throws Exception {
         when(permissions.hasPermission(anyMap())).thenReturn(false);
 
-        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN");
+        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
         verify(permissions).hasPermission(Map.of("api", DownloadServlet.API));
     }
 
@@ -131,28 +136,28 @@ class DownloadServletTest {
     void aRequestWithoutTheHeaderOfTheScreenIsRefused() throws Exception {
         when(req.getHeader(DownloadServlet.HEADER)).thenReturn(null);
 
-        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN");
+        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
     }
 
     @Test
     void aRequestWithAnotherValueOfTheHeaderIsRefused() throws Exception {
         when(req.getHeader(DownloadServlet.HEADER)).thenReturn("XMLHttpRequest");
 
-        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN");
+        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
     }
 
     @Test
     void aCrossSiteRequestIsRefused() throws Exception {
         when(req.getHeader(DownloadServlet.FETCH_SITE)).thenReturn("cross-site");
 
-        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN");
+        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
     }
 
     @Test
     void aRequestOfASiblingSiteIsRefused() throws Exception {
         when(req.getHeader(DownloadServlet.FETCH_SITE)).thenReturn("same-site");
 
-        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN");
+        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
     }
 
     @Test
@@ -169,7 +174,7 @@ class DownloadServletTest {
     void aFormPostIsRefused() throws Exception {
         when(req.getContentType()).thenReturn("application/x-www-form-urlencoded");
 
-        assertRefusedBefore(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE");
+        assertRefusedBefore(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED);
     }
 
     @Test
@@ -177,36 +182,36 @@ class DownloadServletTest {
         // a browser sends text/plain;application/json cross-site with no preflight: its essence is text/plain
         when(req.getContentType()).thenReturn("text/plain;application/json");
 
-        assertRefusedBefore(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE");
+        assertRefusedBefore(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED);
     }
 
     @Test
     void aRequestWithNoMediaTypeIsRefused() throws Exception {
         when(req.getContentType()).thenReturn(null);
 
-        assertRefusedBefore(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE");
+        assertRefusedBefore(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED);
     }
 
     @Test
     void aBodyThatIsNotJsonIsRefused() throws Exception {
         body("site=siteA");
 
-        assertRefusedBefore(HttpServletResponse.SC_BAD_REQUEST, "BAD_REQUEST");
+        assertRefusedBefore(HttpServletResponse.SC_BAD_REQUEST, DownloadServlet.BAD_REQUEST);
     }
 
     @Test
     void aBodyWithoutTheItemIsRefused() throws Exception {
-        body(new JSONObject().put("site", SITE).put("id", ID).toString());
+        body(new JSONObject().put(SITE_FIELD, SITE).put(ID_FIELD,ID).toString());
 
-        assertRefusedBefore(HttpServletResponse.SC_BAD_REQUEST, "BAD_REQUEST");
+        assertRefusedBefore(HttpServletResponse.SC_BAD_REQUEST, DownloadServlet.BAD_REQUEST);
     }
 
     @Test
     void aBodyAboveTheLimitIsRefused() throws Exception {
-        body(new JSONObject().put("site", SITE).put("id", "x".repeat(DownloadServlet.MAX_BODY)).put("item", ITEM)
+        body(new JSONObject().put(SITE_FIELD, SITE).put(ID_FIELD,"x".repeat(DownloadServlet.MAX_BODY)).put(ITEM_FIELD, ITEM)
                 .toString());
 
-        assertRefusedBefore(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "BAD_REQUEST");
+        assertRefusedBefore(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, DownloadServlet.BAD_REQUEST);
     }
 
     /** A refusal of the download: its status, its code and its fixed message, with no file name. */
@@ -220,7 +225,7 @@ class DownloadServletTest {
         verify(resp, never()).setHeader(eq("Content-Disposition"), anyString());
         JSONObject answer = answer();
         assertEquals(reason.name(), answer.getString(DownloadServlet.CODE));
-        assertEquals(reason.message(), answer.getString("error"));
+        assertEquals(reason.message(), answer.getString(ERROR));
         assertFalse(written.toString().contains(FILE_NAME));
         assertEquals(0, sent.size(), "no byte");
     }
@@ -257,8 +262,8 @@ class DownloadServletTest {
         servlet.doPost(req, resp);
 
         verify(resp).setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        assertEquals("FAILED", answer().getString(DownloadServlet.CODE));
-        assertEquals(DownloadServlet.FAILED, answer().getString("error"));
+        assertEquals(DownloadServlet.FAILED_CODE, answer().getString(DownloadServlet.CODE));
+        assertEquals(DownloadServlet.FAILED, answer().getString(ERROR));
         assertEquals(0, sent.size());
     }
 }

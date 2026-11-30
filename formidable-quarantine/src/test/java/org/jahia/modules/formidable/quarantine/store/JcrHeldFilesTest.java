@@ -32,6 +32,7 @@ class JcrHeldFilesTest {
     private static final String HELD_PATH = "/sites/siteA/formidable-quarantine/"
             + "6a1f0c3e-0000-4000-8000-000000000001/2026/11/19/held-1";
     private static final byte[] BYTES = "the bytes".getBytes(StandardCharsets.UTF_8);
+    private static final String ITEM = "item0";
 
     private JCRSessionWrapper session;
     private JCRNodeWrapper held;
@@ -47,8 +48,8 @@ class JcrHeldFilesTest {
         when(session.nodeExists(HELD_PATH)).thenReturn(true);
         when(session.getNode(HELD_PATH)).thenReturn(held);
         when(held.isNodeType(QuarantineTree.HELD_TYPE)).thenReturn(true);
-        when(held.hasNode("item0")).thenReturn(true);
-        when(held.getNode("item0")).thenReturn(item);
+        when(held.hasNode(ITEM)).thenReturn(true);
+        when(held.getNode(ITEM)).thenReturn(item);
         when(item.isNodeType(QuarantineTree.ITEM_TYPE)).thenReturn(true);
         string(held, QuarantineTree.SITE_KEY, "siteA");
         string(held, QuarantineTree.FORM_ID, "6a1f0c3e-0000-4000-8000-000000000001");
@@ -88,7 +89,7 @@ class JcrHeldFilesTest {
     void theStateTheRecordAndTheBytesAreReadInOneSession() throws Exception {
         Binary binary = binary();
 
-        HeldFile file = files.read(HELD_PATH, "item0").orElseThrow();
+        HeldFile file = files.read(HELD_PATH, ITEM).orElseThrow();
 
         assertEquals("siteA", file.siteKey());
         assertEquals(HeldStates.NEEDS_REVIEW, file.state());
@@ -101,7 +102,7 @@ class JcrHeldFilesTest {
 
     @Test
     void anItemWhoseBytesWereDeletedHasNoBytes() throws Exception {
-        HeldFile file = files.read(HELD_PATH, "item0").orElseThrow();
+        HeldFile file = files.read(HELD_PATH, ITEM).orElseThrow();
 
         assertFalse(file.bytesPresent());
     }
@@ -110,16 +111,16 @@ class JcrHeldFilesTest {
     void aPathOrAnItemThatNamesNoHeldFileIsEmpty() throws Exception {
         assertEquals(Optional.empty(), files.read(HELD_PATH, "item1"));
         assertEquals(Optional.empty(), files.read(HELD_PATH, null));
-        assertEquals(Optional.empty(), files.read("/sites/siteA/other", "item0"));
+        assertEquals(Optional.empty(), files.read("/sites/siteA/other", ITEM));
         when(item.isNodeType(QuarantineTree.ITEM_TYPE)).thenReturn(false);
-        assertEquals(Optional.empty(), files.read(HELD_PATH, "item0"));
+        assertEquals(Optional.empty(), files.read(HELD_PATH, ITEM));
     }
 
     @Test
     void aReadThatAnotherSessionInterruptsIsAStaleState() {
         failure = new InvalidItemStateException("removed");
 
-        assertThrows(StaleStateException.class, () -> files.read(HELD_PATH, "item0"));
+        assertThrows(StaleStateException.class, () -> files.read(HELD_PATH, ITEM));
     }
 
     @Test
@@ -127,7 +128,7 @@ class JcrHeldFilesTest {
         failure = new RepositoryException("the repository is down");
 
         QuarantineStoreException thrown = assertThrows(QuarantineStoreException.class,
-                () -> files.read(HELD_PATH, "item0"));
+                () -> files.read(HELD_PATH, ITEM));
         assertFalse(thrown instanceof StaleStateException);
     }
 }

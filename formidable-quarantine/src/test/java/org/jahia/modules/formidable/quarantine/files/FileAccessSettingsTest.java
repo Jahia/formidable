@@ -19,6 +19,10 @@ class FileAccessSettingsTest {
 
     private static final String SITE = "siteA";
     private static final String FORM = "6a1f0c3e-0000-4000-8000-000000000001";
+    private static final String DOWNLOAD = "download";
+    private static final String NONE = "none";
+    private static final String FILE_ACCESS = "fileAccess";
+    private static final String DOWN = "the repository is down";
 
     /** The stored settings of the site and of the form, and the reads they answered. */
     private static final class FakeLevels implements FileAccessSettings.Levels {
@@ -31,7 +35,7 @@ class FileAccessSettingsTest {
         public String site(String siteKey) throws RepositoryException {
             reads.add("site " + siteKey);
             if (failing) {
-                throw new RepositoryException("the repository is down");
+                throw new RepositoryException(DOWN);
             }
             return site;
         }
@@ -40,7 +44,7 @@ class FileAccessSettingsTest {
         public Optional<String> form(String siteKey, String formId) throws RepositoryException {
             reads.add("form " + formId);
             if (failing) {
-                throw new RepositoryException("the repository is down");
+                throw new RepositoryException(DOWN);
             }
             return form;
         }
@@ -50,7 +54,7 @@ class FileAccessSettingsTest {
 
     private FileAccessSettings settings(String platform) {
         FileAccessSettings settings = new FileAccessSettings(levels);
-        settings.configure(Configs.of(FileAccessConfig.class, Map.of("fileAccess", platform)));
+        settings.configure(Configs.of(FileAccessConfig.class, Map.of(FILE_ACCESS,platform)));
         return settings;
     }
 
@@ -58,8 +62,8 @@ class FileAccessSettingsTest {
     void theDefaultOfThePlatformIsNoneAndNoSiteOrFormRaisesIt() {
         FileAccessSettings settings = new FileAccessSettings(levels);
         settings.configure(Configs.of(FileAccessConfig.class, Map.of()));
-        levels.site = "download";
-        levels.form = Optional.of("download");
+        levels.site = DOWNLOAD;
+        levels.form = Optional.of(DOWNLOAD);
 
         assertEquals(FileAccess.NONE, settings.platform());
         assertEquals(FileAccess.NONE, settings.ofSite(SITE));
@@ -69,7 +73,7 @@ class FileAccessSettingsTest {
 
     @Test
     void thePlatformValueAppliesWhenTheSiteAndTheFormInherit() {
-        FileAccessSettings settings = settings("download");
+        FileAccessSettings settings = settings(DOWNLOAD);
 
         assertEquals(FileAccess.DOWNLOAD, settings.ofSite(SITE));
         assertEquals(FileAccess.DOWNLOAD, settings.ofForm(SITE, FORM));
@@ -77,9 +81,9 @@ class FileAccessSettingsTest {
 
     @Test
     void aSiteLowersTheValueForEveryFormOfIt() {
-        FileAccessSettings settings = settings("download");
-        levels.site = "none";
-        levels.form = Optional.of("download");
+        FileAccessSettings settings = settings(DOWNLOAD);
+        levels.site = NONE;
+        levels.form = Optional.of(DOWNLOAD);
 
         assertEquals(FileAccess.NONE, settings.ofSite(SITE));
         assertEquals(FileAccess.NONE, settings.ofForm(SITE, FORM), "a form cannot raise the value of its site");
@@ -87,8 +91,8 @@ class FileAccessSettingsTest {
 
     @Test
     void aFormLowersTheValueForItselfAlone() {
-        FileAccessSettings settings = settings("download");
-        levels.form = Optional.of("none");
+        FileAccessSettings settings = settings(DOWNLOAD);
+        levels.form = Optional.of(NONE);
 
         assertEquals(FileAccess.DOWNLOAD, settings.ofSite(SITE));
         assertEquals(FileAccess.NONE, settings.ofForm(SITE, FORM));
@@ -102,7 +106,7 @@ class FileAccessSettingsTest {
     @Test
     void aStoredValueThatIsNoValueReadsAsNone() {
         assertEquals(FileAccess.NONE, settings("inline").platform());
-        FileAccessSettings settings = settings("download");
+        FileAccessSettings settings = settings(DOWNLOAD);
         levels.form = Optional.of("inline");
 
         assertEquals(FileAccess.NONE, settings.ofForm(SITE, FORM));
@@ -110,7 +114,7 @@ class FileAccessSettingsTest {
 
     @Test
     void anIdentifierThatNamesNoFormOfTheSiteIsNone() {
-        FileAccessSettings settings = settings("download");
+        FileAccessSettings settings = settings(DOWNLOAD);
         levels.form = Optional.empty();
 
         assertEquals(FileAccess.NONE, settings.ofForm(SITE, FORM));
@@ -118,7 +122,7 @@ class FileAccessSettingsTest {
 
     @Test
     void aSettingThatCannotBeReadFailsClosed() {
-        FileAccessSettings settings = settings("download");
+        FileAccessSettings settings = settings(DOWNLOAD);
         levels.failing = true;
 
         assertEquals(FileAccess.NONE, settings.ofSite(SITE));
@@ -127,8 +131,8 @@ class FileAccessSettingsTest {
 
     @Test
     void aChangeOfThePlatformValueAppliesAtOnce() {
-        FileAccessSettings settings = settings("download");
-        settings.configure(Configs.of(FileAccessConfig.class, Map.of("fileAccess", "none")));
+        FileAccessSettings settings = settings(DOWNLOAD);
+        settings.configure(Configs.of(FileAccessConfig.class, Map.of(FILE_ACCESS,NONE)));
 
         assertEquals(FileAccess.NONE, settings.ofForm(SITE, FORM));
     }

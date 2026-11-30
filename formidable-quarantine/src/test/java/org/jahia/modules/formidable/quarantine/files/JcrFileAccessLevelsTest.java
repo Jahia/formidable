@@ -25,6 +25,7 @@ class JcrFileAccessLevelsTest {
 
     private static final String SITE = "siteA";
     private static final String FORM = "6a1f0c3e-0000-4000-8000-000000000001";
+    private static final String NONE = "none";
 
     private final JCRSessionWrapper session = mock(JCRSessionWrapper.class);
     private final JCRNodeWrapper site = mock(JCRNodeWrapper.class);
@@ -49,14 +50,14 @@ class JcrFileAccessLevelsTest {
     @Test
     void theSiteSettingIsReadOnASiteWithTheMixin() throws Exception {
         when(site.isNodeType(JcrQuarantineSites.SITE_MIXIN)).thenReturn(true);
-        setting(site, "none");
+        setting(site, NONE);
 
-        assertEquals("none", JcrFileAccessLevels.siteSetting(session, SITE));
+        assertEquals(NONE, JcrFileAccessLevels.siteSetting(session, SITE));
     }
 
     @Test
     void aSiteWithoutTheMixinOrTheSettingOrNodeSetsNone() throws Exception {
-        setting(site, "none");
+        setting(site, NONE);
         assertNull(JcrFileAccessLevels.siteSetting(session, SITE), "no mixin");
         assertNull(JcrFileAccessLevels.siteSetting(session, "otherSite"), "no node");
     }
@@ -64,9 +65,9 @@ class JcrFileAccessLevelsTest {
     @Test
     void theFormSettingIsReadOnAFormOfTheSiteWithThePolicy() throws Exception {
         when(form.isNodeType(JcrFileAccessLevels.POLICY_MIXIN)).thenReturn(true);
-        setting(form, "none");
+        setting(form, NONE);
 
-        assertEquals(Optional.of("none"), JcrFileAccessLevels.formSetting(session, SITE, FORM));
+        assertEquals(Optional.of(NONE), JcrFileAccessLevels.formSetting(session, SITE, FORM));
     }
 
     @Test

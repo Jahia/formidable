@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 
 import javax.jcr.RepositoryException;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The file access of the quarantine, an OSGi service: the platform value of the PID {@value #PID} is the ceiling, the
@@ -43,7 +44,7 @@ public class FileAccessSettings implements FileAccessSource {
     }
 
     private final Levels levels;
-    private volatile FileAccess platform = FileAccess.NONE;
+    private final AtomicReference<FileAccess> platform = new AtomicReference<>(FileAccess.NONE);
 
     public FileAccessSettings() {
         this(new JcrFileAccessLevels());
@@ -58,18 +59,18 @@ public class FileAccessSettings implements FileAccessSource {
     public void configure(FileAccessConfig config) {
         FileAccess configured = readOrNone(config.fileAccess(), "the platform");
         // the platform inherits from nothing: an empty value is the default, none
-        platform = configured == null ? FileAccess.NONE : configured;
-        log.info("File access of the quarantine configured: fileAccess={}", platform.value());
+        platform.set(configured == null ? FileAccess.NONE : configured);
+        log.info("File access of the quarantine configured: fileAccess={}", platform.get().value());
     }
 
     /** @return the ceiling, the value of the platform */
     public FileAccess platform() {
-        return platform;
+        return platform.get();
     }
 
     @Override
     public FileAccess ofSite(String siteKey) {
-        FileAccess ceiling = platform;
+        FileAccess ceiling = platform.get();
         if (ceiling == FileAccess.NONE) {
             return FileAccess.NONE;
         }
@@ -93,7 +94,7 @@ public class FileAccessSettings implements FileAccessSource {
             if (form.isEmpty()) {
                 return FileAccess.NONE;
             }
-            return FileAccess.effective(platform, site, readOrNone(form.get(), "form " + formId));
+            return FileAccess.effective(platform.get(), site, readOrNone(form.get(), "form " + formId));
         } catch (RepositoryException | RuntimeException e) {
             log.warn("The file access of form {} of site {} cannot be read, no file is downloaded: {}", formId,
                     siteKey, e.getClass().getName());

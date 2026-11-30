@@ -2,6 +2,8 @@ package org.jahia.modules.formidable.quarantine.files;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -9,31 +11,31 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /** The effective file access: the platform is the ceiling, a site and a form only lower it, empty inherits. */
 class FileAccessTest {
 
-    /** platform, site, form, effective; "-" is an empty setting. */
-    private static final String[][] TABLE = {
-            {"NONE", "-", "-", "NONE"},
-            {"NONE", "DOWNLOAD", "-", "NONE"},
-            {"NONE", "-", "DOWNLOAD", "NONE"},
-            {"NONE", "DOWNLOAD", "DOWNLOAD", "NONE"},
-            {"DOWNLOAD", "-", "-", "DOWNLOAD"},
-            {"DOWNLOAD", "DOWNLOAD", "-", "DOWNLOAD"},
-            {"DOWNLOAD", "-", "DOWNLOAD", "DOWNLOAD"},
-            {"DOWNLOAD", "NONE", "-", "NONE"},
-            {"DOWNLOAD", "-", "NONE", "NONE"},
-            {"DOWNLOAD", "NONE", "DOWNLOAD", "NONE"},
-            {"DOWNLOAD", "DOWNLOAD", "NONE", "NONE"},
-            {"-", "DOWNLOAD", "DOWNLOAD", "NONE"}
-    };
+    private static final FileAccess N = FileAccess.NONE;
+    private static final FileAccess D = FileAccess.DOWNLOAD;
+    /** An empty setting, which inherits. */
+    private static final FileAccess X = null;
 
-    private static FileAccess of(String value) {
-        return "-".equals(value) ? null : FileAccess.valueOf(value);
-    }
+    /** platform, site, form, effective. */
+    private static final FileAccess[][] TABLE = {
+            {N, X, X, N},
+            {N, D, X, N},
+            {N, X, D, N},
+            {N, D, D, N},
+            {D, X, X, D},
+            {D, D, X, D},
+            {D, X, D, D},
+            {D, N, X, N},
+            {D, X, N, N},
+            {D, N, D, N},
+            {D, D, N, N},
+            {X, D, D, N}
+    };
 
     @Test
     void theEffectiveValueIsTheLowestAndNeverAboveThePlatform() {
-        for (String[] row : TABLE) {
-            assertEquals(FileAccess.valueOf(row[3]), FileAccess.effective(of(row[0]), of(row[1]), of(row[2])),
-                    String.join(", ", row));
+        for (FileAccess[] row : TABLE) {
+            assertEquals(row[3], FileAccess.effective(row[0], row[1], row[2]), Arrays.toString(row));
         }
     }
 
