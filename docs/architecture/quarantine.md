@@ -38,9 +38,13 @@ flowchart LR
         GQL["GraphQL API and download"]
         UI["Manager screen in jContent"]
         ALLOW["Allow-list check"]
+        DIG["Review digest"]
     end
     CHK["Check module of a customer"]
     TEST["formidable-test-module-quarantine"]
+    MAIL["Mail service of Jahia"]
+    RUN -- "hands the report of a pass" --> DIG
+    DIG -- "sends one e-mail per site" --> MAIL
     HOLD -- "implements" --> SH
     HOLD -- "writes the submission" --> STORE
     RUN -- "reads and updates" --> STORE
@@ -63,6 +67,7 @@ flowchart LR
 | Manager operations | Retry, release, resume and reject, each allowed by the state machine and written to the audit. |
 | GraphQL API and download | The API of the manager screen. A resolver checks the permission of the user on the site before every read and every operation. |
 | Manager screen | A jContent route of a site that has the module, for a user who holds `formidableQuarantineManage` on the site: the held submissions with their counts per state and their filters by state and by form, the detail of a submission, and the operations that the API allows, Release and Reject after a confirmation. It reads and changes the quarantine through the GraphQL API alone, so a user who does not manage the site sees no submission. |
+| Review digest | After a pass that moved submissions of a site to review, one e-mail to the addresses of the site settings, with no value of a submission. |
 | Allow-list check | The check that the module ships. It reads only the metadata of a file, and applies to every file. It answers `PASS` when both the extension and the MIME type of the file are on its two lists, and `FAIL` otherwise. |
 
 ## The check API
@@ -168,6 +173,7 @@ sequenceDiagram
     participant S as Quarantine store
     participant C as Checks
     participant D as DeferredActions (engine)
+    participant G as Review digest
     Q->>R: fire at the configured period
     R->>S: take the cluster lock
     R->>S: read the due submissions
@@ -185,6 +191,7 @@ sequenceDiagram
         end
     end
     R->>S: release the cluster lock
+    R->>G: hand the report of the pass, which mails the site when submissions entered review
 ```
 
 - The scheduler calls the run at the period of the configuration of the run, `periodSeconds`, 60 seconds by
@@ -198,9 +205,8 @@ sequenceDiagram
   attempt, up to `backoffCapSeconds`, one hour by default. When the attempts reach `maxAttempts`, 10 by default, the
   submission goes to review with the reason `ATTEMPTS_EXHAUSTED`.
 - A file that no check of the list applies to goes to review with the reason `FILE_WITHHELD`.
-- After a run, the module sends one review digest per site whose submissions entered `needsReview` in that run.
-  The digest goes to the addresses of the site settings. It carries the count per form and a link to the manager
-  screen, and never a value or a file name of a submission.
+- After each pass that moved submissions of a site to `needsReview`, the module sends the review digest of the
+  site ([The review digest](#the-review-digest)).
 - After `completed` or `rejected`, the store deletes the values and the bytes. The record of the submission and its
   audit stay until the retention deletes them ([The scheduled purge](#the-scheduled-purge)).
 
@@ -246,6 +252,42 @@ compare-and-set of every state move:
   release that stopped never runs beside a release under way, on any server. A retry resets the attempts, drops
   the outcomes that are not a `PASS` and moves to `checking` in one compare-and-set save, so a stale retry changes
   nothing. Any other operation relies on the compare-and-set.
+
+### The review digest
+
+After a pass of the run of a site, the module sends one e-mail to the addresses of the site settings when at least
+one submission of the pass entered `needsReview`. A pass that moved none sends nothing.
+
+- The e-mail goes to the addresses of the site settings, `digestAddresses` of `fmdbqmix:quarantineSite`. No
+  permission is checked on a recipient: the address list is the choice of whoever can edit the site settings. The
+  editor accepts only e-mail addresses. The module leaves out again a value that is not one, and an address whose
+  local part starts, ends or doubles a dot, which the mail service refuses. A site with no address gets no e-mail.
+- It names the site and the number of submissions that entered review. For each submission, it lists the title of
+  the form, the time of intake in UTC and the reason code of the decision, such as `FILE_WITHHELD`. The list stops at
+  `maxEntries` of the configuration of the digest, 50 by default, and says how many more there are.
+- It never holds a submitted value, a sensitive value, a file name, a field name or the path of a submission. The
+  title of the form and the title of the site are content that an editor wrote: the HTML body escapes them, as every
+  dynamic value.
+- A link opens the manager screen of the site in jContent. Its server is the scheme, the host and the port of
+  `serverUrl` of the configuration of the digest, else `https://` and the server name of the site. The context path
+  of Jahia follows the server. A `serverUrl` with a user is refused, so that no credential reaches an e-mail. A
+  server reached through a proxy, over `http` or on another port needs `serverUrl`. A site with no server name and
+  no `serverUrl` gets a digest with no link.
+- The subject and the body are in the default language of the site, from the resource bundle of the module, and in
+  English for a language that the module does not translate. The e-mail has a plain text body and an HTML body. A
+  form with no translation in that language is named by its node.
+- The module sends the e-mail through the mail service of Jahia. When the mail service is missing or not enabled,
+  the module sends nothing, and logs it once at INFO until an e-mail goes out again. A failure to read or to send is
+  logged, and never fails the run.
+- A pass sends its digest once it released the lock of the site and the lock of the run. So the server that ran the
+  pass sends the digest, once. A pass that stopped on a lost lease, or failed, sends the digest of the
+  submissions it moved before the stop. The submissions it did not reach wait for the next pass, which
+  sends their digest.
+- A submission that another run or an operation moved to review during the pass is not in its digest. A move to
+  review that the pass made and that then failed, on its audit for example, is in it. An operation of a manager sends
+  no digest.
+- The digest is an optional service of the run: a digest that is missing, or whose configuration fails, sends
+  nothing and never stops the run.
 
 ### The scheduled purge
 
@@ -408,6 +450,9 @@ named `formidableQuarantine(siteKey)`:
 - Spec 90 sends the mutation `operate` in the shapes that a cross-site page can forge, checks each refusal and that
   nothing changes, and sends the same mutation from a page of this server as the control.
 - No value of a submission appears in a log line or in an error message.
+- The review digest names the form, the time of intake and the reason code of a submission, and nothing that the
+  submitter wrote or sent: no value, no file name and no field name. Its HTML body escapes every dynamic value, the
+  titles that an editor wrote included ([The review digest](#the-review-digest)).
 
 ### Permissions
 
@@ -471,7 +516,7 @@ The setting `fileAccess` decides what a reviewer gets of a held file:
 
 | Level | Where | Settings |
 |---|---|---|
-| Platform | The OSGi configuration of the module | The period of the run, the back-off, the lease of the lock of the run, the retention and the period of the purge, and the ceiling of `fileAccess`. |
+| Platform | The OSGi configuration of the module | The period of the run, the back-off, the lease of the lock of the run, the retention and the period of the purge, the server of the link and the cap of the review digest, and the ceiling of `fileAccess`. |
 | Site | A property of the site | A lower `fileAccess`, a lower retention of the site (`fmdbqmix:quarantineSite`), and the addresses of the review digest. |
 | Form | The mixin `fmdbqmix:quarantinePolicy`, a switch of the form next to the quarantine switch. It applies only while the quarantine switch is on | `onFail`, the name of the scan status and its two values, `showValues`, and a lower `fileAccess`. |
 
