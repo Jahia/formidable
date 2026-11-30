@@ -366,12 +366,14 @@ class ReviewDigestSenderTest {
     }
 
     @Test
-    void aSiteThatIsGoneSendsNothing() throws Exception {
+    void aSiteThatIsGoneSendsNothingAndIsLogged() throws Exception {
         when(sources.site(SITE)).thenReturn(Optional.empty());
+        when(log.isInfoEnabled()).thenReturn(true);
 
         sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
 
         verify(mail, never()).sendMessage(any(MailMessage.class));
+        verify(log).info(contains("the site is gone"), eq(SITE), eq(1));
     }
 
     @Test
@@ -401,13 +403,16 @@ class ReviewDigestSenderTest {
     }
 
     @Test
-    void aServerUrlWithNoHttpSchemeIsLeftOutForTheServerNameOfTheSite() {
-        for (String refused : List.of("cms.example.com", "ftp://cms.example.com", "javascript:alert(1)", "http://")) {
+    void aServerUrlWithNoHttpSchemeNoHostOrAUserIsLeftOutForTheServerNameOfTheSite() {
+        for (String refused : List.of("cms.example.com", "ftp://cms.example.com", "javascript:alert(1)", "http://",
+                "https:cms.example.com", "https://cms.example.com:84a3", "https://deploy:s3cret@cms.example.com")) {
             ReviewDigestSender configured = newSender(Map.of(SERVER_URL, refused));
 
             assertEquals("https://www.digitall.example/dx/jahia/jcontent/digitall/en/apps/formidableQuarantine",
                     configured.link(SITE, site(SITE_TITLE, List.of())), refused);
         }
+        verify(log, times(7)).warn(contains("serverUrl is not an http or https URL"));
+        verify(log, never()).warn(contains("s3cret"));
     }
 
     @Test
@@ -421,6 +426,7 @@ class ReviewDigestSenderTest {
         assertFalse(message.getHtmlBody().contains("href="), message.getHtmlBody());
         assertFalse(message.getTextBody().contains("Open the quarantine"), message.getTextBody());
         assertNull(sender.link(SITE, new DigestSite(SITE_TITLE, List.of(), Locale.ENGLISH, null)));
+        verify(log, times(2)).info(contains("no link"), eq(SITE));
     }
 
     @Test

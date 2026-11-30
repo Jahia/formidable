@@ -155,7 +155,8 @@ class JcrDigestSourcesTest {
     @Test
     void aFormWithNoTranslationInTheLanguageIsNamedByItsNode() throws Exception {
         when(session.getNodeByIdentifier(FORM)).thenThrow(new ItemNotFoundException(FORM));
-        form(sessionWithNoLanguage, FORM_PATH, true, null);
+        // a session with no language reads no translation: the title it may find is not of the language
+        form(sessionWithNoLanguage, FORM_PATH, true, "Contact us");
 
         assertEquals(Optional.of("contact"), sources.formTitle(SITE, FORM, Locale.FRENCH));
         assertEquals(List.of("live fr", "live null"), opened);

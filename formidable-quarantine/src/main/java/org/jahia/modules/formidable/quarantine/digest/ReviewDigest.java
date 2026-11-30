@@ -14,7 +14,7 @@ public interface ReviewDigest {
      * Sends the digest of the pass, when at least one of its submissions entered review. It never throws for a
      * failure to read or to send: it logs it.
      *
-     * @param report what the pass did, a pass that stopped included
+     * @param report what the pass did, a pass that stopped on a lost lease or failed included
      */
     void afterRun(RunReport report);
 }

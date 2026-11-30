@@ -40,8 +40,8 @@ import java.util.regex.Pattern;
  * The review digest of the module, sent with the mail service of Jahia. After a pass of the run of a site, it sends one
  * e-mail to the addresses of the site settings when at least one submission of the pass entered {@code needsReview}:
  * the site, the count, and for each submission, up to the cap, the title of the form, the time of intake and the
- * reason code, with a link to the manager screen of the site. It never writes a value, a file name or a field of a
- * submission. A site with no address, and a mail service that is missing or off, get no e-mail; the second is logged
+ * reason code, with a link to the manager screen of the site when a server is known. It never writes a value, a file
+ * name or a field of a submission. A site with no address, and a mail service that is missing or off, get no e-mail; the second is logged
  * once at INFO until an e-mail goes out again. A failure to read or to send is logged, and never reaches the run.
  */
 @Component(service = ReviewDigest.class, configurationPid = ReviewDigestSender.PID, immediate = true)
@@ -62,6 +62,8 @@ public class ReviewDigestSender implements ReviewDigest {
             "[A-Za-z0-9_%+-]+(\\.[A-Za-z0-9_%+-]+)*@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,63}");
     /** The route of the manager screen in jContent, after the context path: the site, then the language. */
     static final String ROUTE = "/jahia/jcontent/%s/%s/apps/formidableQuarantine";
+    private static final String SERVER_URL_REFUSED = "Review digest: serverUrl is not an http or https URL with a host "
+            + "and no user, the server name of each site is used";
 
     private final Logger log;
     private final DigestSources sources;
@@ -127,19 +129,21 @@ public class ReviewDigestSender implements ReviewDigest {
         try {
             URI uri = new URI(url);
             String scheme = uri.getScheme();
-            if (uri.getRawAuthority() == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
-                log.warn("Review digest: serverUrl {} is not an http or https URL, the server name of each site is used",
-                        url);
+            if (uri.getHost() == null || uri.getUserInfo() != null
+                    || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+                // the value is not quoted: it may hold a user and a password
+                log.warn(SERVER_URL_REFUSED);
                 return "";
             }
             String path = uri.getRawPath();
             if (path != null && !path.isEmpty() && !"/".equals(path)) {
-                log.warn("Review digest: the path {} of serverUrl is left out, the context path of Jahia follows the "
-                        + "server", path);
+                log.warn("Review digest: the path of serverUrl is left out, the context path of Jahia follows the "
+                        + "server");
             }
-            return scheme + "://" + uri.getRawAuthority();
+            return scheme.toLowerCase(Locale.ROOT) + "://" + uri.getHost() + (uri.getPort() < 0 ? "" : ":"
+                    + uri.getPort());
         } catch (URISyntaxException e) {
-            log.warn("Review digest: serverUrl {} is not a URL, the server name of each site is used", url);
+            log.warn(SERVER_URL_REFUSED);
             return "";
         }
     }
@@ -238,8 +242,8 @@ public class ReviewDigestSender implements ReviewDigest {
     }
 
     /**
-     * One submission of the digest. A record, a decision or a form that cannot be read leaves its own column empty:
-     * the digest still goes out.
+     * One submission of the digest. A record or a decision that cannot be read leaves its own column empty, and a form
+     * that cannot be read is named by its identifier: the digest still goes out.
      */
     private DigestEntry entry(String siteKey, Locale language, RunReport.Processed one, Map<String, String> titles) {
         String title = titles.computeIfAbsent(one.formId(), formId -> formTitle(siteKey, formId, language));
@@ -289,6 +293,8 @@ public class ReviewDigestSender implements ReviewDigest {
         String server = serverUrl.get();
         if (server.isEmpty()) {
             if (site.serverName() == null || site.serverName().isBlank()) {
+                log.info("Review digest of site {}: no link, the site has no server name and serverUrl is not set",
+                        siteKey);
                 return null;
             }
             server = "https://" + site.serverName().trim();

@@ -266,10 +266,11 @@ one submission of the pass entered `needsReview`. A pass that moved none sends n
 - It never holds a submitted value, a sensitive value, a file name, a field name or the path of a submission. The
   title of the form and the title of the site are content that an editor wrote: the HTML body escapes them, as every
   dynamic value.
-- A link opens the manager screen of the site in jContent. Its server is the scheme and the authority of
-  `serverUrl` of the configuration of the digest, else `https://` and the server name of the site, and the context
-  path of Jahia follows the server. A server reached through a proxy, over `http` or on another port needs
-  `serverUrl`. A site with no server name and no `serverUrl` gets a digest with no link.
+- A link opens the manager screen of the site in jContent. Its server is the scheme, the host and the port of
+  `serverUrl` of the configuration of the digest, else `https://` and the server name of the site. The context path
+  of Jahia follows the server. A `serverUrl` with a user is refused, so that no credential reaches an e-mail. A
+  server reached through a proxy, over `http` or on another port needs `serverUrl`. A site with no server name and
+  no `serverUrl` gets a digest with no link.
 - The subject and the body are in the default language of the site, from the resource bundle of the module, and in
   English for a language that the module does not translate. The e-mail has a plain text body and an HTML body. A
   form with no translation in that language is named by its node.
@@ -277,8 +278,8 @@ one submission of the pass entered `needsReview`. A pass that moved none sends n
   the module sends nothing, and logs it once at INFO until an e-mail goes out again. A failure to read or to send is
   logged, and never fails the run.
 - A pass sends its digest once it released the lock of the site and the lock of the run. So the server that ran the
-  pass sends the digest, once. A pass that stopped on a lost lease, or failed on a read of the store, sends the
-  digest of the submissions it moved before the stop. The submissions it did not reach wait for the next pass, which
+  pass sends the digest, once. A pass that stopped on a lost lease, or failed, sends the digest of the
+  submissions it moved before the stop. The submissions it did not reach wait for the next pass, which
   sends their digest.
 - A submission that another run or an operation moved to review during the pass is not in its digest. A move to
   review that the pass made and that then failed, on its audit for example, is in it. An operation of a manager sends

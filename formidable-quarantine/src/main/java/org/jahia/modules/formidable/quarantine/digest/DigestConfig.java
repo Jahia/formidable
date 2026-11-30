@@ -9,7 +9,8 @@ import org.osgi.service.metatype.annotations.ObjectClassDefinition;
 public @interface DigestConfig {
 
     @AttributeDefinition(description = "The http or https server in the link to the manager screen, such as "
-            + "https://cms.example.com: its path is left out, as the link adds the context path. Empty: https:// and "
+            + "https://cms.example.com, with no user: its path is left out, as the link adds the context path. Empty or "
+            + "refused: https:// and "
             + "the server name of the site. Set it behind a proxy, over http or on another port.")
     String serverUrl() default "";
 
