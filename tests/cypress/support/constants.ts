@@ -52,6 +52,11 @@ export const GRAPHQL_PATH = '/modules/graphql'
 export const QUARANTINE_RUN_PATH = '/modules/formidable-quarantine/run'
 /** The quarantine test module's control of its stub checks: their call log and their outage. Server administrators only. */
 export const QUARANTINE_STUB_PATH = '/modules/formidable-quarantine/stub'
+/**
+ * The download of a held file of formidable-quarantine: a JSON POST of the manager screen, for a user who holds the
+ * manager and the file permissions on the site, while the file access allows it.
+ */
+export const QUARANTINE_DOWNLOAD_PATH = '/modules/formidable-quarantine/download'
 export const LOGIC_STATE_HEADER = 'X-Formidable-Logic-State'
 
 /**

@@ -15,6 +15,12 @@ export const QUARANTINE_MODULE_ID = 'formidable-test-module-quarantine';
 export const QUARANTINE_MANAGER_ROLE = 'formidable-quarantine-manager';
 
 /**
+ * The site role of formidable-quarantine that grants formidableQuarantineFileAccess alone: next to the manager role, it
+ * lets a user download a held file in review, while the file access allows it.
+ */
+export const QUARANTINE_FILE_ACCESS_ROLE = 'formidable-quarantine-file-access';
+
+/**
  * The samples' check (fmdbsample:sampleCheck, formidable-test-module-samples-java), for the "Checks" list of a form:
  * the sample hold ranks above the hold of formidable-quarantine and claims only a form whose list holds it, then
  * releases the submission at once. createFormNode puts one in the list of a held form that names no list.
