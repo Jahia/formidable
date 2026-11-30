@@ -35,6 +35,7 @@ ${R} .fmdbq-secondary {
     color: var(--color-gray_dark);
 }
 ${R} .fmdbq-sr-only,
+${MODAL} .fmdbq-sr-only,
 .fmdbq-filter-editor .fmdbq-sr-only {
     position: absolute;
     width: 1px;
@@ -214,6 +215,22 @@ ${MODAL} .fmdbq-modal-footer {
     flex-direction: row;
     justify-content: flex-end;
     gap: var(--spacing-small);
+}
+/* The warning before a download: an icon beside the text, a second cue in a colour that passes 3:1 (F6) */
+${MODAL} .fmdbq-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--spacing-small);
+}
+${MODAL} .fmdbq-warning-icon {
+    flex: none;
+    color: var(--color-danger_dark);
+}
+${R} .fmdbq-download {
+    margin: var(--spacing-small) 0;
+}
+${R} .fmdbq-file-title:focus {
+    outline-offset: 2px;
 }
 ${R} .fmdbq-scroll-x {
     overflow-x: auto;

@@ -33,6 +33,7 @@ import {FormFilter, StateFilter} from './components/Filters';
 import {LIST_HEADING_ID, rowLabel, type SortDirection, SubmissionsTable} from './components/SubmissionsTable';
 import {ActionButtons, DetailFrame, SubmissionDetail} from './components/SubmissionDetail';
 import {ConfirmDialog} from './components/ConfirmDialog';
+import {useDownloads} from './useDownloads';
 
 /**
  * Where the focus goes once the element exists: the screen sets it, and the next render that shows the element applies
@@ -46,6 +47,7 @@ type FocusRequest =
     | {kind: 'empty'}
     | {kind: 'row'; id: string}
     | {kind: 'action'; operation: QuarantineOperation}
+    | {kind: 'download'; item: string}
     | {kind: 'tryAgain'; where: 'list' | 'detail'};
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -120,6 +122,13 @@ function targetOf(wanted: FocusRequest, root: HTMLElement | null): HTMLElement |
             return bySelRole(root, 'quarantine-no-match') ?? bySelRole(root, 'quarantine-empty') ?? firstRow();
         case 'row':
             return root?.querySelector<HTMLElement>(`[data-sel-role="quarantine-open"][data-id="${CSS.escape(wanted.id)}"]`) ?? firstRow();
+        case 'download': {
+            // the Download button of the file, else its heading when the button is gone, else the detail (F2)
+            const item = CSS.escape(wanted.item);
+            return root?.querySelector<HTMLElement>(`[data-sel-role="quarantine-download"][data-item="${item}"]`)
+                ?? root?.querySelector<HTMLElement>(`[data-sel-role="quarantine-file-title"][data-item="${item}"]`)
+                ?? document.getElementById('fmdbq-detail-title') ?? detailTryAgain();
+        }
         default:
             return bySelRole(root, `quarantine-action-${wanted.operation.toLowerCase()}`) ?? document.getElementById('fmdbq-detail-title')
                 ?? detailTryAgain();
@@ -327,6 +336,10 @@ const QuarantineScreen = ({siteKey}: {siteKey: string | undefined}) => {
     // still names it: the screen then says that the user has no access
     const accessLost = list.data?.formidableQuarantine === null || (openId !== null && detail.data?.formidableQuarantine === null);
     const [operate] = useMutation<OperateData>(OPERATE_QUARANTINE_SUBMISSION, {fetchPolicy: 'no-cache'});
+    const refetchDetail = detail.refetch;
+    // after a dialog: the Modal gives the focus back to its opener first
+    const focusFile = useCallback((item: string) => focus({kind: 'download', item}, true), [focus]);
+    const downloads = useDownloads({siteKey, openId, announce, focusFile, refetchDetail, t});
 
     useEffect(() => {
         // the first load: the sentence of the list replaces it once the page has arrived
@@ -651,6 +664,21 @@ const QuarantineScreen = ({siteKey}: {siteKey: string | undefined}) => {
                         }}
                     />
                 )}
+                {/* beside the dialog of the operations, outside the detail: an Escape in the Modal must not reach the
+                    detail and close it (F1); its own state keeps it open while the detail reloads (F3) */}
+                {downloads.target && (
+                    <ConfirmDialog
+                        cancelWhileBusy
+                        operation="DOWNLOAD"
+                        subject={downloads.target.name}
+                        busy={downloads.busy}
+                        failure={downloads.failure}
+                        blocked={downloads.blocked}
+                        progress={downloads.progress}
+                        onConfirm={downloads.confirm}
+                        onCancel={downloads.cancel}
+                    />
+                )}
             </>
         );
     }
@@ -676,6 +704,11 @@ const QuarantineScreen = ({siteKey}: {siteKey: string | undefined}) => {
                 changed={changed}
                 failure={failure}
                 reloading={reloading}
+                downloads={{
+                    allowed: true,
+                    inert: runningHere !== null || downloads.busy,
+                    onDownload: downloads.start
+                }}
                 actions={(
                     <ActionButtons
                         allowedOperations={submission.allowedOperations}

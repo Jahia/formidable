@@ -135,6 +135,8 @@
 			"release": "Liberación",
 			"resume": "Reanudación",
 			"reject": "Rechazo",
+			"download": "Descarga de {{file}}",
+			"downloadRefused": "Descarga de {{file}} rechazada: el archivo cambió desde la recepción",
 			"system": "Sistema"
 		},
 		"action": {
@@ -142,11 +144,13 @@
 			"RESUME": "Reanudar",
 			"RELEASE": "Liberar",
 			"REJECT": "Rechazar",
+			"DOWNLOAD": "Descargar",
 			"busy": {
 				"RETRY": "Reintentando…",
 				"RESUME": "Reanudando…",
 				"RELEASE": "Liberando…",
-				"REJECT": "Rechazando…"
+				"REJECT": "Rechazando…",
+				"DOWNLOAD": "Descargando…"
 			}
 		},
 		"confirm": {
@@ -158,7 +162,21 @@
 				"title": "¿Rechazar este envío?",
 				"description": "{{subject}}. Sus valores y archivos se eliminan. No se puede deshacer."
 			},
+			"DOWNLOAD": {
+				"title": "¿Descargar este archivo?",
+				"description": "Este envío espera una revisión: ningún control lo ha validado. {{subject}} quizá no superó un control, o ningún control pudo validarlo, y puede dañar su ordenador. Ábralo solo en un puesto protegido."
+			},
 			"cancel": "Cancelar"
+		},
+		"download": {
+			"button": "Descargar",
+			"label": "Descargar {{name}}",
+			"labelPosition": "Descargar {{name}}, archivo {{position}} de {{total}}",
+			"running": "Descargando {{name}}…",
+			"started": "Descarga de {{name}} iniciada.",
+			"integrity": "El archivo cambió desde la recepción: la descarga se rechaza.",
+			"notAllowed": "La descarga de este archivo no está permitida.",
+			"failed": "No se pudo descargar el archivo."
 		},
 		"done": {
 			"RETRY": "Reintento iniciado. Estado: {{state}}.",

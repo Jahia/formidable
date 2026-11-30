@@ -135,6 +135,8 @@
 			"release": "Freigabe",
 			"resume": "Fortsetzung",
 			"reject": "Ablehnung",
+			"download": "Download von {{file}}",
+			"downloadRefused": "Download von {{file}} abgelehnt: die Datei hat sich seit dem Eingang geändert",
 			"system": "System"
 		},
 		"action": {
@@ -142,11 +144,13 @@
 			"RESUME": "Fortsetzen",
 			"RELEASE": "Freigeben",
 			"REJECT": "Ablehnen",
+			"DOWNLOAD": "Herunterladen",
 			"busy": {
 				"RETRY": "Erneuter Versuch…",
 				"RESUME": "Wird fortgesetzt…",
 				"RELEASE": "Wird freigegeben…",
-				"REJECT": "Wird abgelehnt…"
+				"REJECT": "Wird abgelehnt…",
+				"DOWNLOAD": "Wird heruntergeladen…"
 			}
 		},
 		"confirm": {
@@ -158,7 +162,21 @@
 				"title": "Diese Einsendung ablehnen?",
 				"description": "{{subject}}. Ihre Werte und Dateien werden gelöscht. Das kann nicht rückgängig gemacht werden."
 			},
+			"DOWNLOAD": {
+				"title": "Diese Datei herunterladen?",
+				"description": "Diese Einsendung wartet auf eine Prüfung: keine Prüfung hat sie freigegeben. {{subject}} ist vielleicht bei einer Prüfung durchgefallen, oder keine Prüfung konnte die Datei freigeben, und sie kann Ihrem Computer schaden. Öffnen Sie sie nur auf einem geschützten Arbeitsplatz."
+			},
 			"cancel": "Abbrechen"
+		},
+		"download": {
+			"button": "Herunterladen",
+			"label": "Herunterladen {{name}}",
+			"labelPosition": "Herunterladen {{name}}, Datei {{position}} von {{total}}",
+			"running": "{{name}} wird heruntergeladen…",
+			"started": "Download von {{name}} gestartet.",
+			"integrity": "Die Datei hat sich seit dem Eingang geändert: der Download wird abgelehnt.",
+			"notAllowed": "Der Download dieser Datei ist nicht erlaubt.",
+			"failed": "Die Datei konnte nicht heruntergeladen werden."
 		},
 		"done": {
 			"RETRY": "Erneuter Versuch gestartet. Status: {{state}}.",

@@ -135,6 +135,8 @@
 			"release": "Libération",
 			"resume": "Reprise",
 			"reject": "Rejet",
+			"download": "Téléchargement de {{file}}",
+			"downloadRefused": "Téléchargement de {{file}} refusé : le fichier a changé depuis la réception",
 			"system": "Système"
 		},
 		"action": {
@@ -142,11 +144,13 @@
 			"RESUME": "Reprendre",
 			"RELEASE": "Libérer",
 			"REJECT": "Rejeter",
+			"DOWNLOAD": "Télécharger",
 			"busy": {
 				"RETRY": "Nouvel essai…",
 				"RESUME": "Reprise…",
 				"RELEASE": "Libération…",
-				"REJECT": "Rejet…"
+				"REJECT": "Rejet…",
+				"DOWNLOAD": "Téléchargement…"
 			}
 		},
 		"confirm": {
@@ -158,7 +162,21 @@
 				"title": "Rejeter cette soumission ?",
 				"description": "{{subject}}. Ses valeurs et ses fichiers sont supprimés. C’est définitif."
 			},
+			"DOWNLOAD": {
+				"title": "Télécharger ce fichier ?",
+				"description": "Cette soumission attend une revue : aucun contrôle ne l’a validée. {{subject}} a peut-être échoué à un contrôle, ou aucun contrôle n’a pu le valider, et il peut nuire à votre ordinateur. Ne l’ouvrez que sur un poste protégé."
+			},
 			"cancel": "Annuler"
+		},
+		"download": {
+			"button": "Télécharger",
+			"label": "Télécharger {{name}}",
+			"labelPosition": "Télécharger {{name}}, fichier {{position}} sur {{total}}",
+			"running": "Téléchargement de {{name}}…",
+			"started": "Téléchargement de {{name}} lancé.",
+			"integrity": "Le fichier a changé depuis la réception : le téléchargement est refusé.",
+			"notAllowed": "Le téléchargement de ce fichier n’est pas autorisé.",
+			"failed": "Le fichier n’a pas pu être téléchargé."
 		},
 		"done": {
 			"RETRY": "Nouvel essai lancé. État : {{state}}.",
