@@ -1,5 +1,6 @@
 package org.jahia.modules.formidable.quarantine.graphql;
 
+import org.jahia.modules.formidable.quarantine.files.FileAccessSource;
 import org.jahia.modules.formidable.quarantine.ops.Managers;
 import org.jahia.modules.formidable.quarantine.ops.Operation;
 import org.jahia.modules.formidable.quarantine.ops.OperationRefusedException;
@@ -53,6 +54,7 @@ final class SiteQuarantine {
     static final String NOT_FOUND = "No held submission %s that the user manages";
     static final String ADMINISTRATORS_ONLY = "Server administrators only";
     static final String TOO_MANY_STATES = "states names each state once at most";
+    private static final String READ_ACCESS = "read the file access";
 
     /** Runs an operation of a manager, as {@code QuarantineOperations.apply}. */
     @FunctionalInterface
@@ -82,6 +84,12 @@ final class SiteQuarantine {
     private final String siteKey;
     private final Services services;
     private final Logger log;
+    /** The file access of the platform, the site and the forms; none unless the API sets it. */
+    private FileAccessSource fileAccess = FileAccessSource.NONE;
+    /** Whether the user may download the files of the site, read once per request. */
+    private Boolean mayAccessFiles;
+    private GqlFileAccess siteAccess;
+    private final Map<String, GqlFileAccess> formAccess = new HashMap<>();
     private final Map<String, FormFacts> formFacts = new HashMap<>();
     /** The form of each held submission this request answered, by path. */
     private final Map<String, String> answered = new LinkedHashMap<>();
@@ -106,6 +114,40 @@ final class SiteQuarantine {
 
     String siteKey() {
         return siteKey;
+    }
+
+    /** Sets the file access that the fields {@code fileAccess} and {@code canAccessFiles} read. */
+    SiteQuarantine withFileAccess(FileAccessSource source) {
+        this.fileAccess = source;
+        return this;
+    }
+
+    /** The effective file access of the site: the platform value, lowered by the site; read once per request. */
+    synchronized GqlFileAccess siteFileAccess() {
+        if (siteAccess == null) {
+            siteAccess = guarded(READ_ACCESS, () -> GqlFileAccess.of(fileAccess.ofSite(siteKey)));
+        }
+        return siteAccess;
+    }
+
+    /**
+     * The effective file access of a form of the site: the platform value, lowered by the site and the form; read once
+     * per form and request.
+     */
+    synchronized GqlFileAccess formFileAccess(String formId) {
+        return formAccess.computeIfAbsent(formId == null ? "" : formId, key -> guarded(READ_ACCESS,
+                () -> HeldIds.isFormId(key) ? GqlFileAccess.of(fileAccess.ofForm(siteKey, key)) : GqlFileAccess.NONE));
+    }
+
+    /**
+     * Whether the user holds the file permission next to the manager permission on the site, read once per request. A
+     * failure of the repository answers an error, never "no".
+     */
+    synchronized boolean mayAccessFiles() {
+        if (mayAccessFiles == null) {
+            mayAccessFiles = guarded("check the file permission", () -> services.managers().mayAccessFiles(siteKey));
+        }
+        return mayAccessFiles;
     }
 
     /**

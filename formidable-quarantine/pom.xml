@@ -101,6 +101,18 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!-- The download of a held file is a servlet (DownloadServlet), whose request is a small JSON body. The platform
+             exports both, as for formidable-forms-import. -->
+        <dependency>
+            <groupId>javax.servlet</groupId>
+            <artifactId>javax.servlet-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.json</groupId>
+            <artifactId>json</artifactId>
+            <scope>provided</scope>
+        </dependency>
         <!-- The unit test of the scope of the API security filter parses its YAML file as the filter reads it. -->
         <dependency>
             <groupId>org.yaml</groupId>

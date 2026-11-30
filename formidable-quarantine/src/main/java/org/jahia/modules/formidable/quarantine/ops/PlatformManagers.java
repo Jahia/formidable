@@ -78,6 +78,16 @@ final class PlatformManagers implements Managers {
 
     @Override
     public boolean mayManage(String siteKey) {
+        return holds(siteKey, PERMISSION);
+    }
+
+    @Override
+    public boolean mayAccessFiles(String siteKey) {
+        return holds(siteKey, PERMISSION, FILE_PERMISSION);
+    }
+
+    /** The check of {@link #holds(JCRSessionWrapper, String, boolean, String...)}, in the live session of the user. */
+    private boolean holds(String siteKey, String... permissions) {
         if (siteKey == null || !SITE_KEY.matcher(siteKey).matches() || request.currentUser() == null) {
             return false;
         }
@@ -87,7 +97,7 @@ final class PlatformManagers implements Managers {
         } catch (RepositoryException e) {
             throw failure(siteKey);
         }
-        return mayManage(session, siteKey, isServerAdministrator());
+        return holds(session, siteKey, isServerAdministrator(), permissions);
     }
 
     /**
@@ -98,8 +108,19 @@ final class PlatformManagers implements Managers {
      * @throws IllegalStateException when the repository fails otherwise
      */
     static boolean mayManage(JCRSessionWrapper session, String siteKey, boolean serverAdministrator) {
+        return holds(session, siteKey, serverAdministrator, PERMISSION);
+    }
+
+    /**
+     * The check of every permission in a session of the user, with the answers of {@link #mayManage(JCRSessionWrapper,
+     * String, boolean)}.
+     *
+     * @throws IllegalStateException when the repository fails otherwise
+     */
+    static boolean holds(JCRSessionWrapper session, String siteKey, boolean serverAdministrator,
+                         String... permissions) {
         try {
-            return mayManage(session.getNode(QuarantineTree.sitePath(siteKey)), serverAdministrator);
+            return holds(session.getNode(QuarantineTree.sitePath(siteKey)), serverAdministrator, permissions);
         } catch (PathNotFoundException | AccessDeniedException e) {
             return false;
         } catch (RepositoryException e) {
@@ -114,6 +135,23 @@ final class PlatformManagers implements Managers {
 
     /** The rule of the check: a site node, and a server administrator or a holder of the permission on it. */
     static boolean mayManage(JCRNodeWrapper site, boolean serverAdministrator) throws RepositoryException {
-        return site.isNodeType(SITE_TYPE) && (serverAdministrator || site.hasPermission(PERMISSION));
+        return holds(site, serverAdministrator, PERMISSION);
+    }
+
+    /** The rule of the check: a site node, and a server administrator or a holder of every permission on it. */
+    static boolean holds(JCRNodeWrapper site, boolean serverAdministrator, String... permissions)
+            throws RepositoryException {
+        if (!site.isNodeType(SITE_TYPE)) {
+            return false;
+        }
+        if (serverAdministrator) {
+            return true;
+        }
+        for (String permission : permissions) {
+            if (!site.hasPermission(permission)) {
+                return false;
+            }
+        }
+        return permissions.length > 0;
     }
 }

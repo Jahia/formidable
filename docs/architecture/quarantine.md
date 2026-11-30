@@ -65,8 +65,8 @@ flowchart LR
 | Quarantine store | The quarantine tree in the repository: the held submissions, their values, their files, the outcomes and the audit. |
 | Run and chain | The scheduled run. It finds the due submissions, asks the checks, and concludes: release, review or reject. |
 | Manager operations | Retry, release, resume and reject, each allowed by the state machine and written to the audit. |
-| GraphQL API and download | The API of the manager screen. A resolver checks the permission of the user on the site before every read and every operation. |
-| Manager screen | A jContent route of a site that has the module, for a user who holds `formidableQuarantineManage` on the site: the held submissions with their counts per state and their filters by state and by form, the detail of a submission, and the operations that the API allows, Release and Reject after a confirmation. It reads and changes the quarantine through the GraphQL API alone, so a user who does not manage the site sees no submission. |
+| GraphQL API and download | The API of the manager screen. A resolver checks the permission of the user on the site before every read and every operation. The download of a held file is a servlet beside it, which checks both permissions of the file access ([File access by a reviewer](#file-access-by-a-reviewer)). |
+| Manager screen | A jContent route of a site that has the module, for a user who holds `formidableQuarantineManage` on the site: the held submissions with their counts per state and their filters by state and by form, the detail of a submission, and the operations that the API allows, Release and Reject after a confirmation. It reads and changes the quarantine through the GraphQL API alone, so a user who does not manage the site sees no submission. When the API allows it, the detail offers the download of each file, after a warning. |
 | Review digest | After a pass that moved submissions of a site to review, one e-mail to the addresses of the site settings, with no value of a submission. |
 | Allow-list check | The check that the module ships. It reads only the metadata of a file, and applies to every file. It answers `PASS` when both the extension and the MIME type of the file are on its two lists, and `FAIL` otherwise. |
 
@@ -378,6 +378,8 @@ named `formidableQuarantine(siteKey)`:
 | `forms` | The forms of the site that have held submissions, each with its identifier, its title and its number of held submissions, ordered by title. |
 | `submissions(formId, states, offset, limit, newestFirst)` | A page of the held submissions of the site, or of one form, by time of intake: oldest first, or newest first when `newestFirst` is true. `limit` is 25 by default and 100 at most: a larger value reads as 100. `states` names each state once at most. |
 | `submission(id)` | One held submission, or `null` when the site has none with this identifier. |
+| `fileAccess` | The file access of the site: the value of the platform, lowered by the site ([File access by a reviewer](#file-access-by-a-reviewer)). A held submission answers the value of its form. |
+| `canAccessFiles` | True when the file access of the site is `DOWNLOAD` and the user holds `formidableQuarantineFileAccess` next to `formidableQuarantineManage` on the site. A held submission answers it for its own files: true when the file access of its form is `DOWNLOAD`, the user holds both permissions, and the submission is in `needsReview`. |
 | `operate(id, operation)` | The mutation of a manager: `RETRY`, `RELEASE`, `RESUME` or `REJECT`. It answers the submission as the operation left it. |
 | `purge(olderThanDays)` | The mutation of the retention, for server administrators only. It answers the limit in days, whose limit applied (`limit`: `PLATFORM`, `PLATFORM_UNREAD` when the settings of the site could not be read, `SITE` or `CALL`), and the identifiers purged and failed. |
 
@@ -424,8 +426,12 @@ named `formidableQuarantine(siteKey)`:
   a submission that a run moved first, and a release whose lease is lost before its actions after release
   ([The lock of the run](#the-lock-of-the-run)). The last one moved a release from review to `releasing`, with an
   audit record, and ran no action after release. The manager reloads the submission.
-- The API has no field for the file access yet (`fileAccess`, `canAccessFiles`): the download comes with the file
-  access.
+- A request reads the file access of the site, of each form and the file permission of the user once, as it reads
+  the counts. A setting or a permission that cannot be read answers no download, and a failure of the repository
+  during the check of the permission answers an error.
+- An audit record answers its `item` and its `reason` for a download, and `null` for any other operation.
+- The bytes of a file never go through the API: the download is a servlet of its own
+  ([File access by a reviewer](#file-access-by-a-reviewer)).
 
 ## Security
 
@@ -449,6 +455,20 @@ named `formidableQuarantine(siteKey)`:
   - The fetch-metadata policy of `jahia-csrf-guard` refuses a write whose `Sec-Fetch-Site` is `cross-site`.
 - Spec 90 sends the mutation `operate` in the shapes that a cross-site page can forge, checks each refusal and that
   nothing changes, and sends the same mutation from a page of this server as the control.
+- The download, `POST /modules/formidable-quarantine/download`, is outside `/modules/graphql`, and outside the token
+  check of `jahia-csrf-guard`, whose URL patterns are its actions. It takes the controls of a JSON endpoint that a
+  module serves to its own screen, and
+  refuses a request before it reads the body unless all of them pass:
+  - The scope `formidable-quarantine` of the API security filter admits it, so only from a page of this server.
+  - It carries the header `X-Requested-With: formidable-quarantine`. A page of another origin cannot add that header
+    without a CORS preflight, which nothing grants. The `fetch` of the manager screen sends it.
+  - Its media type is exactly `application/json`, compared on the part before its parameters. A form post cannot
+    send it, and neither can `text/plain;application/json`.
+  - A `Sec-Fetch-Site` that is present and is not `same-origin` is refused, a sibling site included. The
+    fetch-metadata policy of `jahia-csrf-guard` refuses a cross-site write too.
+
+  A forged download could not read the bytes it asks for. It would write a false audit record, which these controls
+  refuse.
 - No value of a submission appears in a log line or in an error message.
 - The review digest names the form, the time of intake and the reason code of a submission, and nothing that the
   submitter wrote or sent: no value, no file name and no field name. Its HTML body escapes every dynamic value, the
@@ -492,8 +512,14 @@ named `formidableQuarantine(siteKey)`:
   under the quarantine root of that site.
 - The retention through the API is for server administrators only, because the retention is a setting of the
   platform.
-- The module does not declare `formidableQuarantineFileAccess` yet: it comes with the download. It is separate,
-  because releasing a submission and opening its file are two different rights.
+- `formidableQuarantineFileAccess` is separate from `formidableQuarantineManage`, because releasing a submission and
+  opening its file are two different rights. The download needs both on the site node of the live workspace, checked
+  under the session of the user as the API checks the manager permission. A server administrator has both on every
+  site that exists, as for the manager permission.
+- The site role `formidable-quarantine-manager` does not grant `formidableQuarantineFileAccess`. The module creates a
+  second site role, `formidable-quarantine-file-access`, that grants it alone, with no privileged access, when the
+  role is missing. It never changes the role once it exists. An administrator grants it on purpose, next to the role
+  of a manager, and publishes the site.
 
 ### File access by a reviewer
 
@@ -502,23 +528,71 @@ The setting `fileAccess` decides what a reviewer gets of a held file:
 | Value | The reviewer gets |
 |---|---|
 | `none` | The metadata of each file and the verdict of each check. No byte leaves the quarantine before the release. |
-| `download` | A download button, for a user with `formidableQuarantineFileAccess`. |
+| `download` | A download button, for a user with `formidableQuarantineFileAccess` and `formidableQuarantineManage` on the site. |
 
-- The default is `none`.
-- The value of the platform is a ceiling. A site and a form can lower the value and cannot raise it.
-- A download is possible only in the state `needsReview`.
-- The response is `application/octet-stream` with `Content-Disposition: attachment`, `X-Content-Type-Options:
-  nosniff` and `Cache-Control: no-store`. The browser never shows the file inline.
-- Each download writes an audit record with the operation `download`, the user and the time.
-- The detail view shows a warning: "No check cleared this file. Open it only on a protected workstation."
+- The default is `none`: no file is downloaded anywhere until a server administrator sets `download` in the
+  configuration of the platform.
+- The value of the platform is a ceiling. A site and a form can lower the value and cannot raise it: the effective
+  value is the lowest of the three, and an empty setting inherits. A setting that cannot be read, or that holds
+  another value, reads as `none`.
+- A download is possible only in the state `needsReview`, for a file whose bytes are still there. It is not an event
+  of the state machine: it changes no state.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor R as Reviewer
+    participant UI as Manager screen
+    participant D as Download servlet
+    participant S as Quarantine store
+    R->>UI: confirm the warning
+    UI->>D: POST site, submission, item, as JSON with the header of the screen
+    D->>D: check the request, then both permissions on the site, under the session of the user
+    D->>S: under the lock of the site: read the state, the file access of the form and the bytes
+    D->>D: compute the SHA-256 of the bytes and compare it with the intake
+    D->>S: write the audit record of the download
+    D-->>UI: the bytes, as an attachment
+    UI->>R: save the file
+```
+
+- The servlet answers each refusal with no byte and a fixed message, and never names a value:
+
+| Answer | When |
+|---|---|
+| 404 `NOT_FOUND` | No site, no held submission or no item of that name, a submission of another site, or a user who lacks a permission: one answer for each. |
+| 403 `NOT_ALLOWED` | The file access of the form is not `download`. |
+| 409 `NOT_IN_REVIEW` | The submission is not in `needsReview`, or the bytes of the file were deleted. |
+| 409 `CONFLICT` | A pass of the run or an operation holds the site for longer than 2 seconds, or another server moved the submission during the read. |
+| 422 `INTEGRITY_FAILED` | The SHA-256 of the bytes differs from the intake. |
+| 403, 415 | The request fails a control against a forged request ([Security](#security)). |
+
+- The SHA-256 is computed again before a byte is sent. A mismatch refuses the download and writes an audit record
+  with the reason `INTEGRITY_FAILED`. The submission stays in `needsReview`, and its decision stays.
+- Each download writes an audit record before a byte is sent, with the operation `download`, the user, the item and
+  the time, and the state before and after, both `needsReview`. A download whose record cannot be written sends no
+  byte.
+- The download holds the lock of the site in the server, as an operation does, while it reads. No pass of the run and
+  no operation of the same server deletes the bytes during the read. On another server, a reject deletes the bytes in
+  one save: the read sees the bytes whole, or fails, and the answer is `CONFLICT`. A mismatch is read once more
+  before its record is written, so that a file that another server moved or deleted meanwhile answers `CONFLICT`
+  and records no integrity failure. The bytes are read into memory and sent after the lock is released.
+- The response is `application/octet-stream` with `Content-Disposition: attachment`, a name in the two forms of RFC
+  6266 with no control character, bidi control or path separator, `X-Content-Type-Options: nosniff`,
+  `Cache-Control: no-store` and `Content-Security-Policy: sandbox; default-src 'none'`. The browser never shows the
+  file inline.
+- The detail of a submission whose `canAccessFiles` is true shows a Download button on each file whose bytes are
+  there. The button opens a warning: the submission waits for a review, no check cleared it, the file may have
+  failed a check or no check could clear it, it can harm the computer, and it opens only on a protected workstation.
+  On the confirmation, the screen fetches the file and saves it through a link that it never shows. Cancel aborts a
+  download that runs. A refusal shows a short sentence in the warning, and the audit names the file of each download.
 
 ## Settings
 
 | Level | Where | Settings |
 |---|---|---|
-| Platform | The OSGi configuration of the module | The period of the run, the back-off, the lease of the lock of the run, the retention and the period of the purge, the server of the link and the cap of the review digest, and the ceiling of `fileAccess`. |
-| Site | A property of the site | A lower `fileAccess`, a lower retention of the site (`fmdbqmix:quarantineSite`), and the addresses of the review digest. |
-| Form | The mixin `fmdbqmix:quarantinePolicy`, a switch of the form next to the quarantine switch. It applies only while the quarantine switch is on | `onFail`, the name of the scan status and its two values, `showValues`, and a lower `fileAccess`. |
+| Platform | The OSGi configuration of the module, which a server administrator edits | The period of the run, the back-off, the lease of the lock of the run, the retention and the period of the purge, the server of the link and the cap of the review digest, and the ceiling of `fileAccess` (`org.jahia.modules.formidable.quarantine.files`, `none` by default). |
+| Site | A property of the site, in the site settings, read in the default workspace | A lower `fileAccess`, a lower retention of the site (`fmdbqmix:quarantineSite`), and the addresses of the review digest. |
+| Form | The mixin `fmdbqmix:quarantinePolicy`, a switch of the form next to the quarantine switch, read in live. It applies only while the quarantine switch is on | `onFail`, the name of the scan status and its two values, `showValues`, and a lower `fileAccess`. |
 
 - A form without the mixin has the default policy, `onFail=reject` and no scan status. The run reads the policy of
   the form in live once when it concludes on a `FAIL` or a release, and an operation of a manager reads it once for

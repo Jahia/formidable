@@ -214,7 +214,8 @@ public class JcrCheckStore implements CheckStore {
         for (JCRNodeWrapper node : held.getNode(QuarantineTree.AUDIT).getNodes()) {
             if (node.isNodeType(AUDIT_TYPE)) {
                 records.add(new AuditRecord(string(node, OPERATION), string(node, USER_NAME),
-                        string(node, FROM_STATE), string(node, TO_STATE), instant(node, AT)));
+                        string(node, FROM_STATE), string(node, TO_STATE), instant(node, AT), string(node, ITEM_NAME),
+                        string(node, REASON)));
             }
         }
         return records;
@@ -247,6 +248,8 @@ public class JcrCheckStore implements CheckStore {
             node.setProperty(FROM_STATE, audit.fromState());
             node.setProperty(TO_STATE, audit.toState());
             node.setProperty(AT, calendar(audit.at()));
+            setOrRemove(node, ITEM_NAME, audit.itemName());
+            setOrRemove(node, REASON, audit.reason());
         });
     }
 

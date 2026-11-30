@@ -232,7 +232,47 @@ class JcrCheckStoreTest {
         verify(entry).setProperty(JcrCheckStore.FROM_STATE, "checking");
         verify(entry).setProperty(JcrCheckStore.TO_STATE, "needsReview");
         verify(entry, never()).setProperty(eq(JcrCheckStore.USER_NAME), anyString());
+        verify(entry, never()).setProperty(eq(JcrCheckStore.ITEM_NAME), anyString());
+        verify(entry, never()).setProperty(eq(JcrCheckStore.REASON), anyString());
         verify(session).save();
+    }
+
+    @Test
+    void theAuditRecordOfADownloadNamesItsItemAndItsReason() throws Exception {
+        JCRNodeWrapper audit = mock(JCRNodeWrapper.class);
+        JCRNodeWrapper entry = mock(JCRNodeWrapper.class);
+        when(held.hasNode(QuarantineTree.AUDIT)).thenReturn(true);
+        when(held.getNode(QuarantineTree.AUDIT)).thenReturn(audit);
+        when(audit.addNode("record1", JcrCheckStore.AUDIT_TYPE)).thenReturn(entry);
+
+        store.writeAudit(HELD_PATH, new AuditRecord(AuditRecord.DOWNLOAD, "quarReviewer", "needsReview", "needsReview",
+                AT, "item0", DecisionRecord.INTEGRITY_FAILED));
+
+        verify(entry).setProperty(JcrCheckStore.OPERATION, AuditRecord.DOWNLOAD);
+        verify(entry).setProperty(JcrCheckStore.USER_NAME, "quarReviewer");
+        verify(entry).setProperty(JcrCheckStore.ITEM_NAME, "item0");
+        verify(entry).setProperty(JcrCheckStore.REASON, DecisionRecord.INTEGRITY_FAILED);
+    }
+
+    @Test
+    void theAuditRecordOfADownloadIsReadWithItsItemAndItsReason() throws Exception {
+        JCRNodeWrapper record = mock(JCRNodeWrapper.class);
+        when(record.isNodeType(JcrCheckStore.AUDIT_TYPE)).thenReturn(true);
+        when(property(record, JcrCheckStore.OPERATION).getString()).thenReturn(AuditRecord.DOWNLOAD);
+        when(property(record, JcrCheckStore.USER_NAME).getString()).thenReturn("quarReviewer");
+        when(property(record, JcrCheckStore.FROM_STATE).getString()).thenReturn("needsReview");
+        when(property(record, JcrCheckStore.TO_STATE).getString()).thenReturn("needsReview");
+        when(property(record, JcrCheckStore.ITEM_NAME).getString()).thenReturn("item0");
+        Calendar at = GregorianCalendar.from(AT.atZone(ZoneOffset.UTC));
+        when(property(record, JcrCheckStore.AT).getDate()).thenReturn(at);
+        JCRNodeWrapper audit = mock(JCRNodeWrapper.class);
+        JCRNodeIteratorWrapper records = children(record);
+        when(audit.getNodes()).thenReturn(records);
+        when(held.hasNode(QuarantineTree.AUDIT)).thenReturn(true);
+        when(held.getNode(QuarantineTree.AUDIT)).thenReturn(audit);
+
+        assertEquals(List.of(new AuditRecord(AuditRecord.DOWNLOAD, "quarReviewer", "needsReview", "needsReview", AT,
+                "item0", null)), store.audit(HELD_PATH));
     }
 
     private static JCRPropertyWrapper property(JCRNodeWrapper node, String name) throws RepositoryException {

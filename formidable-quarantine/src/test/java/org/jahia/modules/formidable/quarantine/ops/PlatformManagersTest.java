@@ -47,6 +47,38 @@ class PlatformManagersTest {
     }
 
     @Test
+    void theFileAccessNeedsBothPermissionsOnTheSite() throws Exception {
+        JCRNodeWrapper both = node(true, true);
+        when(both.hasPermission(Managers.FILE_PERMISSION)).thenReturn(true);
+        JCRNodeWrapper fileOnly = node(true, false);
+        when(fileOnly.hasPermission(Managers.FILE_PERMISSION)).thenReturn(true);
+
+        assertTrue(PlatformManagers.holds(both, false, Managers.PERMISSION, Managers.FILE_PERMISSION));
+        assertFalse(PlatformManagers.holds(node(true, true), false, Managers.PERMISSION, Managers.FILE_PERMISSION),
+                "a manager without the file permission");
+        assertFalse(PlatformManagers.holds(fileOnly, false, Managers.PERMISSION, Managers.FILE_PERMISSION),
+                "the file permission without the manager permission");
+    }
+
+    @Test
+    void aServerAdministratorHasTheFileAccessOfASiteThatExists() throws Exception {
+        assertTrue(PlatformManagers.holds(node(true, false), true, Managers.PERMISSION, Managers.FILE_PERMISSION));
+        assertFalse(PlatformManagers.holds(node(false, true), true, Managers.PERMISSION, Managers.FILE_PERMISSION));
+    }
+
+    @Test
+    void theFileAccessIsCheckedInTheLiveSessionOfTheCurrentUser() throws Exception {
+        FakeRequest request = new FakeRequest();
+        JCRNodeWrapper site = node(true, true);
+        when(request.session.getNode(SITE_PATH)).thenReturn(site);
+
+        assertFalse(new PlatformManagers(request).mayAccessFiles("siteA"), "the manager permission alone");
+        when(site.hasPermission(Managers.FILE_PERMISSION)).thenReturn(true);
+        assertTrue(new PlatformManagers(request).mayAccessFiles("siteA"));
+        assertEquals(List.of("live", "live"), request.workspaces);
+    }
+
+    @Test
     void aServerAdministratorManagesASiteThatExistsAndNothingElse() throws Exception {
         assertTrue(PlatformManagers.mayManage(node(true, false), true));
         assertFalse(PlatformManagers.mayManage(node(false, true), true), "a node that is not a site");

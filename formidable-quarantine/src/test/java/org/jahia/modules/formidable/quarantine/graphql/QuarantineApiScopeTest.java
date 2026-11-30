@@ -34,6 +34,7 @@ class QuarantineApiScopeTest {
     private static final String SCOPE_FILE =
             "/META-INF/configurations/org.jahia.bundles.api.authorization-formidable-quarantine.yml";
     private static final String SCOPE = "formidable-quarantine";
+    private static final String DOWNLOAD_API = "formidable-quarantine-download";
     private static final List<Class<?>> EXTENSIONS =
             List.of(QuarantineQueryExtension.class, QuarantineMutationExtension.class);
 
@@ -110,9 +111,11 @@ class QuarantineApiScopeTest {
     }
 
     @Test
-    void theOneGrantNamesTheRootFieldsAndEveryTypeTheyReachAndNothingElse() throws IOException {
+    void theOneGrantNamesTheRootFieldsAndEveryTypeTheyReachAndTheDownloadAndNothingElse() throws IOException {
         Set<String> expected = rootFields();
         reachedTypes().forEach(name -> expected.add("graphql." + name));
+        // the api that the download servlet asks the filter for (DownloadServlet.API)
+        expected.add(DOWNLOAD_API);
 
         Map<String, Object> grant = theGrant();
 

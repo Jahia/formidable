@@ -58,6 +58,23 @@ public class GqlQuarantine {
     }
 
     @GraphQLField
+    @GraphQLNonNull
+    @GraphQLDescription("The file access of the site: the value of the platform, lowered by the site settings. A form can "
+            + "lower it again: the field of a held submission gives the value of its form")
+    public GqlFileAccess getFileAccess() {
+        return site.siteFileAccess();
+    }
+
+    @GraphQLField
+    @GraphQLNonNull
+    @GraphQLDescription("True when the file access of the site is DOWNLOAD and the user holds formidableQuarantineFileAccess "
+            + "next to formidableQuarantineManage on the site. A held submission says whether its own files can be "
+            + "downloaded")
+    public boolean isCanAccessFiles() {
+        return site.siteFileAccess() == GqlFileAccess.DOWNLOAD && site.mayAccessFiles();
+    }
+
+    @GraphQLField
     @GraphQLDescription("The held submission of the site with this identifier; null when the site has none")
     public GqlHeldSubmission submission(@GraphQLName("id") @GraphQLNonNull
                                         @GraphQLDescription("The identifier of the held submission in the site")

@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
  * {@code <formId>/YYYY/MM/DD/held-<uuid>}. The API always reads it below the root of the site of the query, so an
  * identifier of another site names nothing there.
  */
-final class HeldIds {
+public final class HeldIds {
 
     /** A site key: no path separator, so the key names one child of {@code /sites}. */
     private static final Pattern SITE_KEY = Pattern.compile("[A-Za-z0-9_-]{1,64}");
@@ -22,7 +22,7 @@ final class HeldIds {
     private HeldIds() {
     }
 
-    static boolean isSiteKey(String siteKey) {
+    public static boolean isSiteKey(String siteKey) {
         return siteKey != null && SITE_KEY.matcher(siteKey).matches();
     }
 
@@ -31,7 +31,7 @@ final class HeldIds {
     }
 
     /** @return the path of the held submission below the root of the site, or {@code null} for any other value */
-    static String pathOf(String siteKey, String id) {
+    public static String pathOf(String siteKey, String id) {
         if (!isSiteKey(siteKey) || id == null || !HELD_ID.matcher(id).matches()) {
             return null;
         }
