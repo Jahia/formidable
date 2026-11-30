@@ -31,8 +31,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -69,8 +67,8 @@ public class ReviewDigestSender implements ReviewDigest {
     private final DigestSources sources;
     private final DigestTexts texts;
     private final Supplier<String> contextPath;
-    private final AtomicReference<String> serverUrl = new AtomicReference<>("");
-    private final AtomicInteger maxEntries = new AtomicInteger(DEFAULT_MAX_ENTRIES);
+    private volatile String serverUrl = "";
+    private volatile int maxEntries = DEFAULT_MAX_ENTRIES;
     private final AtomicBoolean mailOffLogged = new AtomicBoolean();
     private volatile MailService mailService;
     private QuarantineStore store;
@@ -113,8 +111,8 @@ public class ReviewDigestSender implements ReviewDigest {
     @Activate
     @Modified
     public void configure(DigestConfig config) {
-        serverUrl.set(server(config.serverUrl()));
-        maxEntries.set(Math.max(1, config.maxEntries()));
+        serverUrl = server(config.serverUrl());
+        maxEntries = Math.max(1, config.maxEntries());
     }
 
     /**
@@ -195,7 +193,7 @@ public class ReviewDigestSender implements ReviewDigest {
         }
         List<DigestEntry> entries = new ArrayList<>();
         Map<String, String> titles = new HashMap<>();
-        for (RunReport.Processed one : entered.subList(0, Math.min(entered.size(), maxEntries.get()))) {
+        for (RunReport.Processed one : entered.subList(0, Math.min(entered.size(), maxEntries))) {
             entries.add(entry(siteKey, site.language(), one, titles));
         }
         DigestMail digest = DigestMail.write(site, entries, entered.size(), link(siteKey, site), texts);
@@ -290,7 +288,7 @@ public class ReviewDigestSender implements ReviewDigest {
      * and no server name, there is no link.
      */
     String link(String siteKey, DigestSite site) {
-        String server = serverUrl.get();
+        String server = serverUrl;
         if (server.isEmpty()) {
             if (site.serverName() == null || site.serverName().isBlank()) {
                 log.info("Review digest of site {}: no link, the site has no server name and serverUrl is not set",

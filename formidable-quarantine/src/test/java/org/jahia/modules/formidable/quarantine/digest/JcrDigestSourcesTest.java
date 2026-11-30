@@ -136,6 +136,9 @@ class JcrDigestSourcesTest {
 
     @Test
     void aSiteThatIsGoneHasNoDigest() throws Exception {
+        // a site that the sites service still knows, with no quarantine tree
+        aSite("Digitall", "en");
+        when(sessionWithNoLanguage.nodeExists(QuarantineTree.sitePath(SITE))).thenReturn(false);
         assertEquals(Optional.empty(), sources.site(SITE));
 
         // a quarantine tree whose site the sites service no longer knows

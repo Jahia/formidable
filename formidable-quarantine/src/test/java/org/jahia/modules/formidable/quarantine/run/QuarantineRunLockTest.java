@@ -363,7 +363,7 @@ class QuarantineRunLockTest {
         RunReport report = run.tryRun(SITE, null, false).orElseThrow();
 
         assertEquals(1, report.processed().size());
-        assertEquals(QuarantineRun.MOVED, report.processed().get(0).error());
+        assertEquals(RunReport.Processed.MOVED, report.processed().get(0).error());
         assertEquals(HeldStates.NEEDS_REVIEW, report.processed().get(0).state());
         assertEquals(List.of(), held.audit);
     }
@@ -380,7 +380,7 @@ class QuarantineRunLockTest {
 
         RunReport report = run.tryRun(SITE, null, false).orElseThrow();
 
-        assertEquals(QuarantineRun.MOVED, report.processed().get(0).error());
+        assertEquals(RunReport.Processed.MOVED, report.processed().get(0).error());
         assertFalse(lock.calls.contains("actions"), "the actions after release ran twice");
         assertEquals(HeldStates.RELEASING, held.state);
     }

@@ -58,7 +58,6 @@ interface DigestMail {
 
 /** Sets the addresses of the review digest in the settings of the test site, or removes them all. */
 const setDigestAddresses = (addresses: string[]): void => {
-	const path = SITE_PATH;
 	if (addresses.length === 0) {
 		cy.apollo({
 			mutation: gql`
@@ -66,18 +65,11 @@ const setDigestAddresses = (addresses: string[]): void => {
 					jcr {mutateNode(pathOrId: $path) {addMixins(mixins: ["fmdbqmix:quarantineSite"]) mutateProperty(name: "digestAddresses") {delete}}}
 				}
 			`,
-			variables: {path}
+			variables: {path: SITE_PATH}
 		});
 		return;
 	}
-	cy.apollo({
-		mutation: gql`
-			mutation setDigestAddresses($path: String!, $addresses: [String]) {
-				jcr {mutateNode(pathOrId: $path) {addMixins(mixins: ["fmdbqmix:quarantineSite"]) mutateProperty(name: "digestAddresses") {setValues(values: $addresses)}}}
-			}
-		`,
-		variables: {path, addresses}
-	});
+	cy.apollo({mutation: gql(SET_ADDRESSES), variables: {path: SITE_PATH, addresses}});
 };
 
 /** The one digest sent to the address. */
@@ -188,6 +180,11 @@ describe('Quarantine - 88 The review digest tells the addresses of a site that s
 		holdAndRun('digest-second-control-form', reviewed, true, 'Joan');
 		digestSentTo(to).then(mail => {
 			expect(mail.text, 'form of the control').to.include(reviewed);
+			expect(mail.text, 'form of the site with no address').not.to.include(silent);
+		});
+		// the control of the search: the same phrase query finds the digest that names the second form
+		cy.mailpitSearchEmails(`"${reviewed}"`).then(found => {
+			expect(found.messages, 'mails that name the form of the control').to.have.length(1);
 		});
 		cy.mailpitSearchEmails(`"${silent}"`).then(found => {
 			expect(found.messages, 'mails that name the form of the site with no address').to.have.length(0);

@@ -60,14 +60,14 @@ record DigestMail(String subject, String text, String html) {
         StringBuilder html = new StringBuilder("<p>")
                 .append(fill(escape(intro), escape(site.title()), count, more))
                 .append("</p>\n<table style=\"border-collapse:collapse\"><thead>");
-        row(html, HEAD, texts.text(FORM, language), texts.text(RECEIVED, language), texts.text(REASON, language));
+        row(html, HEAD, "</th>", texts.text(FORM, language), texts.text(RECEIVED, language), texts.text(REASON, language));
         html.append("</thead><tbody>\n");
         for (DigestEntry entry : entries) {
             String received = entry.receivedAt() == null ? NONE : RECEIVED_AT.format(entry.receivedAt());
             String reason = entry.reason() == null ? NONE : entry.reason();
             text.append("- ").append(entry.formTitle()).append(" | ").append(received).append(" | ").append(reason)
                     .append('\n');
-            row(html, CELL, entry.formTitle(), received, reason);
+            row(html, CELL, "</td>", entry.formTitle(), received, reason);
         }
         html.append("</tbody></table>\n");
         if (left > 0) {
@@ -85,9 +85,8 @@ record DigestMail(String subject, String text, String html) {
         return new DigestMail(subject, text.toString(), html.toString());
     }
 
-    /** One row of the table: each value escaped, in a cell that opens as the given tag and closes as its name. */
-    private static void row(StringBuilder html, String open, String... values) {
-        String close = open.startsWith("<th") ? "</th>" : "</td>";
+    /** One row of the table: each value escaped, between the given opening and closing tags of a cell. */
+    private static void row(StringBuilder html, String open, String close, String... values) {
         html.append("<tr>");
         for (String value : values) {
             html.append(open).append(escape(value)).append(close);

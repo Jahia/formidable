@@ -173,6 +173,7 @@ sequenceDiagram
     participant S as Quarantine store
     participant C as Checks
     participant D as DeferredActions (engine)
+    participant G as Review digest
     Q->>R: fire at the configured period
     R->>S: take the cluster lock
     R->>S: read the due submissions
@@ -190,6 +191,7 @@ sequenceDiagram
         end
     end
     R->>S: release the cluster lock
+    R->>G: hand the report of the pass, which mails the site when submissions entered review
 ```
 
 - The scheduler calls the run at the period of the configuration of the run, `periodSeconds`, 60 seconds by

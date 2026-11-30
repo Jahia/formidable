@@ -69,8 +69,6 @@ public class QuarantineRun implements QuarantineRunner {
     public static final String PID = "org.jahia.modules.formidable.quarantine.run";
     /** How long the lock of the run of a site stays held after a server stopped without releasing it. */
     static final Duration DEFAULT_LEASE = Duration.ofMinutes(10);
-    /** The error of a submission that another run or an operation moved under the pass. */
-    static final String MOVED = RunReport.Processed.MOVED;
 
     private final CheckList checkList;
     private final FormPolicies policies;
@@ -343,7 +341,8 @@ public class QuarantineRun implements QuarantineRunner {
             if (log.isInfoEnabled()) {
                 log.info("Held submission {}: moved by another run or operation, the pass skips it", held.path());
             }
-            return new RunReport.Processed(held.path(), held.formId(), held.state(), stateOf(held.path()), MOVED);
+            return new RunReport.Processed(held.path(), held.formId(), held.state(), stateOf(held.path()),
+                    RunReport.Processed.MOVED);
         } catch (QuarantineStoreException | RepositoryException e) {
             log.warn("Held submission {}: the run failed, the pass goes on: {}", held.path(), e.toString());
             return failed(held, e.getClass().getSimpleName() + ": " + e.getMessage());

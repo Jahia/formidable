@@ -51,6 +51,8 @@ class ReviewDigestSenderTest {
     private static final String SITE = "digitall";
     private static final String FORM = "6a1f0c3e-0000-4000-8000-000000000001";
     private static final Instant RECEIVED = Instant.parse("2026-11-30T09:15:00Z");
+    /** The time of the move to review and of the decision: the digest shows the time of intake, never this one. */
+    private static final Instant MOVED_AT = Instant.parse("2026-11-30T11:40:00Z");
     private static final String CONTEXT = "/dx";
     private static final String HELD = FORM + "/2026/11/30/held-1";
     private static final String HELD_2 = FORM + "/2026/11/30/held-2";
@@ -105,9 +107,9 @@ class ReviewDigestSenderTest {
         when(store.heldRecord(path)).thenReturn(Optional.of(new HeldRecord(path, FORM, SITE, HeldStates.NEEDS_REVIEW,
                 RECEIVED, 1, null, 0, List.of("message"), List.of("password"), true,
                 List.of(new ItemRecord(ITEM, "attachment", "passport-scan.pdf", "application/pdf", 10, "ab12", true)),
-                RECEIVED)));
+                MOVED_AT)));
         when(checkStore.decision(path)).thenReturn(Optional.of(new DecisionRecord(reason, ITEM, CHECK_NODE,
-                null, null, RECEIVED)));
+                null, null, MOVED_AT)));
         return new RunReport.Processed(path, FORM, HeldStates.HELD, HeldStates.NEEDS_REVIEW, null);
     }
 
@@ -379,11 +381,13 @@ class ReviewDigestSenderTest {
     @Test
     void aFailureToSendIsLoggedAndNeverThrown() throws Exception {
         doThrow(new IllegalStateException("smtp")).when(mail).sendMessage(any(MailMessage.class));
+        when(log.isWarnEnabled()).thenReturn(true);
         RunReport report = report(toReview(HELD, CHECK_FAILED));
 
         sender.afterRun(report);
 
         verify(mail).sendMessage(any(MailMessage.class));
+        verify(log).warn(contains("no e-mail"), eq(SITE), eq(IllegalStateException.class.getName()));
     }
 
     @Test
