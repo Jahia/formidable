@@ -16,7 +16,7 @@ import java.util.Locale;
  */
 record DigestMail(String subject, String text, String html) {
 
-    static final String SUBJECT = "formidableQuarantine.digest.subject";
+    static final String SUBJECT_MANY = "formidableQuarantine.digest.subject";
     static final String SUBJECT_ONE = "formidableQuarantine.digest.subject.one";
     static final String INTRO = "formidableQuarantine.digest.intro";
     static final String INTRO_ONE = "formidableQuarantine.digest.intro.one";
@@ -52,7 +52,7 @@ record DigestMail(String subject, String text, String html) {
         String count = String.valueOf(total);
         int left = total - entries.size();
         String more = String.valueOf(left);
-        String subject = fill(texts.text(total == 1 ? SUBJECT_ONE : SUBJECT, language), site.title(), count, more)
+        String subject = fill(texts.text(total == 1 ? SUBJECT_ONE : SUBJECT_MANY, language), site.title(), count, more)
                 .replaceAll("[\\r\\n\\t]+", " ");
         String intro = texts.text(total == 1 ? INTRO_ONE : INTRO, language);
 

@@ -31,6 +31,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -51,13 +52,12 @@ public class ReviewDigestSender implements ReviewDigest {
     /** The property of {@code fmdbqmix:quarantineSite} that holds the addresses of the digest. */
     public static final String ADDRESSES = "digestAddresses";
     static final int DEFAULT_MAX_ENTRIES = 50;
-    /**
-     * An address of the site settings: the constraint of {@link #ADDRESSES} in the CND, applied again at send, and
-     * stricter on the dots of the local part, which the strict parse of the mail service refuses at the start, at the
-     * end or doubled.
-     */
-    static final Pattern ADDRESS = Pattern.compile(
-            "[A-Za-z0-9_%+-]+(\\.[A-Za-z0-9_%+-]+)*@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,63}");
+    /** A dot-separated part of the local part of an address. */
+    private static final Pattern LOCAL_LABEL = Pattern.compile("[A-Za-z0-9_%+-]+");
+    /** A dot-separated label of the domain of an address. */
+    private static final Pattern DOMAIN_LABEL = Pattern.compile("[A-Za-z0-9-]+");
+    /** The last label of the domain of an address. */
+    private static final Pattern TOP_LABEL = Pattern.compile("[A-Za-z]{2,63}");
     /** The route of the manager screen in jContent, after the context path: the site, then the language. */
     static final String ROUTE = "/jahia/jcontent/%s/%s/apps/formidableQuarantine";
     private static final String SERVER_URL_REFUSED = "Review digest: serverUrl is not an http or https URL with a host "
@@ -70,7 +70,7 @@ public class ReviewDigestSender implements ReviewDigest {
     private volatile String serverUrl = "";
     private volatile int maxEntries = DEFAULT_MAX_ENTRIES;
     private final AtomicBoolean mailOffLogged = new AtomicBoolean();
-    private volatile MailService mailService;
+    private final AtomicReference<MailService> mailService = new AtomicReference<>();
     private QuarantineStore store;
     private CheckStore checkStore;
 
@@ -89,13 +89,11 @@ public class ReviewDigestSender implements ReviewDigest {
     @Reference(cardinality = ReferenceCardinality.OPTIONAL, policy = ReferencePolicy.DYNAMIC,
             unbind = "unbindMailService")
     public void bindMailService(MailService service) {
-        this.mailService = service;
+        mailService.set(service);
     }
 
     public void unbindMailService(MailService service) {
-        if (this.mailService == service) {
-            this.mailService = null;
-        }
+        mailService.compareAndSet(service, null);
     }
 
     @Reference
@@ -183,7 +181,7 @@ public class ReviewDigestSender implements ReviewDigest {
             log.debug("Review digest of site {}: no address in the site settings, no e-mail", siteKey);
             return;
         }
-        MailService mail = mailService;
+        MailService mail = mailService.get();
         if (mail == null || !mail.isEnabled()) {
             if (mailOffLogged.compareAndSet(false, true)) {
                 log.info("Review digest of site {}: the mail service is not configured or not enabled, no e-mail",
@@ -226,7 +224,7 @@ public class ReviewDigestSender implements ReviewDigest {
         int refused = 0;
         for (String address : site.addresses()) {
             String trimmed = address.trim();
-            if (ADDRESS.matcher(trimmed).matches()) {
+            if (isAddress(trimmed)) {
                 valid.add(trimmed);
             } else {
                 refused++;
@@ -237,6 +235,32 @@ public class ReviewDigestSender implements ReviewDigest {
                     ADDRESSES);
         }
         return valid;
+    }
+
+    /**
+     * An address of the site settings: the constraint of {@link #ADDRESSES} in the CND, applied again at send, and
+     * stricter on the dots of the local part, which the strict parse of the mail service refuses at the start, at the
+     * end or doubled. One {@code @}; a local part of non-empty dot-separated parts; a domain of at least two non-empty
+     * labels, the last one of 2 to 63 letters.
+     */
+    static boolean isAddress(String value) {
+        int at = value.indexOf('@');
+        if (at < 0 || at != value.lastIndexOf('@')) {
+            return false;
+        }
+        String[] domain = value.substring(at + 1).split("\\.", -1);
+        return domain.length >= 2 && allMatch(value.substring(0, at).split("\\.", -1), LOCAL_LABEL, 0)
+                && allMatch(domain, DOMAIN_LABEL, 1) && TOP_LABEL.matcher(domain[domain.length - 1]).matches();
+    }
+
+    /** Whether each label but the last {@code skipLast} matches the pattern. */
+    private static boolean allMatch(String[] labels, Pattern label, int skipLast) {
+        for (int i = 0; i < labels.length - skipLast; i++) {
+            if (!label.matcher(labels[i]).matches()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

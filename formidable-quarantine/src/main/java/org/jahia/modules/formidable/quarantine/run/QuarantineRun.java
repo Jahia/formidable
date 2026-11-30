@@ -81,7 +81,7 @@ public class QuarantineRun implements QuarantineRunner {
     private DeferredActions actions;
     private RunLock runLock;
     private SiteLocks siteLocks = new SiteLocks();
-    private volatile ReviewDigest digest = ReviewDigest.NONE;
+    private final AtomicReference<ReviewDigest> digest = new AtomicReference<>(ReviewDigest.NONE);
 
     public QuarantineRun() {
         this(new JcrCheckList(), new JcrFormPolicies(), Clock.systemUTC());
@@ -130,13 +130,11 @@ public class QuarantineRun implements QuarantineRunner {
      */
     @Reference(cardinality = ReferenceCardinality.OPTIONAL, policy = ReferencePolicy.DYNAMIC, unbind = "unsetDigest")
     public void setDigest(ReviewDigest digest) {
-        this.digest = digest;
+        this.digest.set(digest);
     }
 
     public void unsetDigest(ReviewDigest digest) {
-        if (this.digest == digest) {
-            this.digest = ReviewDigest.NONE;
-        }
+        this.digest.compareAndSet(digest, ReviewDigest.NONE);
     }
 
     /** Every qualifier of the platform, matched to a check node by its node type. */
@@ -258,7 +256,7 @@ public class QuarantineRun implements QuarantineRunner {
 
     /** Sends the digest of a pass, after the locks: a failure to send is logged, and never fails the run. */
     private void sendDigest(RunReport report) {
-        ReviewDigest current = digest;
+        ReviewDigest current = digest.get();
         try {
             current.afterRun(report);
         } catch (RuntimeException e) {

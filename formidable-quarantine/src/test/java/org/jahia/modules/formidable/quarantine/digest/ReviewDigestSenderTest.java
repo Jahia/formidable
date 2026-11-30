@@ -274,6 +274,19 @@ class ReviewDigestSenderTest {
     }
 
     @Test
+    void anAddressIsOneLocalPartAndADomainOfAtLeastTwoLabelsEndingInLetters() {
+        for (String accepted : List.of("a@b.co", "jo.doe+tag@mail.example.com", "x_y%z@a-b.example.org",
+                "a@1.example.museum")) {
+            assertTrue(ReviewDigestSender.isAddress(accepted), accepted);
+        }
+        for (String refused : List.of("", "a", "@b.co", "a@", "a@b", "a@b.c", "a@@b.co", "a@b@c.co", "a@b..co",
+                "a@.b.co", "a@b.co.", "a@b.c0", "a b@c.co", "a@b.co\nBcc: x@y.zz", "a.@b.co", ".a@b.co", "a..b@c.co",
+                "a@b." + "c".repeat(64))) {
+            assertFalse(ReviewDigestSender.isAddress(refused), refused);
+        }
+    }
+
+    @Test
     void aMailServiceThatIsOffSendsNothingAndIsLoggedOnceUntilAnEMailGoesOutAgain() throws Exception {
         when(mail.isEnabled()).thenReturn(false);
 

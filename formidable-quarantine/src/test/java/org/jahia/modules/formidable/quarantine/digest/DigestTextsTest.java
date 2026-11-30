@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The texts of the digest come from the bundle of the module, in the language of the site, else in English. */
 class DigestTextsTest {
 
-    private static final List<String> KEYS = List.of(DigestMail.SUBJECT, DigestMail.SUBJECT_ONE, DigestMail.INTRO,
+    private static final List<String> KEYS = List.of(DigestMail.SUBJECT_MANY, DigestMail.SUBJECT_ONE, DigestMail.INTRO,
             DigestMail.INTRO_ONE, DigestMail.FORM, DigestMail.RECEIVED, DigestMail.REASON, DigestMail.MORE,
             DigestMail.MORE_ONE, DigestMail.LINK, DigestMail.FOOTER);
     private static final Locale SPANISH = Locale.forLanguageTag("es");
@@ -51,7 +51,7 @@ class DigestTextsTest {
     @Test
     void theSubjectKeepsItsPlaceholdersInEachLanguage() {
         for (Locale language : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.GERMAN, SPANISH)) {
-            String subject = texts.text(DigestMail.SUBJECT, language);
+            String subject = texts.text(DigestMail.SUBJECT_MANY, language);
             assertTrue(subject.contains("{site}") && subject.contains("{count}"), subject);
             String one = texts.text(DigestMail.SUBJECT_ONE, language);
             assertTrue(one.contains("{site}") && !one.contains("{count}"), one);
