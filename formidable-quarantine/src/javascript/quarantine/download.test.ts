@@ -11,13 +11,13 @@ describe('downloadUrl', () => {
 
 describe('safeName', () => {
     it('removes the control and bidi characters of a name from a submitter', () => {
-        expect(safeName('invoice‮fdp.exe', 'item0')).toBe('invoicefdp.exe');
-        expect(safeName('a\u0000b⁦c‏.pdf', 'item0')).toBe('abc.pdf');
+        expect(safeName('invoice\u202Efdp.exe', 'item0')).toBe('invoicefdp.exe');
+        expect(safeName('a\u0000b\u2066c\u200F.pdf', 'item0')).toBe('abc.pdf');
     });
 
     it('falls back on the item when nothing is left', () => {
         expect(safeName(null, 'item1')).toBe('item1');
-        expect(safeName('‮ ', 'item1')).toBe('item1');
+        expect(safeName('\u202E ', 'item1')).toBe('item1');
     });
 });
 

@@ -19,7 +19,7 @@ class ContentDispositionTest {
     @Test
     void aNameOutsideAsciiKeepsItsUtf8FormAndAnAsciiFallback() {
         assertEquals("attachment; filename=\"re_u.pdf\"; filename*=UTF-8''re%C3%A7u.pdf",
-                ContentDisposition.attachment("reçu.pdf"));
+                ContentDisposition.attachment("re\u00E7u.pdf"));
     }
 
     @Test
@@ -36,8 +36,8 @@ class ContentDispositionTest {
     @Test
     void theBidiControlsThatHideAnExtensionAreRemoved() {
         // "invoice<RLO>fdp.exe" displays as invoiceexe.pdf
-        assertEquals("invoicefdp.exe", ContentDisposition.clean("invoice‮fdp.exe"));
-        assertEquals("ab", ContentDisposition.clean("a⁦‏b"));
+        assertEquals("invoicefdp.exe", ContentDisposition.clean("invoice\u202Efdp.exe"));
+        assertEquals("ab", ContentDisposition.clean("a\u2066\u200Fb"));
     }
 
     @Test

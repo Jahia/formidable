@@ -73,11 +73,11 @@ describe('SubmissionDetail', () => {
 
     it('removes the bidi controls that would hide the extension from the name of the button', () => {
         const submission: HeldDetail = {...SUBMISSION, canAccessFiles: true,
-            files: [{...SUBMISSION.files[0], name: 'invoice‮fdp.exe'}]};
+            files: [{...SUBMISSION.files[0], name: 'invoice\u202Efdp.exe'}]};
         const markup = render(submission, {allowed: true, inert: false});
 
         expect(downloadsOf(markup)[0].label).toContain('invoicefdp.exe');
-        expect(markup).not.toContain('‮');
+        expect(markup).not.toContain('\u202E');
         // the visible name is isolated, and its heading takes the focus when the button is gone
         expect(markup).toMatch(/<h4[^>]*tabindex="-1"[^>]*data-sel-role="quarantine-file-title" data-item="item0"[^>]*><bdi>invoicefdp\.exe<\/bdi><\/h4>/);
     });

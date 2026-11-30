@@ -36,7 +36,7 @@ export function downloadUrl(contextPath = ''): string {
 
 /** The control and bidi characters that a name from a submitter must not bring into a label or a message. */
 // eslint-disable-next-line no-control-regex -- the control characters are what the expression removes
-const UNSAFE = /[\u0000-\u001F\u007F-\u009F؜‎‏‪-‮⁦-⁩]/g;
+const UNSAFE = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 
 /** The name of a file as the screen shows it, and as the saved file takes it: no control or bidi character. */
 export function safeName(name: string | null | undefined, fallback: string): string {
