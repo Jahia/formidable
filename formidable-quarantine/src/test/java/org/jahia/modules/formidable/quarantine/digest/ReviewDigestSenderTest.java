@@ -6,6 +6,7 @@ import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.DecisionRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
+import org.jahia.modules.formidable.quarantine.store.ItemRecord;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStore;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
 import org.jahia.services.mail.MailMessage;
@@ -13,6 +14,7 @@ import org.jahia.services.mail.MailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.Logger;
 
 import javax.jcr.RepositoryException;
 import java.time.Instant;
@@ -24,12 +26,17 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -46,14 +53,21 @@ class ReviewDigestSenderTest {
     private static final Instant RECEIVED = Instant.parse("2026-11-30T09:15:00Z");
     private static final String CONTEXT = "/dx";
     private static final String HELD = FORM + "/2026/11/30/held-1";
+    private static final String HELD_2 = FORM + "/2026/11/30/held-2";
     private static final String CHECK_FAILED = "CHECK_FAILED";
     private static final String MANAGERS = "managers@example.com";
     private static final String SITE_TITLE = "Digitall";
+    private static final String SERVER = "www.digitall.example";
+    private static final String MAIL_OFF = "mail service is not configured";
+    private static final String SERVER_URL = "serverUrl";
+    private static final String ITEM = "item0";
+    private static final String CHECK_NODE = "remoteCheck";
 
     private DigestSources sources;
     private QuarantineStore store;
     private CheckStore checkStore;
     private MailService mail;
+    private Logger log;
     private ReviewDigestSender sender;
 
     @BeforeEach
@@ -62,6 +76,7 @@ class ReviewDigestSenderTest {
         store = mock(QuarantineStore.class);
         checkStore = mock(CheckStore.class);
         mail = mock(MailService.class);
+        log = mock(Logger.class);
         when(mail.isEnabled()).thenReturn(true);
         when(mail.defaultSender()).thenReturn("noreply@example.com");
         when(sources.site(SITE)).thenReturn(Optional.of(site(SITE_TITLE, List.of(MANAGERS))));
@@ -70,7 +85,7 @@ class ReviewDigestSenderTest {
     }
 
     private ReviewDigestSender newSender(Map<String, Object> config) {
-        ReviewDigestSender created = new ReviewDigestSender(sources, DigestTexts.ofTheModule(), () -> CONTEXT);
+        ReviewDigestSender created = new ReviewDigestSender(sources, DigestTexts.ofTheModule(), () -> CONTEXT, log);
         created.setStore(store);
         created.setCheckStore(checkStore);
         created.bindMailService(mail);
@@ -79,14 +94,19 @@ class ReviewDigestSenderTest {
     }
 
     private static DigestSite site(String title, List<String> addresses) {
-        return new DigestSite(title, addresses, Locale.ENGLISH, "www.digitall.example");
+        return new DigestSite(title, addresses, Locale.ENGLISH, SERVER);
     }
 
-    /** A submission that the pass moved to review, held under the given path, with the reason of its decision. */
+    /**
+     * A submission that the pass moved to review, held under the given path, with the reason of its decision. Its
+     * record names a field, a sensitive field and a file that the submitter sent, which no digest may show.
+     */
     private RunReport.Processed toReview(String path, String reason) throws QuarantineStoreException {
         when(store.heldRecord(path)).thenReturn(Optional.of(new HeldRecord(path, FORM, SITE, HeldStates.NEEDS_REVIEW,
-                RECEIVED, 1, null, 0, List.of("message"), List.of(), true, List.of(), RECEIVED)));
-        when(checkStore.decision(path)).thenReturn(Optional.of(new DecisionRecord(reason, "item0", "remoteCheck",
+                RECEIVED, 1, null, 0, List.of("message"), List.of("password"), true,
+                List.of(new ItemRecord(ITEM, "attachment", "passport-scan.pdf", "application/pdf", 10, "ab12", true)),
+                RECEIVED)));
+        when(checkStore.decision(path)).thenReturn(Optional.of(new DecisionRecord(reason, ITEM, CHECK_NODE,
                 null, null, RECEIVED)));
         return new RunReport.Processed(path, FORM, HeldStates.HELD, HeldStates.NEEDS_REVIEW, null);
     }
@@ -108,7 +128,9 @@ class ReviewDigestSenderTest {
         MailMessage message = sent();
         assertEquals(MANAGERS, message.getTo());
         assertEquals("noreply@example.com", message.getFrom());
-        assertEquals("Quarantine of Digitall: 1 submissions to review", message.getSubject());
+        assertEquals("Quarantine of Digitall: 1 submission to review", message.getSubject());
+        assertTrue(message.getTextBody().startsWith("1 submission of the site Digitall entered review"),
+                message.getTextBody());
         assertTrue(message.getTextBody().contains("- Contact | 2026-11-30 09:15 UTC | CHECK_FAILED"),
                 message.getTextBody());
         assertTrue(message.getHtmlBody().contains(">Contact</td>"), message.getHtmlBody());
@@ -117,28 +139,45 @@ class ReviewDigestSenderTest {
     }
 
     @Test
+    void aSiteInFrenchGetsItsDigestInFrenchWithTheFrenchTitleOfTheForm() throws Exception {
+        when(sources.site(SITE)).thenReturn(Optional.of(new DigestSite(SITE_TITLE, List.of(MANAGERS), Locale.FRENCH,
+                SERVER)));
+        when(sources.formTitle(SITE, FORM, Locale.FRENCH)).thenReturn(Optional.of("Nous contacter"));
+
+        sender.afterRun(report(toReview(HELD, CHECK_FAILED), toReview(HELD_2, CHECK_FAILED)));
+
+        MailMessage message = sent();
+        assertEquals("Quarantaine de Digitall : 2 soumissions à examiner", message.getSubject());
+        assertTrue(message.getTextBody().contains("- Nous contacter | "), message.getTextBody());
+        assertTrue(message.getHtmlBody().contains(">Formulaire</th>"), message.getHtmlBody());
+        assertTrue(message.getHtmlBody().contains("/dx/jahia/jcontent/digitall/fr/apps/formidableQuarantine"));
+    }
+
+    @Test
     void theDigestHoldsNoValueNoFileNameAndNoItemOfTheSubmission() throws Exception {
         sender.afterRun(report(toReview(HELD, "FILE_WITHHELD")));
 
         MailMessage message = sent();
-        for (String body : List.of(message.getTextBody(), message.getHtmlBody())) {
+        for (String body : List.of(message.getSubject(), message.getTextBody(), message.getHtmlBody())) {
+            assertFalse(body.contains("passport-scan"), "a file name is in the digest");
+            assertFalse(body.contains("attachment"), "a field of a file is in the digest");
             assertFalse(body.contains("message"), "a field name is in the digest");
-            assertFalse(body.contains("item0"), "an item is in the digest");
-            assertFalse(body.contains("remoteCheck"), "a check node is in the digest");
+            assertFalse(body.contains("password"), "a sensitive field is in the digest");
+            assertFalse(body.contains(ITEM), "an item is in the digest");
+            assertFalse(body.contains(CHECK_NODE), "a check node is in the digest");
             assertFalse(body.contains("held-1"), "the path is in the digest");
         }
     }
 
     @Test
     void severalSubmissionsMakeOneDigestThatCountsThemAll() throws Exception {
-        sender.afterRun(report(toReview(HELD, CHECK_FAILED),
-                toReview(FORM + "/2026/11/30/held-2", "ATTEMPTS_EXHAUSTED")));
+        sender.afterRun(report(toReview(HELD, CHECK_FAILED), toReview(HELD_2, "ATTEMPTS_EXHAUSTED")));
 
         MailMessage message = sent();
         assertEquals("Quarantine of Digitall: 2 submissions to review", message.getSubject());
         assertTrue(message.getTextBody().contains(CHECK_FAILED));
         assertTrue(message.getTextBody().contains("ATTEMPTS_EXHAUSTED"));
-        assertFalse(message.getTextBody().contains("more submissions"));
+        assertFalse(message.getTextBody().contains("more submission"));
     }
 
     @Test
@@ -157,6 +196,24 @@ class ReviewDigestSenderTest {
         assertFalse(message.getTextBody().contains("REVIEW_2"), "the list goes past the cap");
         assertTrue(message.getTextBody().contains("And 3 more submissions"), message.getTextBody());
         assertEquals(2, message.getHtmlBody().split("<tr><td").length - 1);
+    }
+
+    @Test
+    void oneSubmissionPastTheCapIsNamedInTheSingular() throws Exception {
+        sender = newSender(Map.of("maxEntries", 1));
+
+        sender.afterRun(report(toReview(HELD, CHECK_FAILED), toReview(HELD_2, CHECK_FAILED)));
+
+        assertTrue(sent().getTextBody().contains("And 1 more submission:"));
+    }
+
+    @Test
+    void aDigestWhoseCountIsBelowItsEntriesIsRefused() {
+        DigestSite site = site(SITE_TITLE, List.of(MANAGERS));
+        List<DigestEntry> entries = List.of(new DigestEntry("A", null, null), new DigestEntry("B", null, null));
+        DigestTexts texts = DigestTexts.ofTheModule();
+
+        assertThrows(IllegalArgumentException.class, () -> DigestMail.write(site, entries, 1, null, texts));
     }
 
     @Test
@@ -205,13 +262,31 @@ class ReviewDigestSenderTest {
     }
 
     @Test
-    void aMailServiceThatIsOffSendsNothingAndFailsNothing() throws Exception {
+    void anAddressWhoseLocalPartStartsEndsOrDoublesADotIsLeftOut() throws Exception {
+        when(sources.site(SITE)).thenReturn(Optional.of(site(SITE_TITLE,
+                List.of("john..doe@example.com", ".x@example.com", "x.@example.com", "jo.doe@example.com"))));
+
+        sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
+
+        assertEquals("jo.doe@example.com", sent().getTo());
+    }
+
+    @Test
+    void aMailServiceThatIsOffSendsNothingAndIsLoggedOnceUntilAnEMailGoesOutAgain() throws Exception {
         when(mail.isEnabled()).thenReturn(false);
 
         sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
-        sender.afterRun(report(toReview(FORM + "/2026/11/30/held-2", CHECK_FAILED)));
+        sender.afterRun(report(toReview(HELD_2, CHECK_FAILED)));
 
         verify(mail, never()).sendMessage(any(MailMessage.class));
+        verify(log, times(1)).info(contains(MAIL_OFF), eq(SITE));
+
+        when(mail.isEnabled()).thenReturn(true);
+        sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
+        when(mail.isEnabled()).thenReturn(false);
+        sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
+
+        verify(log, times(2)).info(contains(MAIL_OFF), eq(SITE));
     }
 
     @Test
@@ -236,25 +311,63 @@ class ReviewDigestSenderTest {
     @Test
     void aSubmissionThatAnotherRunMovedToReviewIsNotInTheDigest() {
         sender.afterRun(report(new RunReport.Processed(FORM + "/a", FORM, HeldStates.CHECKING,
-                HeldStates.NEEDS_REVIEW, "moved by another run or operation")));
+                HeldStates.NEEDS_REVIEW, RunReport.Processed.MOVED)));
 
         verifyNoInteractions(mail);
     }
 
     @Test
+    void aSubmissionThatWasInReviewBeforeThePassIsNotInTheDigest() {
+        sender.afterRun(report(new RunReport.Processed(FORM + "/a", FORM, HeldStates.NEEDS_REVIEW,
+                HeldStates.NEEDS_REVIEW, null)));
+
+        verifyNoInteractions(mail);
+    }
+
+    @Test
+    void aMoveToReviewThatCommittedAndThenFailedIsInTheDigest() throws Exception {
+        toReview(HELD, CHECK_FAILED);
+
+        sender.afterRun(report(new RunReport.Processed(HELD, FORM, HeldStates.CHECKING, HeldStates.NEEDS_REVIEW,
+                "QuarantineStoreException: the audit could not be written")));
+
+        assertTrue(sent().getTextBody().contains("- Contact | 2026-11-30 09:15 UTC | CHECK_FAILED"));
+    }
+
+    @Test
     void aRecordThatCannotBeReadLeavesItsColumnsEmptyAndTheDigestStillGoesOut() throws Exception {
-        String path = HELD;
-        when(store.heldRecord(path)).thenThrow(new QuarantineStoreException("unreadable"));
+        when(store.heldRecord(HELD)).thenThrow(new QuarantineStoreException("unreadable"));
         when(sources.formTitle(anyString(), anyString(), any(Locale.class))).thenThrow(new RepositoryException("gone"));
 
-        sender.afterRun(report(new RunReport.Processed(path, FORM, HeldStates.HELD, HeldStates.NEEDS_REVIEW, null)));
+        sender.afterRun(report(new RunReport.Processed(HELD, FORM, HeldStates.HELD, HeldStates.NEEDS_REVIEW, null)));
 
         assertTrue(sent().getTextBody().contains("- " + FORM + " | - | -"));
     }
 
     @Test
+    void eachColumnIsReadOnItsOwnAndAnUnexpectedFailureBlanksOnlyItsColumn() throws Exception {
+        when(store.heldRecord(HELD)).thenThrow(new IllegalStateException("broken wrapper"));
+        when(checkStore.decision(HELD)).thenReturn(Optional.of(new DecisionRecord(CHECK_FAILED, ITEM, CHECK_NODE,
+                null, null, RECEIVED)));
+        when(sources.formTitle(SITE, FORM, Locale.ENGLISH)).thenThrow(new IllegalStateException("broken form"));
+
+        sender.afterRun(report(new RunReport.Processed(HELD, FORM, HeldStates.HELD, HeldStates.NEEDS_REVIEW, null)));
+
+        assertTrue(sent().getTextBody().contains("- " + FORM + " | - | CHECK_FAILED"));
+    }
+
+    @Test
     void aSiteThatCannotBeReadSendsNothingAndThrowsNothing() throws Exception {
         when(sources.site(SITE)).thenThrow(new RepositoryException("down"));
+
+        sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
+
+        verify(mail, never()).sendMessage(any(MailMessage.class));
+    }
+
+    @Test
+    void aSiteThatIsGoneSendsNothing() throws Exception {
+        when(sources.site(SITE)).thenReturn(Optional.empty());
 
         sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
 
@@ -273,15 +386,46 @@ class ReviewDigestSenderTest {
 
     @Test
     void theLinkUsesTheConfiguredServerAndTheContextPath() {
-        ReviewDigestSender configured = newSender(Map.of("serverUrl", "https://cms.example.com/"));
+        ReviewDigestSender configured = newSender(Map.of(SERVER_URL, "https://cms.example.com/"));
 
         assertEquals("https://cms.example.com/dx/jahia/jcontent/digitall/fr/apps/formidableQuarantine",
                 configured.link(SITE, new DigestSite(SITE_TITLE, List.of(), Locale.FRENCH, "ignored")));
     }
 
     @Test
+    void aServerUrlThatHoldsAPathKeepsItsServerAndThePathOfJahiaOnce() {
+        ReviewDigestSender configured = newSender(Map.of(SERVER_URL, "https://cms.example.com:8443/dx/"));
+
+        assertEquals("https://cms.example.com:8443/dx/jahia/jcontent/digitall/en/apps/formidableQuarantine",
+                configured.link(SITE, site(SITE_TITLE, List.of())));
+    }
+
+    @Test
+    void aServerUrlWithNoHttpSchemeIsLeftOutForTheServerNameOfTheSite() {
+        for (String refused : List.of("cms.example.com", "ftp://cms.example.com", "javascript:alert(1)", "http://")) {
+            ReviewDigestSender configured = newSender(Map.of(SERVER_URL, refused));
+
+            assertEquals("https://www.digitall.example/dx/jahia/jcontent/digitall/en/apps/formidableQuarantine",
+                    configured.link(SITE, site(SITE_TITLE, List.of())), refused);
+        }
+    }
+
+    @Test
+    void aSiteWithNoServerNameAndNoServerUrlGetsADigestWithNoLink() throws Exception {
+        when(sources.site(SITE)).thenReturn(Optional.of(new DigestSite(SITE_TITLE, List.of(MANAGERS),
+                Locale.ENGLISH, " ")));
+
+        sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
+
+        MailMessage message = sent();
+        assertFalse(message.getHtmlBody().contains("href="), message.getHtmlBody());
+        assertFalse(message.getTextBody().contains("Open the quarantine"), message.getTextBody());
+        assertNull(sender.link(SITE, new DigestSite(SITE_TITLE, List.of(), Locale.ENGLISH, null)));
+    }
+
+    @Test
     void theLinkAtTheRootHasNoContextPath() {
-        ReviewDigestSender atRoot = new ReviewDigestSender(sources, DigestTexts.ofTheModule(), () -> "");
+        ReviewDigestSender atRoot = new ReviewDigestSender(sources, DigestTexts.ofTheModule(), () -> "", log);
         atRoot.configure(Configs.of(DigestConfig.class, Map.of()));
 
         assertEquals("https://www.digitall.example/jahia/jcontent/digitall/en/apps/formidableQuarantine",

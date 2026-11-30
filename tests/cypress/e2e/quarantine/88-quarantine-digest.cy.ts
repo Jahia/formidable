@@ -9,13 +9,40 @@ import {
 } from '../../support/fixtures';
 import {expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
 import {useFormidableSite} from '../support/useFormidableSite';
-import {FILE_NAME, FILE_TEXT, fields, runQuarantine, setUploadsRequireQuarantine, submissionWithText} from './support';
+import {
+	FILE_NAME,
+	FILE_TEXT,
+	fields,
+	quarantineGraphql,
+	runQuarantine,
+	setUploadsRequireQuarantine,
+	submissionWithText
+} from './support';
 
 /** How long a mail may take from the run to the mailbox: the mail service queues it. */
 const MAIL_DELAY = {timeout: 30000, interval: 500};
 
-/** The route of the manager screen of the test site, after the server: the site runs at the root on CI. */
+/** The route of the manager screen of the test site, after the server and the context path. */
 const MANAGER_SCREEN = `/jahia/jcontent/${FORMIDABLE_TEST_SITE.key}/en/apps/formidableQuarantine`;
+
+/** The context path of Jahia, from the base URL of the run: empty at the root, such as /dx otherwise. */
+const contextPath = (): string => new URL(Cypress.config('baseUrl') ?? 'http://localhost').pathname.replace(/\/$/, '');
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const SITE_PATH = `/sites/${FORMIDABLE_TEST_SITE.key}`;
+
+const SET_ADDRESSES = `mutation setDigestAddresses($path: String!, $addresses: [String]) {
+	jcr {mutateNode(pathOrId: $path) {addMixins(mixins: ["fmdbqmix:quarantineSite"]) mutateProperty(name: "digestAddresses") {setValues(values: $addresses)}}}
+}`;
+
+const READ_ADDRESSES = `query digestAddresses($path: String!) {
+	jcr {nodeByPath(path: $path) {property(name: "digestAddresses") {values}}}
+}`;
+
+interface AddressesAnswer {
+	jcr?: {nodeByPath?: {property?: {values?: string[]} | null}};
+}
 
 /** An address that no earlier attempt wrote to: the mailbox keeps the mails of an earlier run, and of a retry. */
 const recipient = (name: string): string => `${name}-${Date.now()}@formidable.test`;
@@ -31,7 +58,7 @@ interface DigestMail {
 
 /** Sets the addresses of the review digest in the settings of the test site, or removes them all. */
 const setDigestAddresses = (addresses: string[]): void => {
-	const path = `/sites/${FORMIDABLE_TEST_SITE.key}`;
+	const path = SITE_PATH;
 	if (addresses.length === 0) {
 		cy.apollo({
 			mutation: gql`
@@ -91,13 +118,13 @@ const holdAndRun = (formName: string, title: string, review: boolean, value: str
 };
 
 /**
- * The review digest of formidable-quarantine (tests/scenarios/quarantine.md, Q50 to Q53): after a run that moved
+ * The review digest of formidable-quarantine (tests/scenarios/quarantine.md, Q50 to Q54): after a run that moved
  * submissions of a site to review, one e-mail to the addresses of the site settings, with the form, the date and the
  * reason of each, and a link to the manager screen; never a submitted value or a file name. Mailpit is the mailbox, and
  * the provisioning of @jahia/cypress points the mail service of Jahia at it. The spec starts the run through "run now"
  * of the quarantine test module, as root.
  */
-describe('Quarantine - 88 The review digest tells the managers of a site that submissions entered review', () => {
+describe('Quarantine - 88 The review digest tells the addresses of a site that submissions entered review', () => {
 	useFormidableSite();
 
 	before(() => {
@@ -119,10 +146,12 @@ describe('Quarantine - 88 The review digest tells the managers of a site that su
 		holdAndRun('digest-review-form', title, true, 'Ada Secret-Value');
 
 		digestSentTo(to).then(mail => {
-			expect(mail.subject, 'subject').to.include(FORMIDABLE_TEST_SITE.key).and.to.include('1 submissions');
+			expect(mail.subject, 'site of the subject').to.include(FORMIDABLE_TEST_SITE.key);
+			expect(mail.subject, 'count of the subject').to.match(/(^|\D)1(\D|$)/);
 			expect(mail.text, 'form of the submission').to.include(title);
 			expect(mail.text, 'reason of the review').to.match(/\| [A-Z_]+\s*$/m);
-			expect(mail.html, 'link to the manager screen').to.include(MANAGER_SCREEN);
+			expect(mail.html, 'link to the manager screen, after the context path')
+				.to.match(new RegExp(`href="https?://[^/"]+${escapeRegExp(contextPath() + MANAGER_SCREEN)}"`));
 			for (const body of [mail.text, mail.html]) {
 				expect(body, 'a submitted value').not.to.include('Secret-Value');
 				expect(body, 'the name of the file').not.to.include(FILE_NAME);
@@ -176,6 +205,22 @@ describe('Quarantine - 88 The review digest tells the managers of a site that su
 		digestSentTo(to).then(mail => {
 			expect(mail.html, 'raw markup of the title').not.to.include(`<b>Digest ${marker}</b>`);
 			expect(mail.html, 'escaped title').to.include(`&lt;b&gt;Digest ${marker}&lt;/b&gt; &amp; &quot;escaped&quot;`);
+		});
+	});
+
+	it('Q54: the site settings refuse a value that is not an e-mail address and keep the list as it was', () => {
+		const kept = recipient('q54-digest');
+		setDigestAddresses([kept]);
+
+		quarantineGraphql<unknown>(SET_ADDRESSES, {path: SITE_PATH, addresses: [kept, 'not an address']})
+			.then(response => {
+				expect(response.body.errors ?? [], 'refusal of the save').to.have.length.greaterThan(0);
+			});
+
+		quarantineGraphql<AddressesAnswer>(READ_ADDRESSES, {path: SITE_PATH}).then(response => {
+			expect(response.body.errors ?? [], 'errors of the read').to.deep.eq([]);
+			expect(response.body.data?.jcr?.nodeByPath?.property?.values, 'addresses after the refused save')
+				.to.deep.eq([kept]);
 		});
 	});
 });

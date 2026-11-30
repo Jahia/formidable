@@ -21,6 +21,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.jcr.RepositoryException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -45,18 +48,22 @@ import java.util.regex.Pattern;
 @Designate(ocd = DigestConfig.class)
 public class ReviewDigestSender implements ReviewDigest {
 
-    private static final Logger log = LoggerFactory.getLogger(ReviewDigestSender.class);
-
     /** The PID of the configuration of the digest. */
     public static final String PID = "org.jahia.modules.formidable.quarantine.digest";
     /** The property of {@code fmdbqmix:quarantineSite} that holds the addresses of the digest. */
     public static final String ADDRESSES = "digestAddresses";
     static final int DEFAULT_MAX_ENTRIES = 50;
-    /** An address of the site settings: the constraint of {@link #ADDRESSES} in the CND, applied again at send. */
-    static final Pattern ADDRESS = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,63}");
+    /**
+     * An address of the site settings: the constraint of {@link #ADDRESSES} in the CND, applied again at send, and
+     * stricter on the dots of the local part, which the strict parse of the mail service refuses at the start, at the
+     * end or doubled.
+     */
+    static final Pattern ADDRESS = Pattern.compile(
+            "[A-Za-z0-9_%+-]+(\\.[A-Za-z0-9_%+-]+)*@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,63}");
     /** The route of the manager screen in jContent, after the context path: the site, then the language. */
     static final String ROUTE = "/jahia/jcontent/%s/%s/apps/formidableQuarantine";
 
+    private final Logger log;
     private final DigestSources sources;
     private final DigestTexts texts;
     private final Supplier<String> contextPath;
@@ -68,13 +75,15 @@ public class ReviewDigestSender implements ReviewDigest {
     private CheckStore checkStore;
 
     public ReviewDigestSender() {
-        this(new JcrDigestSources(), DigestTexts.ofTheModule(), Jahia::getContextPath);
+        this(new JcrDigestSources(), DigestTexts.ofTheModule(), Jahia::getContextPath,
+                LoggerFactory.getLogger(ReviewDigestSender.class));
     }
 
-    ReviewDigestSender(DigestSources sources, DigestTexts texts, Supplier<String> contextPath) {
+    ReviewDigestSender(DigestSources sources, DigestTexts texts, Supplier<String> contextPath, Logger log) {
         this.sources = sources;
         this.texts = texts;
         this.contextPath = contextPath;
+        this.log = log;
     }
 
     @Reference(cardinality = ReferenceCardinality.OPTIONAL, policy = ReferencePolicy.DYNAMIC,
@@ -102,9 +111,37 @@ public class ReviewDigestSender implements ReviewDigest {
     @Activate
     @Modified
     public void configure(DigestConfig config) {
-        String url = config.serverUrl() == null ? "" : config.serverUrl().trim();
-        serverUrl.set(url.endsWith("/") ? url.substring(0, url.length() - 1) : url);
+        serverUrl.set(server(config.serverUrl()));
         maxEntries.set(Math.max(1, config.maxEntries()));
+    }
+
+    /**
+     * The scheme and the authority of an {@code http} or {@code https} server URL. A path is left out, because the link
+     * adds the context path; any other value is logged and gives the server name of the site.
+     */
+    private String server(String configured) {
+        String url = configured == null ? "" : configured.trim();
+        if (url.isEmpty()) {
+            return "";
+        }
+        try {
+            URI uri = new URI(url);
+            String scheme = uri.getScheme();
+            if (uri.getRawAuthority() == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+                log.warn("Review digest: serverUrl {} is not an http or https URL, the server name of each site is used",
+                        url);
+                return "";
+            }
+            String path = uri.getRawPath();
+            if (path != null && !path.isEmpty() && !"/".equals(path)) {
+                log.warn("Review digest: the path {} of serverUrl is left out, the context path of Jahia follows the "
+                        + "server", path);
+            }
+            return scheme + "://" + uri.getRawAuthority();
+        } catch (URISyntaxException e) {
+            log.warn("Review digest: serverUrl {} is not a URL, the server name of each site is used", url);
+            return "";
+        }
     }
 
     @Override
@@ -132,6 +169,10 @@ public class ReviewDigestSender implements ReviewDigest {
         String siteKey = report.siteKey();
         Optional<DigestSite> found = sources.site(siteKey);
         if (found.isEmpty()) {
+            if (log.isInfoEnabled()) {
+                log.info("Review digest of site {}: the site is gone, no e-mail for {} submissions", siteKey,
+                        entered.size());
+            }
             return;
         }
         DigestSite site = found.get();
@@ -163,23 +204,26 @@ public class ReviewDigestSender implements ReviewDigest {
         mail.sendMessage(message);
         mailOffLogged.set(false);
         if (log.isInfoEnabled()) {
-            log.info("Review digest of site {}: {} submissions entered review, e-mail sent to {} addresses", siteKey,
-                    entered.size(), to.size());
+            log.info("Review digest of site {}: {} submissions entered review, e-mail queued for {} addresses",
+                    siteKey, entered.size(), to.size());
         }
     }
 
-    /** A submission that this pass moved to review, and not one that another run or an operation moved. */
+    /**
+     * A submission that this pass moved to review: not one that was in review before the pass, nor one that another
+     * run or an operation moved first. A move that committed and then failed is in it.
+     */
     static boolean enteredReview(RunReport.Processed processed) {
         return HeldStates.NEEDS_REVIEW.equals(processed.state()) && !HeldStates.NEEDS_REVIEW.equals(processed.from())
-                && processed.error() == null;
+                && !RunReport.Processed.MOVED.equals(processed.error());
     }
 
     /** The addresses of the site that are addresses: another value is left out and logged, never quoted. */
-    static List<String> addresses(String siteKey, DigestSite site) {
+    List<String> addresses(String siteKey, DigestSite site) {
         List<String> valid = new ArrayList<>();
         int refused = 0;
         for (String address : site.addresses()) {
-            String trimmed = address == null ? "" : address.trim();
+            String trimmed = address.trim();
             if (ADDRESS.matcher(trimmed).matches()) {
                 valid.add(trimmed);
             } else {
@@ -194,38 +238,60 @@ public class ReviewDigestSender implements ReviewDigest {
     }
 
     /**
-     * One submission of the digest. A record, a decision or a form that cannot be read leaves its column empty: the
-     * digest still goes out.
+     * One submission of the digest. A record, a decision or a form that cannot be read leaves its own column empty:
+     * the digest still goes out.
      */
     private DigestEntry entry(String siteKey, Locale language, RunReport.Processed one, Map<String, String> titles) {
         String title = titles.computeIfAbsent(one.formId(), formId -> formTitle(siteKey, formId, language));
-        HeldRecord held = null;
-        DecisionRecord decision = null;
+        return new DigestEntry(title, receivedAt(siteKey, one.path()), reason(siteKey, one.path()));
+    }
+
+    private Instant receivedAt(String siteKey, String path) {
         try {
-            held = store.heldRecord(one.path()).orElse(null);
-            decision = checkStore.decision(one.path()).orElse(null);
-        } catch (QuarantineStoreException e) {
-            log.warn("Review digest of site {}: held submission {} could not be read: {}", siteKey, one.path(),
-                    e.getMessage());
+            return store.heldRecord(path).map(HeldRecord::createdAt).orElse(null);
+        } catch (QuarantineStoreException | RuntimeException e) {
+            unreadable(siteKey, "held submission " + path, e);
+            return null;
         }
-        return new DigestEntry(title, held == null ? null : held.createdAt(),
-                decision == null ? null : decision.reason());
+    }
+
+    private String reason(String siteKey, String path) {
+        try {
+            return checkStore.decision(path).map(DecisionRecord::reason).orElse(null);
+        } catch (QuarantineStoreException | RuntimeException e) {
+            unreadable(siteKey, "decision of " + path, e);
+            return null;
+        }
     }
 
     private String formTitle(String siteKey, String formId, Locale language) {
         try {
             return sources.formTitle(siteKey, formId, language).orElse(formId);
-        } catch (RepositoryException e) {
-            log.warn("Review digest of site {}: form {} could not be read: {}", siteKey, formId, e.getMessage());
+        } catch (RepositoryException | RuntimeException e) {
+            unreadable(siteKey, "form " + formId, e);
             return formId;
         }
     }
 
-    /** The manager screen of the site: the server, the context path, then the route of jContent. */
+    /** A read that failed: the message of a store or a repository, the class alone of an unexpected failure. */
+    private void unreadable(String siteKey, String what, Exception e) {
+        if (log.isWarnEnabled()) {
+            log.warn("Review digest of site {}: the {} could not be read: {}", siteKey, what,
+                    e instanceof RuntimeException ? e.getClass().getName() : e.getMessage());
+        }
+    }
+
+    /**
+     * The manager screen of the site: the server, the context path, then the route of jContent. With no server URL
+     * and no server name, there is no link.
+     */
     String link(String siteKey, DigestSite site) {
         String server = serverUrl.get();
         if (server.isEmpty()) {
-            server = "https://" + site.serverName();
+            if (site.serverName() == null || site.serverName().isBlank()) {
+                return null;
+            }
+            server = "https://" + site.serverName().trim();
         }
         String context = contextPath.get();
         return server + (context == null ? "" : context) + String.format(ROUTE, siteKey, site.language());

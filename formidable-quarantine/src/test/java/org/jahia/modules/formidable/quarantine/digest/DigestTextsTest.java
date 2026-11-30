@@ -1,5 +1,7 @@
 package org.jahia.modules.formidable.quarantine.digest;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -12,12 +14,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The texts of the digest come from the bundle of the module, in the language of the site, else in English. */
 class DigestTextsTest {
 
-    private static final List<String> KEYS = List.of(DigestMail.SUBJECT, DigestMail.INTRO, DigestMail.FORM,
-            DigestMail.RECEIVED, DigestMail.REASON, DigestMail.MORE, DigestMail.LINK, DigestMail.FOOTER);
+    private static final List<String> KEYS = List.of(DigestMail.SUBJECT, DigestMail.SUBJECT_ONE, DigestMail.INTRO,
+            DigestMail.INTRO_ONE, DigestMail.FORM, DigestMail.RECEIVED, DigestMail.REASON, DigestMail.MORE,
+            DigestMail.MORE_ONE, DigestMail.LINK, DigestMail.FOOTER);
     private static final Locale SPANISH = Locale.forLanguageTag("es");
     private static final List<Locale> TRANSLATED = List.of(Locale.FRENCH, Locale.GERMAN, SPANISH);
 
     private final DigestTexts texts = DigestTexts.ofTheModule();
+    private Locale jvmLocale;
+
+    /** A JVM in French: a lookup that falls back to the locale of the JVM answers French, not English. */
+    @BeforeEach
+    void setUp() {
+        jvmLocale = Locale.getDefault();
+        Locale.setDefault(Locale.FRENCH);
+    }
+
+    @AfterEach
+    void tearDown() {
+        Locale.setDefault(jvmLocale);
+    }
 
     @Test
     void everyTextIsWrittenInEnglishAndTranslatedInFrenchGermanAndSpanish() {
@@ -37,12 +53,14 @@ class DigestTextsTest {
         for (Locale language : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.GERMAN, SPANISH)) {
             String subject = texts.text(DigestMail.SUBJECT, language);
             assertTrue(subject.contains("{site}") && subject.contains("{count}"), subject);
+            String one = texts.text(DigestMail.SUBJECT_ONE, language);
+            assertTrue(one.contains("{site}") && !one.contains("{count}"), one);
         }
     }
 
     @Test
     void aLanguageWithNoBundleGetsEnglishAndNotTheLanguageOfTheJvm() {
-        assertEquals(texts.text(DigestMail.LINK, Locale.ENGLISH), texts.text(DigestMail.LINK, Locale.ITALIAN));
+        assertEquals("Open the quarantine of the site", texts.text(DigestMail.LINK, Locale.ITALIAN));
     }
 
     @Test

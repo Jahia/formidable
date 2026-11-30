@@ -9,6 +9,7 @@ import org.jahia.modules.formidable.quarantine.api.QuarantinedFile;
 import org.jahia.modules.formidable.quarantine.api.RunReport;
 import org.jahia.modules.formidable.quarantine.api.Scope;
 import org.jahia.modules.formidable.quarantine.api.Submitted;
+import org.jahia.modules.formidable.quarantine.digest.ReviewDigest;
 import org.jahia.modules.formidable.quarantine.run.InMemoryQuarantine.Held;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
@@ -409,6 +410,39 @@ class QuarantineRunLockTest {
 
         assertEquals(List.of("release " + SITE, "digest 2"), lock.calls.subList(lock.calls.size() - 2,
                 lock.calls.size()));
+    }
+
+    @Test
+    void aPassThatFailsOnAStoreErrorSendsTheDigestOfWhatItMovedBeforeTheFailure() {
+        Held moved = stores.hold(FORM, "VERDICT:PASS\nA note");
+        String unreadableForm = "6a1f0c3e-0000-4000-8000-000000000002";
+        stores.hold(unreadableForm, "VERDICT:PASS\nA note");
+        stores.unlistable = unreadableForm;
+        QuarantineRun run = newRun(600, Duration.ZERO);
+        List<RunReport> digests = new ArrayList<>();
+        run.setDigest(digests::add);
+
+        QuarantineStoreException failed = assertThrows(QuarantineStoreException.class,
+                () -> run.tryRun(SITE, null, false));
+
+        assertFalse(failed instanceof PassStoppedException, "the pass did not stop on its lease");
+        assertEquals(HeldStates.NEEDS_REVIEW, moved.state);
+        assertEquals(1, digests.size());
+        assertEquals(List.of(moved.path), digests.get(0).processed().stream().map(RunReport.Processed::path).toList());
+        assertEquals("release " + SITE, lock.calls.get(lock.calls.size() - 1));
+    }
+
+    @Test
+    void aDigestThatIsGoneSendsNothingAndTheRunGoesOn() throws Exception {
+        holdSubmissions(1);
+        QuarantineRun run = newRun(600, Duration.ZERO);
+        ReviewDigest digest = report -> lock.calls.add("digest");
+        run.setDigest(digest);
+        run.unsetDigest(digest);
+
+        assertEquals(1, run.tryRun(SITE, null, false).orElseThrow().processed().size());
+
+        assertFalse(lock.calls.contains("digest"));
     }
 
     @Test

@@ -5,6 +5,7 @@ import org.jahia.modules.formidable.quarantine.store.JcrQuarantineSites;
 import org.jahia.modules.formidable.quarantine.store.QuarantineTree;
 import org.jahia.services.content.JCRCallback;
 import org.jahia.services.content.JCRNodeWrapper;
+import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.content.JCRTemplate;
 import org.jahia.services.content.decorator.JCRSiteNode;
 import org.jahia.services.sites.JahiaSitesService;
@@ -33,13 +34,18 @@ class JcrDigestSources implements DigestSources {
         return JCRTemplate.getInstance().doExecuteWithSystemSessionAsUser(null, workspace, language, callback);
     }
 
+    /** The site of the key, or {@code null}. A unit test overrides it. */
+    JCRSiteNode siteByKey(String siteKey, JCRSessionWrapper session) throws RepositoryException {
+        return JahiaSitesService.getInstance().getSiteByKey(siteKey, session);
+    }
+
     @Override
     public Optional<DigestSite> site(String siteKey) throws RepositoryException {
         return inSystemSession(DEFAULT_WORKSPACE, null, session -> {
             if (!session.nodeExists(QuarantineTree.sitePath(siteKey))) {
                 return Optional.empty();
             }
-            JCRSiteNode site = JahiaSitesService.getInstance().getSiteByKey(siteKey, session);
+            JCRSiteNode site = siteByKey(siteKey, session);
             if (site == null) {
                 return Optional.empty();
             }
@@ -61,22 +67,34 @@ class JcrDigestSources implements DigestSources {
         return addresses;
     }
 
+    /**
+     * The title of the form in the language. A form with no translation in that language is not seen by a session of
+     * the language: its node name stands in, read with no language.
+     */
     @Override
     public Optional<String> formTitle(String siteKey, String formId, Locale language) throws RepositoryException {
-        return inSystemSession(LIVE_WORKSPACE, language, session -> {
-            JCRNodeWrapper form;
-            try {
-                form = session.getNodeByIdentifier(formId);
-            } catch (ItemNotFoundException e) {
-                return Optional.empty();
-            }
-            if (!form.getPath().startsWith(QuarantineTree.sitePath(siteKey) + "/")
-                    || !form.isNodeType(FmdbMixin.FORM_ROOT)) {
-                return Optional.empty();
-            }
-            // the session of the language reads the title of its translation
-            String title = form.hasProperty(TITLE) ? form.getProperty(TITLE).getString() : null;
-            return Optional.of(title == null || title.isBlank() ? form.getName() : title);
-        });
+        Optional<String> title = inSystemSession(LIVE_WORKSPACE, language,
+                session -> formName(session, siteKey, formId, true));
+        if (title.isPresent() || language == null) {
+            return title;
+        }
+        return inSystemSession(LIVE_WORKSPACE, null, session -> formName(session, siteKey, formId, false));
+    }
+
+    private static Optional<String> formName(JCRSessionWrapper session, String siteKey, String formId,
+            boolean withTitle) throws RepositoryException {
+        JCRNodeWrapper form;
+        try {
+            form = session.getNodeByIdentifier(formId);
+        } catch (ItemNotFoundException e) {
+            return Optional.empty();
+        }
+        if (!form.getPath().startsWith(QuarantineTree.sitePath(siteKey) + "/")
+                || !form.isNodeType(FmdbMixin.FORM_ROOT)) {
+            return Optional.empty();
+        }
+        // the session of the language reads the title of its translation
+        String title = withTitle && form.hasProperty(TITLE) ? form.getProperty(TITLE).getString() : null;
+        return Optional.of(title == null || title.isBlank() ? form.getName() : title);
     }
 }

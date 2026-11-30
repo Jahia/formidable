@@ -15,8 +15,8 @@ order.
 
 Specs:
 
-- `tests/cypress/e2e/quarantine/88-quarantine-digest.cy.ts` covers Q50 to Q53:
-  the review digest.
+- `tests/cypress/e2e/quarantine/88-quarantine-digest.cy.ts` covers Q50 to Q54:
+  the review digest and its address list.
 - `tests/cypress/e2e/quarantine/89-quarantine-ui.cy.ts` covers Q45 to Q48:
   the manager screen in jContent.
 - `tests/cypress/e2e/quarantine/90-quarantine-graphql.cy.ts` covers Q32 to
@@ -1104,6 +1104,16 @@ spec reads the digest in the mailbox, as root.
 **Expected:**
 - The HTML body of the digest holds the title escaped, and never its markup
 
+### Q54 — The site settings refuse a value that is not an e-mail address
+
+**Steps:**
+1. Set the addresses of the digest to a new address.
+2. Save the addresses again with that address and the value `not an address`.
+
+**Expected:**
+- The save is refused with an error
+- The addresses of the digest are still the one new address
+
 ---
 
 ## Coverage map
@@ -1148,7 +1158,8 @@ spec reads the digest in the mailbox, as root.
 | Q47 | a release or a reject never runs by accident from the keyboard |
 | Q48 | a manager sees which fields of a submission are sensitive |
 | Q49 | a held submission is checked on schedule, with no request of a user |
-| Q50 | the managers of a site learn that submissions wait for review, and the e-mail carries nothing that the submitter sent |
+| Q50 | the addresses of a site learn that submissions wait for review, and the e-mail carries nothing that the submitter sent |
 | Q51 | a run that sends nothing to review mails nothing |
 | Q52 | a site with no address gets no e-mail |
 | Q53 | a title that an editor wrote cannot inject markup into the digest |
+| Q54 | no value that is not an e-mail address enters the address list of the digest |
