@@ -25,5 +25,8 @@ public record RunReport(String siteKey, String formId, List<Processed> processed
      * @param error  why the run of this submission failed, or {@code null}; it names classes and paths, never a value
      */
     public record Processed(String path, String formId, String from, String state, String error) {
+
+        /** The {@code error} of a submission that another run or an operation moved first: the pass left it alone. */
+        public static final String MOVED = "moved by another run or operation";
     }
 }

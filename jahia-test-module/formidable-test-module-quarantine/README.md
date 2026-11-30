@@ -170,6 +170,13 @@ The specs read the quarantine, run the operations and the retention through the 
 | `retentionDays` | `30` | The number of days a completed or rejected held submission is kept after its last change. A site lowers it with `retentionDays` of its settings. A negative value falls back to 30 |
 | `periodSeconds` | `86400` | The period of the scheduled purge on the processing server; `0` turns it off |
 
+`org.jahia.modules.formidable.quarantine.digest.cfg`, deployed the same way, for [the review digest](../../docs/architecture/quarantine.md#the-review-digest):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `serverUrl` | empty | The scheme, host and port of the link to the manager screen, with no user. Empty or refused: `https://` and the server name of the site |
+| `maxEntries` | `50` | The most submissions that one digest lists; it names how many more there are. At least 1 |
+
 A setting the back-off cannot use, such as a cap below the initial delay, falls back to the defaults with a warning. A spec that needs few attempts edits `maxAttempts` through the provisioning API (`editConfiguration`), then waits until `GET /modules/formidable-quarantine/run` answers the new value, and sets the default back when it ends. No request parameter changes a limit: the run reads its limits from the configuration only.
 
 ## Node types
