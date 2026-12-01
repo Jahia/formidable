@@ -21,10 +21,11 @@ interface Answer<T> {
 }
 
 // The answer of each query, by its operation name, that a test sets; the screen reads them through useQuery, and each
-// call is recorded with its variables. The translation answers the key, so the tests read the keys; its t keeps one
-// identity across renders, as the t of an i18next instance does, so an effect that depends on it runs once.
+// call is recorded with its variables. The translation answers the key, and the name of a download message after it;
+// its t keeps one identity across renders, as the t of an i18next instance does, so an effect runs once.
 vi.mock('react-i18next', () => {
-    const t = (key: string) => key;
+    const t = (key: string, options?: {name?: unknown}) =>
+        (key.startsWith('quarantine.download.') && typeof options?.name === 'string' ? `${key} ${options.name}` : key);
     return {useTranslation: () => ({t})};
 });
 
@@ -235,11 +236,13 @@ const SUBMISSION: HeldDetail = {
     files: [{item: 'item0', name: 'cv.pdf', mimeType: 'application/pdf', size: 1000, bytesPresent: true,
         checks: [{name: 'remoteCheck', verdict: 'FAILED', reasonCode: 'TIMEOUT'}]}],
     decision: {reason: 'CHECK_FAILED', item: 'item0', check: 'remoteCheck', at: '2026-11-26T10:01:00Z'},
-    audit: [{operation: 'run', user: null, from: 'held', to: 'needsReview', at: '2026-11-26T10:01:00Z'},
-        {operation: 'retry', user: 'quarManager', from: 'needsReview', to: 'held', at: '2026-11-26T10:02:00Z'}],
+    audit: [{operation: 'run', user: null, from: 'held', to: 'needsReview', at: '2026-11-26T10:01:00Z', item: null, reason: null},
+        {operation: 'retry', user: 'quarManager', from: 'needsReview', to: 'held', at: '2026-11-26T10:02:00Z', item: null, reason: null}],
     publicValues: null,
     sensitiveFields: ['iban'],
-    allowedOperations: ['RETRY', 'RELEASE', 'REJECT']
+    allowedOperations: ['RETRY', 'RELEASE', 'REJECT'],
+    fileAccess: 'DOWNLOAD',
+    canAccessFiles: false
 };
 
 const detail = (changed: boolean, submission: HeldDetail = SUBMISSION, failure: string | null = null) => markupOf(
@@ -769,6 +772,189 @@ describe('QuarantineApp', () => {
             expect(container.querySelector('[data-sel-role="quarantine-detail"]')).not.toBeNull();
             expect(container.querySelector(`[data-sel-role="quarantine-open"][data-id="${other.id}"]`)?.getAttribute('aria-expanded')).toBe('true');
             expect(apollo.refetch.summary).toHaveBeenCalled();
+        });
+    });
+
+    describe('a download', () => {
+        const settle = async () => act(async () => new Promise(resolve => setTimeout(resolve, 50)));
+        /** The download attribute of each link that the screen clicked to save a blob. */
+        let saved: string[];
+        let fetchMock: ReturnType<typeof vi.fn>;
+
+        beforeEach(() => {
+            saved = [];
+            fetchMock = vi.fn();
+            vi.stubGlobal('fetch', fetchMock);
+            // jsdom has no CSS.escape, which the focus of a file uses; an item name is item<n>, so it needs no escape
+            vi.stubGlobal('CSS', {escape: (value: string) => value});
+            vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+                saved.push(this.download);
+            });
+            Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: vi.fn(() => 'blob:held')});
+            Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: vi.fn()});
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        const answer = (status: number, body: unknown) => ({
+            ok: status >= 200 && status < 300,
+            status,
+            json: async () => body,
+            blob: async () => new Blob(['the bytes'])
+        });
+
+        const openDetail = async (canAccessFiles = true) => {
+            apollo.detail = {loading: false, data: {formidableQuarantine: {siteKey: 'digitall', submission: {...SUBMISSION, canAccessFiles}}}};
+            const {container} = await mount(<QuarantineApp/>);
+            await press(container.querySelector('[data-sel-role="quarantine-open"]'));
+            return container;
+        };
+
+        const openWarning = async () => {
+            const container = await openDetail();
+            await press(container.querySelector('[data-sel-role="quarantine-download"][data-item="item0"]'));
+            return container;
+        };
+
+        const dialog = () => document.querySelector('[data-sel-role="quarantine-confirm-download"]');
+
+        it('shows a Download button for a file with bytes only when the API allows it', async () => {
+            const allowed = await openDetail(true);
+            const button = allowed.querySelector<HTMLElement>('[data-sel-role="quarantine-download"]');
+            expect(button?.getAttribute('aria-label')).toBe('quarantine.download.label cv.pdf');
+            expect(button?.dataset.item).toBe('item0');
+            act(() => mounted?.root.unmount());
+            mounted?.container.remove();
+            mounted = null;
+
+            const refused = await openDetail(false);
+            expect(refused.querySelector('[data-sel-role="quarantine-download"]')).toBeNull();
+        });
+
+        it('warns before the download, with Cancel first, and sends nothing before the confirmation', async () => {
+            await openWarning();
+            expect(dialog()?.getAttribute('role')).toBe('alertdialog');
+            expect(dialog()?.getAttribute('aria-label')).toBe('quarantine.confirm.DOWNLOAD.title');
+            const buttons = Array.from(dialog()?.querySelectorAll('button') ?? []).map(button => button.dataset.selRole);
+            expect(buttons.indexOf('quarantine-confirm-cancel')).toBeLessThan(buttons.indexOf('quarantine-confirm-ok'));
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('posts the site, the submission and the item with the header and the media type the servlet requires', async () => {
+            fetchMock.mockResolvedValue(answer(200, null));
+            await openWarning();
+            await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]'));
+            await settle();
+
+            expect(fetchMock).toHaveBeenCalledWith('/modules/formidable-quarantine/download', expect.objectContaining({
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {'Content-Type': 'application/json', 'X-Requested-With': 'formidable-quarantine'},
+                body: JSON.stringify({site: 'digitall', id: SUBMISSION.id, item: 'item0'})
+            }));
+        });
+
+        it('saves the blob through a link the screen never shows, closes the warning and reads the detail again', async () => {
+            fetchMock.mockResolvedValue(answer(200, null));
+            const container = await openWarning();
+            await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]'));
+            await settle();
+
+            expect(saved).toEqual(['cv.pdf']);
+            expect(document.querySelector('a[download]')).toBeNull();
+            expect(dialog()).toBeNull();
+            expect(apollo.refetch.detail).toHaveBeenCalled();
+            expect(container.querySelector('[data-sel-role="quarantine-status"]')?.textContent).toBe('quarantine.download.started \u2068cv.pdf\u2069');
+        });
+
+        it('keeps the warning open on bytes that changed, with Cancel alone, and reads the detail again', async () => {
+            fetchMock.mockResolvedValue(answer(422, {code: 'INTEGRITY_FAILED', error: 'any text'}));
+            await openWarning();
+            await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]'));
+            await settle();
+
+            expect(dialog()?.querySelector('[data-sel-role="quarantine-confirm-failure"]')?.textContent).toContain('quarantine.download.integrity');
+            expect(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]')?.getAttribute('aria-disabled')).toBe('true');
+            expect(saved).toEqual([]);
+            expect(apollo.refetch.detail).toHaveBeenCalled();
+        });
+
+        it('says a refusal of the server in a short sentence, never its message', async () => {
+            fetchMock.mockResolvedValue(answer(404, {code: 'NOT_FOUND', error: 'the text of the server'}));
+            await openWarning();
+            await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]'));
+            await settle();
+
+            expect(dialog()?.textContent).toContain('quarantine.download.notAllowed');
+            expect(dialog()?.textContent).not.toContain('the text of the server');
+        });
+
+        it('says that the request itself was refused, with Cancel alone, when a control of the server refuses it', async () => {
+            fetchMock.mockResolvedValue(answer(403, {code: 'FORBIDDEN'}));
+            await openWarning();
+            await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]'));
+            await settle();
+
+            expect(dialog()?.textContent).toContain('quarantine.download.refused');
+            expect(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]')?.getAttribute('aria-disabled')).toBe('true');
+        });
+
+        it('reads the detail again after a refusal, so that a stale Download button goes', async () => {
+            for (const [status, code] of [[409, 'NOT_IN_REVIEW'], [404, 'NOT_FOUND'], [409, 'CONFLICT']] as const) {
+                apollo.refetch.detail.mockClear();
+                fetchMock.mockResolvedValue(answer(status, {code}));
+                await openWarning();
+                await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]'));
+                await settle();
+
+                expect(apollo.refetch.detail, code).toHaveBeenCalled();
+                act(() => mounted?.root.unmount());
+                mounted?.container.remove();
+                mounted = null;
+            }
+        });
+
+        it('lets the confirm button retry after a failure that a retry may mend', async () => {
+            fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+            await openWarning();
+            await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]'));
+            await settle();
+
+            expect(dialog()?.textContent).toContain('quarantine.download.failed');
+            expect(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]')?.getAttribute('aria-disabled')).toBe('false');
+        });
+
+        it('cancels a download that runs, and saves nothing', async () => {
+            let received: AbortSignal | undefined;
+            fetchMock.mockImplementation((_url: string, init: {signal?: AbortSignal}) => {
+                received = init.signal;
+                return new Promise((_resolve, reject) => {
+                    init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+                });
+            });
+            await openWarning();
+            await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]'));
+            expect(dialog()?.querySelector('[data-sel-role="quarantine-confirm-cancel"]')?.getAttribute('aria-disabled')).toBe('false');
+            expect(dialog()?.querySelector('[data-sel-role="quarantine-confirm-progress"]')?.textContent).toBe('quarantine.download.running \u2068cv.pdf\u2069');
+            await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-cancel"]'));
+            await settle();
+
+            expect(received?.aborted).toBe(true);
+            expect(dialog()).toBeNull();
+            expect(saved).toEqual([]);
+        });
+
+        it('closes the warning on Escape and leaves the detail open', async () => {
+            const container = await openWarning();
+            await act(async () => {
+                document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+            });
+            await settle();
+
+            expect(dialog()).toBeNull();
+            expect(container.querySelector('[data-sel-role="quarantine-detail"]')).not.toBeNull();
         });
     });
 });

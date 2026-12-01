@@ -78,6 +78,12 @@ class QuarantineOperationsTest {
         public boolean mayManage(String siteKey) {
             return administrator || managedSites.contains(siteKey);
         }
+
+        @Override
+        public boolean mayAccessFiles(String siteKey) {
+            // the operations never read the file permission
+            return false;
+        }
     }
 
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);

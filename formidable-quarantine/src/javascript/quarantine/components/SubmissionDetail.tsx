@@ -1,5 +1,5 @@
 import React, {useEffect, useId} from 'react';
-import {Banner, Button, Close, DataTable, Paper, Reload, Separator, Typography} from '@jahia/moonstone';
+import {Banner, Button, Close, DataTable, Download, Paper, Reload, Separator, Typography} from '@jahia/moonstone';
 import type {DataTableColumn} from '@jahia/moonstone/DataTable';
 import {useTranslation} from 'react-i18next';
 import type {HeldDetail, HeldFile} from '../graphql';
@@ -12,6 +12,7 @@ import {
 } from '../quarantine.utils';
 import {Reason, StateChip, VerdictChip} from './Chips';
 import {DETAIL_ID} from './SubmissionsTable';
+import {isolated, safeName} from '../download';
 
 interface ActionButtonsProps {
     allowedOperations: readonly string[];
@@ -64,9 +65,25 @@ export const ActionButtons = ({allowedOperations, running, onOperation}: ActionB
 
 type CheckRow = HeldFile['checks'][number];
 
-const FileChecks = ({file, language}: {file: HeldFile; language: string}) => {
+/** The download of the files of a submission, when the API allows it. */
+export interface FileDownloads {
+    /** True while an operation or a download runs: each button is inert then, and keeps its focus. */
+    inert: boolean;
+    onDownload: (item: string, name: string) => void;
+}
+
+interface FileChecksProps {
+    file: HeldFile;
+    /** The name of the file with no control or bidi character, as a label or a message says it. */
+    name: string;
+    /** The accessible name of the Download button. */
+    downloadLabel: string;
+    language: string;
+    downloads?: FileDownloads;
+}
+
+const FileChecks = ({file, name, downloadLabel, language, downloads}: FileChecksProps) => {
     const {t} = useTranslation('formidable-quarantine');
-    const name = file.name ?? file.item;
     const columns: DataTableColumn<CheckRow>[] = [
         {key: 'name', label: t('quarantine.detail.check'), width: '34%'},
         {key: 'verdict', label: t('quarantine.detail.verdict'), width: '33%', render: ({value}) => <VerdictChip verdict={value as string}/>},
@@ -74,13 +91,42 @@ const FileChecks = ({file, language}: {file: HeldFile; language: string}) => {
     ];
     return (
         <div className="fmdbq-block" data-sel-role="quarantine-file">
-            <Typography component="h4" variant="body" weight="bold">{name}</Typography>
+            {/* focusable from the code alone: the focus falls back here when the Download button is gone */}
+            <Typography
+                component="h4"
+                variant="body"
+                weight="bold"
+                tabIndex={-1}
+                className="fmdbq-file-title"
+                data-sel-role="quarantine-file-title"
+                data-item={file.item}
+            >
+                <bdi>{name}</bdi>
+            </Typography>
             <dl className="fmdbq-pairs">
                 <dt>{t('quarantine.detail.fileType')}</dt>
                 <dd>{file.mimeType ?? ''}</dd>
                 <dt>{t('quarantine.detail.fileSize')}</dt>
                 <dd>{formatSize(file.size, language)}</dd>
             </dl>
+            {downloads && file.bytesPresent && (
+                <div className="fmdbq-download">
+                    <Button
+                        variant="outlined"
+                        label={t('quarantine.download.button')}
+                        aria-label={downloadLabel}
+                        icon={<Download aria-hidden="true"/>}
+                        aria-disabled={downloads.inert}
+                        data-sel-role="quarantine-download"
+                        data-item={file.item}
+                        onClick={() => {
+                            if (!downloads.inert) {
+                                downloads.onDownload(file.item, name);
+                            }
+                        }}
+                    />
+                </div>
+            )}
             {!file.bytesPresent && <Typography className="fmdbq-secondary">{t('quarantine.detail.bytesDeleted')}</Typography>}
             {file.checks.length === 0 ? <Typography className="fmdbq-secondary">{t('quarantine.detail.noChecks')}</Typography> : (
                 <DataTable
@@ -120,10 +166,28 @@ interface AuditRow {
 
 const Audit = ({submission, language, titleId}: {submission: HeldDetail; language: string; titleId: string}) => {
     const {t} = useTranslation('formidable-quarantine');
+    /** The operation of a record as a reader says it: a download names its file, and a refused one why. */
+    const operationOf = (record: HeldDetail['audit'][number]): string => {
+        if (record.operation !== 'download') {
+            return t(`quarantine.audit.${record.operation}`, {defaultValue: record.operation});
+        }
+
+        const file = submission.files.find(one => one.item === record.item);
+        const name = safeName(file?.name, record.item ?? '');
+        return t(record.reason ? 'quarantine.audit.downloadRefused' : 'quarantine.audit.download', {file: isolated(name)});
+    };
+
     // the audit has no identifier: its order is its key
-    const rows: AuditRow[] = submission.audit.map((record, index) => ({key: String(index), ...record}));
+    const rows: AuditRow[] = submission.audit.map((record, index) => ({
+        key: String(index),
+        operation: operationOf(record),
+        user: record.user,
+        from: record.from,
+        to: record.to,
+        at: record.at
+    }));
     const columns: DataTableColumn<AuditRow>[] = [
-        {key: 'operation', label: t('quarantine.detail.audit_operation'), render: ({value}) => t(`quarantine.audit.${value as string}`, {defaultValue: value as string})},
+        {key: 'operation', label: t('quarantine.detail.audit_operation')},
         {key: 'user', label: t('quarantine.detail.audit_user'), render: ({value}) => (value as string | null) ?? t('quarantine.audit.system')},
         {key: 'from', label: t('quarantine.detail.audit_from'), render: ({value}) => <StoredState stored={value as string}/>},
         {key: 'to', label: t('quarantine.detail.audit_to'), render: ({value}) => <StoredState stored={value as string}/>},
@@ -181,10 +245,37 @@ const Decision = ({submission, language}: {submission: HeldDetail; language: str
     );
 };
 
+// a plain sentence, not an alert, that never names a setting
+function downloadNoteKey(submission: HeldDetail, downloads: FileDownloads | undefined): string | null {
+    const waits = submission.state === 'NEEDS_REVIEW' && submission.files.some(file => file.bytesPresent);
+    if (!downloads || !waits || submission.canAccessFiles) {
+        return null;
+    }
+
+    return submission.fileAccess === 'DOWNLOAD' ? 'quarantine.download.noRole' : 'quarantine.download.off';
+}
+
+/** The accessible name of each Download button, with the position of the file when two files share a name. */
+function downloadLabels(files: readonly HeldFile[], t: (key: string, options?: Record<string, unknown>) => string): Map<string, {name: string; label: string}> {
+    const names = files.map(file => safeName(file.name, file.item));
+    const labels = new Map<string, {name: string; label: string}>();
+    files.forEach((file, index) => {
+        const name = names[index];
+        const shared = names.filter(other => other === name).length > 1;
+        const label = shared
+            ? t('quarantine.download.labelPosition', {name, position: index + 1, total: files.length})
+            : t('quarantine.download.label', {name});
+        labels.set(file.item, {name, label});
+    });
+    return labels;
+}
+
 interface SubmissionDetailProps {
     submission: HeldDetail;
     language: string;
     actions: React.ReactNode;
+    /** The download of the files; none when the screen offers no download. */
+    downloads?: FileDownloads;
     /** Whether the last operation found the submission changed: the message and its Reload button show. */
     changed: boolean;
     /** The message of an operation with no dialog, Retry or Resume, that failed; null when there is none. */
@@ -194,10 +285,12 @@ interface SubmissionDetailProps {
 }
 
 /** The body of the detail: the heading, the state, the changed message, the actions, then the records. */
-export const SubmissionDetail = ({submission, language, actions, changed, failure = null, reloading, onReload}: SubmissionDetailProps) => {
+export const SubmissionDetail = ({submission, language, actions, downloads, changed, failure = null, reloading, onReload}: SubmissionDetailProps) => {
     const {t} = useTranslation('formidable-quarantine');
     const auditTitleId = useId();
     const form = submission.formTitle ?? submission.formId;
+    const labels = downloadLabels(submission.files, t);
+    const downloadNote = downloadNoteKey(submission, downloads);
 
     return (
         <>
@@ -233,7 +326,21 @@ export const SubmissionDetail = ({submission, language, actions, changed, failur
             <div>
                 <SectionTitle>{t('quarantine.detail.files')}</SectionTitle>
                 {submission.files.length === 0 && <Typography className="fmdbq-secondary">{t('quarantine.detail.noFiles')}</Typography>}
-                {submission.files.map(file => <FileChecks key={file.item} file={file} language={language}/>)}
+                {downloadNote && (
+                    <Typography className="fmdbq-secondary" data-sel-role="quarantine-download-off" data-reason={downloadNote.split('.').pop()}>
+                        {t(downloadNote)}
+                    </Typography>
+                )}
+                {submission.files.map(file => (
+                    <FileChecks
+                        key={file.item}
+                        file={file}
+                        name={labels.get(file.item)?.name ?? file.item}
+                        downloadLabel={labels.get(file.item)?.label ?? ''}
+                        language={language}
+                        downloads={submission.canAccessFiles ? downloads : undefined}
+                    />
+                ))}
 
                 <Separator spacing="medium"/>
                 <SectionTitle>{t('quarantine.detail.decision')}</SectionTitle>

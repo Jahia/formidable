@@ -43,6 +43,8 @@ class JcrCheckStoreTest {
             + "6a1f0c3e-0000-4000-8000-000000000001/2026/11/19/held-1";
     private static final String SHA256 = "f7c11b5f5115eb9d0f4f8619af8870daf212b37948739f8534e4088a078e7ffd";
     private static final Instant AT = Instant.parse("2026-11-19T18:31:00Z");
+    private static final String REVIEWER = "quarReviewer";
+    private static final String ITEM = "item0";
 
     private JCRSessionWrapper session;
     private JCRNodeWrapper held;
@@ -232,7 +234,91 @@ class JcrCheckStoreTest {
         verify(entry).setProperty(JcrCheckStore.FROM_STATE, "checking");
         verify(entry).setProperty(JcrCheckStore.TO_STATE, "needsReview");
         verify(entry, never()).setProperty(eq(JcrCheckStore.USER_NAME), anyString());
+        verify(entry, never()).setProperty(eq(JcrCheckStore.ITEM_NAME), anyString());
+        verify(entry, never()).setProperty(eq(JcrCheckStore.REASON), anyString());
         verify(session).save();
+    }
+
+    @Test
+    void theAuditRecordOfADownloadNamesItsItemAndItsReason() throws Exception {
+        JCRNodeWrapper audit = mock(JCRNodeWrapper.class);
+        JCRNodeWrapper entry = mock(JCRNodeWrapper.class);
+        when(held.hasNode(QuarantineTree.AUDIT)).thenReturn(true);
+        when(held.getNode(QuarantineTree.AUDIT)).thenReturn(audit);
+        when(audit.addNode("record1", JcrCheckStore.AUDIT_TYPE)).thenReturn(entry);
+
+        store.writeAudit(HELD_PATH, new AuditRecord(AuditRecord.DOWNLOAD, REVIEWER, HeldStates.NEEDS_REVIEW,
+                HeldStates.NEEDS_REVIEW, AT, ITEM, DecisionRecord.INTEGRITY_FAILED));
+
+        verify(entry).setProperty(JcrCheckStore.OPERATION, AuditRecord.DOWNLOAD);
+        verify(entry).setProperty(JcrCheckStore.USER_NAME, REVIEWER);
+        verify(entry).setProperty(JcrCheckStore.ITEM_NAME, ITEM);
+        verify(entry).setProperty(JcrCheckStore.REASON, DecisionRecord.INTEGRITY_FAILED);
+    }
+
+    @Test
+    void theAuditRecordOfADownloadIsReadWithItsItemAndItsReason() throws Exception {
+        JCRNodeWrapper entry = mock(JCRNodeWrapper.class);
+        when(entry.isNodeType(JcrCheckStore.AUDIT_TYPE)).thenReturn(true);
+        when(property(entry, JcrCheckStore.OPERATION).getString()).thenReturn(AuditRecord.DOWNLOAD);
+        when(property(entry, JcrCheckStore.USER_NAME).getString()).thenReturn(REVIEWER);
+        when(property(entry, JcrCheckStore.FROM_STATE).getString()).thenReturn(HeldStates.NEEDS_REVIEW);
+        when(property(entry, JcrCheckStore.TO_STATE).getString()).thenReturn(HeldStates.NEEDS_REVIEW);
+        when(property(entry, JcrCheckStore.ITEM_NAME).getString()).thenReturn(ITEM);
+        Calendar at = GregorianCalendar.from(AT.atZone(ZoneOffset.UTC));
+        when(property(entry, JcrCheckStore.AT).getDate()).thenReturn(at);
+        JCRNodeWrapper audit = mock(JCRNodeWrapper.class);
+        JCRNodeIteratorWrapper records = children(entry);
+        when(audit.getNodes()).thenReturn(records);
+        when(held.hasNode(QuarantineTree.AUDIT)).thenReturn(true);
+        when(held.getNode(QuarantineTree.AUDIT)).thenReturn(audit);
+
+        assertEquals(List.of(new AuditRecord(AuditRecord.DOWNLOAD, REVIEWER, HeldStates.NEEDS_REVIEW,
+                HeldStates.NEEDS_REVIEW, AT, ITEM, null)), store.audit(HELD_PATH));
+    }
+
+    @Test
+    void anItemOrAReasonStoredOnAnotherRecordIsNotReadAndTheAuditStillReads() throws Exception {
+        JCRNodeWrapper entry = mock(JCRNodeWrapper.class);
+        when(entry.isNodeType(JcrCheckStore.AUDIT_TYPE)).thenReturn(true);
+        when(property(entry, JcrCheckStore.OPERATION).getString()).thenReturn("reject");
+        when(property(entry, JcrCheckStore.USER_NAME).getString()).thenReturn(REVIEWER);
+        when(property(entry, JcrCheckStore.FROM_STATE).getString()).thenReturn(HeldStates.NEEDS_REVIEW);
+        when(property(entry, JcrCheckStore.TO_STATE).getString()).thenReturn(HeldStates.REJECTED);
+        when(property(entry, JcrCheckStore.ITEM_NAME).getString()).thenReturn(ITEM);
+        when(property(entry, JcrCheckStore.REASON).getString()).thenReturn("an edited reason");
+        Calendar at = GregorianCalendar.from(AT.atZone(ZoneOffset.UTC));
+        when(property(entry, JcrCheckStore.AT).getDate()).thenReturn(at);
+        JCRNodeWrapper audit = mock(JCRNodeWrapper.class);
+        JCRNodeIteratorWrapper records = children(entry);
+        when(audit.getNodes()).thenReturn(records);
+        when(held.hasNode(QuarantineTree.AUDIT)).thenReturn(true);
+        when(held.getNode(QuarantineTree.AUDIT)).thenReturn(audit);
+
+        assertEquals(List.of(new AuditRecord("reject", REVIEWER, HeldStates.NEEDS_REVIEW, HeldStates.REJECTED, AT)),
+                store.audit(HELD_PATH));
+    }
+
+    @Test
+    void aDownloadKeepsItsItemAndNoReasonButAnIntegrityFailure() throws Exception {
+        JCRNodeWrapper entry = mock(JCRNodeWrapper.class);
+        when(entry.isNodeType(JcrCheckStore.AUDIT_TYPE)).thenReturn(true);
+        when(property(entry, JcrCheckStore.OPERATION).getString()).thenReturn(AuditRecord.DOWNLOAD);
+        when(property(entry, JcrCheckStore.USER_NAME).getString()).thenReturn(REVIEWER);
+        when(property(entry, JcrCheckStore.FROM_STATE).getString()).thenReturn(HeldStates.NEEDS_REVIEW);
+        when(property(entry, JcrCheckStore.TO_STATE).getString()).thenReturn(HeldStates.NEEDS_REVIEW);
+        when(property(entry, JcrCheckStore.ITEM_NAME).getString()).thenReturn(ITEM);
+        when(property(entry, JcrCheckStore.REASON).getString()).thenReturn("an edited reason");
+        Calendar at = GregorianCalendar.from(AT.atZone(ZoneOffset.UTC));
+        when(property(entry, JcrCheckStore.AT).getDate()).thenReturn(at);
+        JCRNodeWrapper audit = mock(JCRNodeWrapper.class);
+        JCRNodeIteratorWrapper records = children(entry);
+        when(audit.getNodes()).thenReturn(records);
+        when(held.hasNode(QuarantineTree.AUDIT)).thenReturn(true);
+        when(held.getNode(QuarantineTree.AUDIT)).thenReturn(audit);
+
+        assertEquals(List.of(new AuditRecord(AuditRecord.DOWNLOAD, REVIEWER, HeldStates.NEEDS_REVIEW,
+                HeldStates.NEEDS_REVIEW, AT, ITEM, null)), store.audit(HELD_PATH));
     }
 
     private static JCRPropertyWrapper property(JCRNodeWrapper node, String name) throws RepositoryException {
