@@ -143,6 +143,22 @@ that carries a file, with [FMDB-018](error-codes.md). The form refuses it the sa
 The module `formidable-quarantine` is installed, but the site of the form does not have it, and no other hold
 ranks below it. Enable the module on the site.
 
+## The files of the quarantine module
+
+The module `formidable-quarantine` ships four configuration files of its own. The files exist once that module is
+installed. Jahia copies each file to `karaf/etc/` the first time the module starts, and never overwrites your copy.
+The module reads each file as it stands: a setting that the file does not contain takes its default.
+
+| PID and file (`karaf/etc/<PID>.cfg`) | Settings |
+|---|---|
+| `org.jahia.modules.formidable.quarantine.run` | `periodSeconds`, `backoffInitialSeconds`, `backoffFactor`, `backoffCapSeconds`, `maxAttempts`, `lockLeaseSeconds`, `allowInProcessFirst` |
+| `org.jahia.modules.formidable.quarantine.retention` | `retentionDays`, `periodSeconds` |
+| `org.jahia.modules.formidable.quarantine.digest` | `serverUrl`, `maxEntries` |
+| `org.jahia.modules.formidable.quarantine.files` | `fileAccess` |
+
+[The configuration files](quarantine.md#the-configuration-files) of the quarantine page give the default and the
+meaning of each setting.
+
 ## The lists: one file per entry
 
 Two settings are lists an administrator adds to and removes from: the options sources a choice field may

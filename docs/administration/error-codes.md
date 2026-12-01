@@ -55,6 +55,17 @@ Detailed reasons are written to server logs only and are never exposed to the ca
 | `FMDB-014` | 503 | Platform is in read-only maintenance mode and the form is presumed to write to the repository: it holds its uploads in quarantine (`fmdbmix:quarantine`), whatever its actions, or it has at least one action whose node type does not carry `fmdbmix:readOnlyCompatibleAction`. Also returned when an action execution hits the repository's own read-only rejection. The client shows a maintenance message instead of a technical error |
 | `FMDB-500` | 500 | Unexpected internal, configuration, or provider/infrastructure verification error — check server logs (for example, invalid server-side validation metadata such as a malformed regex constraint, or a technical CAPTCHA verification failure) |
 
+## The codes of the quarantine module
+
+The module `formidable-quarantine` has its own codes, outside the submission servlet:
+
+- The GraphQL API of the quarantine answers `CONFLICT`, `NOT_FOUND` or `FORBIDDEN` in `extensions.code` of an
+  error.
+- The download of a held file answers an HTTP status with a code, such as 409 `NOT_IN_REVIEW`.
+
+[The error codes of the GraphQL API](quarantine.md#the-error-codes-of-the-graphql-api) and
+[The answers of the download](quarantine.md#the-answers-of-the-download) give each code and its cause.
+
 ## Source
 
 Error codes are defined in `formidable-engine/.../servlet/ErrorCode.java`.
