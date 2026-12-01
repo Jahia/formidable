@@ -240,6 +240,7 @@ const SUBMISSION: HeldDetail = {
     publicValues: null,
     sensitiveFields: ['iban'],
     allowedOperations: ['RETRY', 'RELEASE', 'REJECT'],
+    fileAccess: 'DOWNLOAD',
     canAccessFiles: false
 };
 

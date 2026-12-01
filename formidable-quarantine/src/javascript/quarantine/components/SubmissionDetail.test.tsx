@@ -19,7 +19,8 @@ const SUBMISSION: HeldDetail = {
         {item: 'item1', name: null, mimeType: null, size: null, bytesPresent: true,
             checks: [{name: 'remoteCheck', verdict: 'PASS', reasonCode: null}]}
     ],
-    decision: null, audit: [], publicValues: null, sensitiveFields: [], allowedOperations: [], canAccessFiles: false
+    decision: null, audit: [], publicValues: null, sensitiveFields: [], allowedOperations: [], fileAccess: 'NONE',
+    canAccessFiles: false
 };
 
 const render = (submission: HeldDetail, downloads?: {allowed: boolean; inert: boolean}) => renderToStaticMarkup(
@@ -80,6 +81,25 @@ describe('SubmissionDetail', () => {
         expect(markup).not.toContain('\u202E');
         // the visible name is isolated, and its heading takes the focus when the button is gone
         expect(markup).toMatch(/<h4[^>]*tabindex="-1"[^>]*data-sel-role="quarantine-file-title" data-item="item0"[^>]*><bdi>invoicefdp\.exe<\/bdi><\/h4>/);
+    });
+
+    it('says in plain text, not in an alert, why a submission in review offers no download', () => {
+        const off = render(SUBMISSION, {allowed: true, inert: false});
+        expect(off).toMatch(/<[^>]*data-sel-role="quarantine-download-off"[^>]*>quarantine\.download\.off</);
+        expect(off).not.toMatch(/role="alert"[^>]*data-sel-role="quarantine-download-off"/);
+
+        const noRole = render({...SUBMISSION, fileAccess: 'DOWNLOAD'}, {allowed: true, inert: false});
+        expect(noRole).toContain('quarantine.download.noRole');
+        expect(noRole).not.toContain('quarantine.download.off');
+    });
+
+    it('says nothing when the buttons show, the submission does not wait for a review, or no file has bytes', () => {
+        const note = 'quarantine-download-off';
+        expect(render({...SUBMISSION, fileAccess: 'DOWNLOAD', canAccessFiles: true}, {allowed: true, inert: false})).not.toContain(note);
+        expect(render({...SUBMISSION, state: 'COMPLETED'}, {allowed: true, inert: false})).not.toContain(note);
+        expect(render({...SUBMISSION, files: SUBMISSION.files.map(file => ({...file, bytesPresent: false}))},
+            {allowed: true, inert: false})).not.toContain(note);
+        expect(render(SUBMISSION)).not.toContain(note);
     });
 
     it('makes every Download button inert while an operation or a download runs', () => {

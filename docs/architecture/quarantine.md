@@ -585,6 +585,10 @@ sequenceDiagram
   failed a check or no check could clear it, it can harm the computer, and it opens only on a protected workstation.
   On the confirmation, the screen fetches the file and saves it through a link that it never shows. Cancel aborts a
   download that runs. A refusal shows a short sentence in the warning, and the audit names the file of each download.
+- When a submission in review that has a file with bytes offers no Download button, the Files section says why in
+  one plain sentence: file download is off for the submission when its file access is `none`, or the user does not
+  have the role of the file access when it is `download`. The sentence names no setting. A server administrator
+  downloads on every site that exists, as long as the file access allows it.
 
 ## Settings
 

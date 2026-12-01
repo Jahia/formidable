@@ -1126,7 +1126,7 @@ spec reads the digest in the mailbox, as root.
 **Expected:**
 - The API answers `NONE` and `canAccessFiles` false
 - The download is refused with `NOT_ALLOWED`, and sends no byte
-- The detail shows no Download button
+- The detail shows no Download button, and says in plain text that file download is off for the submission
 - The audit holds no download
 
 ### Q56 — A manager without the file permission downloads nothing
@@ -1137,6 +1137,7 @@ spec reads the digest in the mailbox, as root.
 
 **Expected:**
 - `canAccessFiles` is false for the manager
+- The detail shows the manager no Download button, and says that the role of the file access is missing
 - Both downloads are refused with `NOT_FOUND`, the answer of a file that does not exist
 - The audit holds no download
 

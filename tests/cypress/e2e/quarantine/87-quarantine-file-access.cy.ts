@@ -219,6 +219,9 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 		cy.get('[data-sel-role="quarantine-open"]').first().click();
 		cy.get('[data-sel-role="quarantine-file"]').should('exist');
 		cy.get('[data-sel-role="quarantine-download"]').should('not.exist');
+		// the detail says why, in plain text, and names no setting
+		cy.get('[data-sel-role="quarantine-download-off"]').should('have.text', 'File download is off for this submission.')
+			.and('not.have.attr', 'role');
 		backToRoot();
 		readFileAccess(held[0]).then(read => {
 			expect(read?.submission?.audit.map(record => record.operation), 'audit').to.deep.equal(['run']);
@@ -236,6 +239,14 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 			expect(response.status, 'status for a manager alone').to.eq(404);
 			expect(codeOf(response), 'code').to.eq('NOT_FOUND');
 		});
+		// the screen shows no Download button, and says that the role is missing
+		cy.visit(QUARANTINE_PAGE);
+		cy.get('[data-sel-role="quarantine-app"]', {timeout: 60000}).should('exist');
+		cy.get(`[data-sel-role="quarantine-open"][data-id="${heldIdOf(held[0])}"]`).click();
+		cy.get('[data-sel-role="quarantine-file"]').should('exist');
+		cy.get('[data-sel-role="quarantine-download"]').should('not.exist');
+		cy.get('[data-sel-role="quarantine-download-off"]').should('have.text', 'You do not have the file access role.');
+		cy.visit('/cms/logout', {failOnStatusCode: false});
 		asUser(FILES_ONLY);
 		download(held[0]).then(response => {
 			expect(response.status, 'status for the file permission alone').to.eq(404);

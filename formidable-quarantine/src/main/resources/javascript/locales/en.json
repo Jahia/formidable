@@ -176,7 +176,9 @@
 			"started": "Download of {{name}} started.",
 			"integrity": "The file changed since intake: the download is refused.",
 			"notAllowed": "Downloading this file is not allowed.",
-			"failed": "The file could not be downloaded."
+			"failed": "The file could not be downloaded.",
+			"off": "File download is off for this submission.",
+			"noRole": "You do not have the file access role."
 		},
 		"done": {
 			"RETRY": "Retry started. State: {{state}}.",

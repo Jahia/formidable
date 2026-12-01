@@ -176,7 +176,9 @@
 			"started": "Descarga de {{name}} iniciada.",
 			"integrity": "El archivo cambió desde la recepción: la descarga se rechaza.",
 			"notAllowed": "La descarga de este archivo no está permitida.",
-			"failed": "No se pudo descargar el archivo."
+			"failed": "No se pudo descargar el archivo.",
+			"off": "La descarga de archivos está desactivada para este envío.",
+			"noRole": "No tiene el rol de acceso a los archivos."
 		},
 		"done": {
 			"RETRY": "Reintento iniciado. Estado: {{state}}.",

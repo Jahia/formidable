@@ -248,6 +248,20 @@ const Decision = ({submission, language}: {submission: HeldDetail; language: str
 };
 
 /**
+ * Why a submission in review offers no Download button, as one plain sentence, not an alert: the download is off for
+ * it, or the user lacks the role of the file access. Null when the buttons show, when the screen offers no download,
+ * when the submission does not wait for a review, or when no file has its bytes. It never names a setting.
+ */
+function downloadNoteKey(submission: HeldDetail, downloads: FileDownloads | undefined): string | null {
+    const waits = submission.state === 'NEEDS_REVIEW' && submission.files.some(file => file.bytesPresent);
+    if (!downloads?.allowed || !waits || submission.canAccessFiles) {
+        return null;
+    }
+
+    return submission.fileAccess === 'DOWNLOAD' ? 'quarantine.download.noRole' : 'quarantine.download.off';
+}
+
+/**
  * The accessible name of each Download button, by item: "Download <name>", with the position of the file when two
  * files of the submission share a name (F10).
  */
@@ -285,6 +299,7 @@ export const SubmissionDetail = ({submission, language, actions, downloads, chan
     const auditTitleId = useId();
     const form = submission.formTitle ?? submission.formId;
     const labels = downloadLabels(submission.files, t);
+    const downloadNote = downloadNoteKey(submission, downloads);
 
     return (
         <>
@@ -320,6 +335,7 @@ export const SubmissionDetail = ({submission, language, actions, downloads, chan
             <div>
                 <SectionTitle>{t('quarantine.detail.files')}</SectionTitle>
                 {submission.files.length === 0 && <Typography className="fmdbq-secondary">{t('quarantine.detail.noFiles')}</Typography>}
+                {downloadNote && <Typography className="fmdbq-secondary" data-sel-role="quarantine-download-off">{t(downloadNote)}</Typography>}
                 {submission.files.map(file => (
                     <FileChecks
                         key={file.item}

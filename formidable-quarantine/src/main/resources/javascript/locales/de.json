@@ -176,7 +176,9 @@
 			"started": "Download von {{name}} gestartet.",
 			"integrity": "Die Datei hat sich seit dem Eingang geändert: der Download wird abgelehnt.",
 			"notAllowed": "Der Download dieser Datei ist nicht erlaubt.",
-			"failed": "Die Datei konnte nicht heruntergeladen werden."
+			"failed": "Die Datei konnte nicht heruntergeladen werden.",
+			"off": "Das Herunterladen von Dateien ist für diese Einsendung ausgeschaltet.",
+			"noRole": "Sie haben die Rolle für den Dateizugriff nicht."
 		},
 		"done": {
 			"RETRY": "Erneuter Versuch gestartet. Status: {{state}}.",
