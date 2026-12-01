@@ -163,6 +163,18 @@ Removing the entry needs `jcr:removeNode` on the `formResults` node on top of
 the rights on its submissions; the **Delete** button is shown only when the
 user holds all of them.
 
+## The roles of the quarantine module
+
+The module `formidable-quarantine` creates two site roles of its own, which do not give access to the results:
+
+| Role | Grants |
+|---|---|
+| `formidable-quarantine-manager` | The manager screen of the quarantine and its operations on the site. The role gives privileged access, so its holder reads the drafts of the site. |
+| `formidable-quarantine-file-access` | The download of a held file, next to the manager role, when the file access of the form allows it. |
+
+An administrator grants each role on the site, then publishes the site. See [The manager role](quarantine.md#the-manager-role)
+and [The file access](quarantine.md#the-file-access).
+
 ## Content model
 
 ```
