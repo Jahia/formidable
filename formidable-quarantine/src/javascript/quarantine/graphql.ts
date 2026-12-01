@@ -80,6 +80,8 @@ const HELD_DETAIL = gql`
             from
             to
             at
+            item
+            reason
         }
         publicValues {
             name
@@ -87,6 +89,8 @@ const HELD_DETAIL = gql`
         }
         sensitiveFields
         allowedOperations
+        fileAccess
+        canAccessFiles
     }
 `;
 
@@ -182,10 +186,14 @@ export interface HeldDetail {
     reason: string | null;
     files: HeldFile[];
     decision: {reason: string; item: string | null; check: string | null; at: string | null} | null;
-    audit: Array<{operation: string; user: string | null; from: string; to: string; at: string}>;
+    audit: Array<{operation: string; user: string | null; from: string; to: string; at: string; item: string | null; reason: string | null}>;
     publicValues: Array<{name: string; values: string[]}> | null;
     sensitiveFields: string[];
     allowedOperations: QuarantineOperation[];
+    /** The effective file access of the form of the submission: whether a download is possible for anyone. */
+    fileAccess: 'NONE' | 'DOWNLOAD';
+    /** Whether the user may download the files of this submission whose bytes are present. */
+    canAccessFiles: boolean;
 }
 
 export interface DetailData {

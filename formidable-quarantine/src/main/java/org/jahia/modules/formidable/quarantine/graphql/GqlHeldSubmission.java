@@ -7,7 +7,9 @@ import graphql.annotations.annotationTypes.GraphQLNonNull;
 import org.jahia.modules.formidable.quarantine.ops.QuarantineOperations;
 import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.DecisionRecord;
+import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
+import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.ItemRecord;
 import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
 
@@ -176,6 +178,24 @@ public class GqlHeldSubmission {
         return site.guarded("read the operations", () -> QuarantineOperations.allowedOperations(
                 HeldState.fromValue(held.state()), decision == null ? null : decision.reason()).stream()
                 .map(GqlOperation::of).toList());
+    }
+
+    @GraphQLField
+    @GraphQLNonNull
+    @GraphQLDescription("The file access of the form of the held submission: the value of the platform, lowered by the "
+            + "site settings and the quarantine policy of the form")
+    public GqlFileAccess getFileAccess() {
+        return site.formFileAccess(held.formId());
+    }
+
+    @GraphQLField
+    @GraphQLNonNull
+    @GraphQLDescription("True when the file access of the form is DOWNLOAD, the user holds formidableQuarantineFileAccess "
+            + "next to formidableQuarantineManage on the site or is a server administrator, and the held submission is "
+            + "in NEEDS_REVIEW: the files whose bytes are present can then be downloaded")
+    public boolean isCanAccessFiles() {
+        return HeldStates.NEEDS_REVIEW.equals(held.state())
+                && site.formFileAccess(held.formId()) == GqlFileAccess.DOWNLOAD && site.mayAccessFiles();
     }
 
     private static String instant(Instant at) {
