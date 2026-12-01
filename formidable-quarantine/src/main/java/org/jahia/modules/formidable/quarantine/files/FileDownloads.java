@@ -197,7 +197,7 @@ public class FileDownloads {
             // this line stands for the missing record: the refusal stands either way
             if (log.isErrorEnabled()) {
                 log.error("Held submission {}: the audit record INTEGRITY_FAILED of a refused download of {} by {} "
-                        + "could not be written: {}", path, itemName, user, e.getClass().getName());
+                        + "could not be written: {}", path, itemName, user, DownloadServlet.where(e));
             }
         }
         log.warn("Held submission {}: download of {} by {} refused, its SHA-256 differs from the intake", path,

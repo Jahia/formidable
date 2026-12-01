@@ -307,7 +307,7 @@ class DownloadServletTest {
         logged.doPost(req, resp);
 
         ArgumentCaptor<Object> argument = ArgumentCaptor.forClass(Object.class);
-        verify(log).warn(anyString(), argument.capture());
+        verify(log).warn(eq("A download failed with {}"), argument.capture());
         assertFalse(String.valueOf(argument.getValue()).contains(FILE_NAME), String.valueOf(argument.getValue()));
         assertTrue(String.valueOf(argument.getValue()).startsWith(IllegalStateException.class.getName()));
     }

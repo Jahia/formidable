@@ -5,6 +5,8 @@ import org.jahia.services.content.JCRNodeWrapper;
 import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.content.JCRTemplate;
 import org.osgi.service.component.annotations.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.jcr.Binary;
 import javax.jcr.PathNotFoundException;
@@ -36,6 +38,8 @@ import java.util.TimeZone;
  */
 @Component(service = CheckStore.class, immediate = true)
 public class JcrCheckStore implements CheckStore {
+
+    private static final Logger log = LoggerFactory.getLogger(JcrCheckStore.class);
 
     static final String ITEM_OUTCOMES_TYPE = "fmdbq:itemOutcomes";
     static final String OUTCOME_TYPE = "fmdbq:outcome";
@@ -219,14 +223,30 @@ public class JcrCheckStore implements CheckStore {
         return records;
     }
 
-    /** A stored record: an item or a reason beside another operation than a download is not read. */
+    /**
+     * A stored record: the item and the reason of a download only, and no reason but {@code INTEGRITY_FAILED}. A node
+     * that holds another one reads without it, and a warning names the node and the property, never the value.
+     */
     private static AuditRecord auditRecordOf(JCRNodeWrapper node) throws RepositoryException {
         String operation = string(node, OPERATION);
         boolean download = AuditRecord.DOWNLOAD.equals(operation);
-        String reason = download ? string(node, REASON) : null;
+        String item = string(node, ITEM_NAME);
+        String reason = string(node, REASON);
+        if (item != null && !download) {
+            dropped(node, ITEM_NAME);
+            item = null;
+        }
+        if (reason != null && !(download && DecisionRecord.INTEGRITY_FAILED.equals(reason))) {
+            dropped(node, REASON);
+            reason = null;
+        }
         return new AuditRecord(operation, string(node, USER_NAME), string(node, FROM_STATE), string(node, TO_STATE),
-                instant(node, AT), download ? string(node, ITEM_NAME) : null,
-                DecisionRecord.INTEGRITY_FAILED.equals(reason) ? reason : null);
+                instant(node, AT), item, reason);
+    }
+
+    private static void dropped(JCRNodeWrapper node, String property) {
+        String path = node.getPath();
+        log.warn("The audit record {} holds a {} that its operation does not allow: it is not read", path, property);
     }
 
     @Override

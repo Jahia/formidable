@@ -138,7 +138,7 @@ public class DownloadServlet extends HttpServlet {
     }
 
     /** The class of a failure, the class of its cause and the frame that threw: no message. */
-    static String where(RuntimeException e) {
+    static String where(Exception e) {
         StackTraceElement[] trace = e.getStackTrace();
         String frame = trace.length == 0 ? "an unknown frame" : trace[0].toString();
         Throwable cause = e.getCause();
@@ -249,7 +249,8 @@ public class DownloadServlet extends HttpServlet {
         try {
             resp.getWriter().write(new JSONObject().put(CODE, code).put("error", message).toString());
         } catch (IOException e) {
-            log.warn("The answer of a refused download could not be written");
+            String why = e.getClass().getName();
+            log.warn("The answer {} {} of a refused download could not be written: {}", status, code, why);
         }
     }
 

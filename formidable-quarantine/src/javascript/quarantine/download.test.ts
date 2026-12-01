@@ -60,7 +60,10 @@ describe('downloadHeldFile', () => {
             [413, {code: 'BAD_REQUEST'}, 'refused'],
             [409, {code: 'CONFLICT'}, 'failed'],
             [500, {code: 'FAILED'}, 'failed'],
-            [500, 'not json', 'failed']
+            [500, 'not json', 'failed'],
+            // jahia-csrf-guard refuses a cross-site write before the servlet, with no code
+            [403, 'not json', 'refused'],
+            [403, {}, 'refused']
         ];
         for (const [status, body, kind] of cases) {
             vi.stubGlobal('fetch', respond(status, body));

@@ -13,9 +13,9 @@ export type DownloadResult =
     | {kind: 'aborted'}
     /** The bytes changed since intake: a retry cannot mend it. */
     | {kind: 'integrity'}
-    /** NOT_FOUND, NOT_ALLOWED or NOT_IN_REVIEW: the user or the submission does not allow it, and no retry mends it. */
+    /** The user or the submission does not allow it: no retry mends it. */
     | {kind: 'notAllowed'}
-    /** A control against a forged request refuses the request itself: an administrator looks at it, no retry mends it. */
+    /** A malformed body, or a control against a forged request: the server refuses the request itself. */
     | {kind: 'refused'}
     /** Anything else, a submission in use included: a retry may work. */
     | {kind: 'failed'};
@@ -88,7 +88,9 @@ export async function downloadHeldFile(request: DownloadRequest): Promise<Downlo
 
     if (!response.ok) {
         const code = await codeOf(response);
-        return (code && REFUSALS[code]) || {kind: 'failed'};
+        const known = code ? REFUSALS[code] : undefined;
+        // jahia-csrf-guard refuses a cross-site write before the servlet, with a 403 and no code
+        return known ?? (response.status === 403 ? {kind: 'refused'} : {kind: 'failed'});
     }
 
     let blob: Blob;

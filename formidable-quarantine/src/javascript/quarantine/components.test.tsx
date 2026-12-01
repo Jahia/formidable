@@ -21,10 +21,9 @@ interface Answer<T> {
 }
 
 // The answer of each query, by its operation name, that a test sets; the screen reads them through useQuery, and each
-// call is recorded with its variables. The translation answers the key, so the tests read the keys; its t keeps one
-// identity across renders, as the t of an i18next instance does, so an effect that depends on it runs once.
+// call is recorded with its variables. The translation answers the key, and the name of a download message after it;
+// its t keeps one identity across renders, as the t of an i18next instance does, so an effect runs once.
 vi.mock('react-i18next', () => {
-    // the messages of a download show the name they get, so a test reads how the name is put in a sentence
     const t = (key: string, options?: {name?: unknown}) =>
         (key.startsWith('quarantine.download.') && typeof options?.name === 'string' ? `${key} ${options.name}` : key);
     return {useTranslation: () => ({t})};
@@ -867,7 +866,6 @@ describe('QuarantineApp', () => {
             expect(document.querySelector('a[download]')).toBeNull();
             expect(dialog()).toBeNull();
             expect(apollo.refetch.detail).toHaveBeenCalled();
-            // the name sits between U+2068 and U+2069 in a sentence
             expect(container.querySelector('[data-sel-role="quarantine-status"]')?.textContent).toBe('quarantine.download.started \u2068cv.pdf\u2069');
         });
 
