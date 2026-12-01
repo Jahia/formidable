@@ -57,15 +57,17 @@ export function useDownloads({siteKey, openId, announce, focusFile, refetchDetai
     const [failure, setFailure] = useState<string | null>(null);
     const [blocked, setBlocked] = useState(false);
     const [progress, setProgress] = useState('');
-    const [done, setDone] = useState<string | null>(null);
+    // the announcement of a download that ended, kept until the render that unmounts the warning has committed
+    const doneRef = useRef<string | null>(null);
     const abortRef = useRef<AbortController | null>(null);
 
     useEffect(() => {
+        const done = doneRef.current;
         if (!target && done) {
+            doneRef.current = null;
             announce(done);
-            setDone(null);
         }
-    }, [target, done, announce]);
+    }, [target, announce]);
 
     // a request still running when the screen goes away saves nothing
     useEffect(() => () => abortRef.current?.abort(), []);
@@ -125,9 +127,10 @@ export function useDownloads({siteKey, openId, announce, focusFile, refetchDetai
         setBusy(false);
         setProgress('');
         if (result.kind === 'saved') {
+            // set before the warning closes: the effect of that render announces it
+            doneRef.current = t('quarantine.download.started', {name: isolated(target.name)});
             setTarget(null);
             focusFile(target.item);
-            setDone(t('quarantine.download.started', {name: isolated(target.name)}));
             refetch();
             return;
         }
