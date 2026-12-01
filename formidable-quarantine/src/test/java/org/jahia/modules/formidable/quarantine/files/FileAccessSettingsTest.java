@@ -68,7 +68,6 @@ class FileAccessSettingsTest {
         levels.site = DOWNLOAD;
         levels.form = Optional.of(DOWNLOAD);
 
-        assertEquals(FileAccess.NONE, settings.platform());
         assertEquals(FileAccess.NONE, settings.ofSite(SITE));
         assertEquals(FileAccess.NONE, settings.ofForm(SITE, FORM));
         assertEquals(List.of(), levels.reads, "a ceiling of none reads no setting");
@@ -103,12 +102,12 @@ class FileAccessSettingsTest {
 
     @Test
     void anEmptyPlatformValueIsNone() {
-        assertEquals(FileAccess.NONE, settings("").platform());
+        assertEquals(FileAccess.NONE, settings("").ofSite(SITE), "the site inherits the empty platform value");
     }
 
     @Test
     void aStoredValueThatIsNoValueReadsAsNone() {
-        assertEquals(FileAccess.NONE, settings("inline").platform());
+        assertEquals(FileAccess.NONE, settings("inline").ofSite(SITE), "the site inherits the unknown platform value");
         FileAccessSettings settings = settings(DOWNLOAD);
         levels.form = Optional.of("inline");
 

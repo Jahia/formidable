@@ -70,6 +70,13 @@ const submitAsGuest = (formId: string, text: string): void => {
 	cy.login();
 };
 
+/** Opens the detail of a held submission on the manager screen. */
+const openHeld = (path: string): void => {
+	cy.visit(QUARANTINE_PAGE);
+	cy.get('[data-sel-role="quarantine-app"]', {timeout: 60000}).should('exist');
+	cy.get(`[data-sel-role="quarantine-open"][data-id="${heldIdOf(path)}"]`).click();
+};
+
 /** The answer of the servlet to a download, as the user of the session. */
 const download = (path: string, headers: Record<string, string> = DOWNLOAD_HEADERS, item = 'item0'):
 	Cypress.Chainable<Cypress.Response<unknown>> =>
@@ -221,9 +228,7 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 			expect(JSON.stringify(response.body), 'no byte').to.not.contain('File access claim');
 		});
 
-		cy.visit(QUARANTINE_PAGE);
-		cy.get('[data-sel-role="quarantine-app"]', {timeout: 60000}).should('exist');
-		cy.get(`[data-sel-role="quarantine-open"][data-id="${heldIdOf(held[0])}"]`).click();
+		openHeld(held[0]);
 		cy.get('[data-sel-role="quarantine-file"]').should('exist');
 		cy.get('[data-sel-role="quarantine-download"]').should('not.exist');
 		// the detail says why, in plain text
@@ -247,9 +252,7 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 			expect(codeOf(response), 'code').to.eq('NOT_FOUND');
 		});
 		// the screen shows no Download button, and says that the role is missing
-		cy.visit(QUARANTINE_PAGE);
-		cy.get('[data-sel-role="quarantine-app"]', {timeout: 60000}).should('exist');
-		cy.get(`[data-sel-role="quarantine-open"][data-id="${heldIdOf(held[0])}"]`).click();
+		openHeld(held[0]);
 		cy.get('[data-sel-role="quarantine-file"]').should('exist');
 		cy.get('[data-sel-role="quarantine-download"]').should('not.exist');
 		cy.get('[data-sel-role="quarantine-download-off"]').should('have.attr', 'data-reason', 'noRole');
@@ -331,9 +334,7 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 		// the platform says none: a site and a form that say download change nothing
 		asRoot();
 		setSiteFileAccess('download');
-		setQuarantineFileAccess('none');
-		cy.waitUntil(() => readFileAccess(held[2]).then(read => read?.fileAccess === 'NONE'),
-			{timeout: 30000, interval: 500, errorMsg: 'The file access of the platform did not become none'});
+		setPlatformFileAccess('none', held[2]);
 		asUser(REVIEWER);
 		readFileAccess(held[2]).then(read => {
 			expect(read?.fileAccess, 'a site of download under a platform of none').to.eq('NONE');
@@ -391,9 +392,7 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 			read?.submission?.audit.filter(record => record.operation === 'download' && record.user === REVIEWER && !record.reason).length ?? 0;
 		readFileAccess(held[0]).then(downloadsOf).as('downloadsBefore');
 		cy.intercept('POST', `**${QUARANTINE_DOWNLOAD_PATH}`).as('download');
-		cy.visit(QUARANTINE_PAGE);
-		cy.get('[data-sel-role="quarantine-app"]', {timeout: 60000}).should('exist');
-		cy.get(`[data-sel-role="quarantine-open"][data-id="${heldIdOf(held[0])}"]`).click();
+		openHeld(held[0]);
 		cy.get('[data-sel-role="quarantine-download"][data-item="item0"]')
 			.should('have.attr', 'aria-label').and('contain', FILE_NAME);
 		cy.get('[data-sel-role="quarantine-download"][data-item="item0"]').click();

@@ -48,8 +48,9 @@ public class JcrHeldFiles implements HeldFiles {
             return Optional.empty();
         }
         byte[] bytes = item.hasProperty(QuarantineTree.DATA) ? bytesOf(item) : null;
-        return Optional.of(new HeldFile(string(held, QuarantineTree.STATE), string(item, QuarantineTree.FILE_NAME),
-                string(item, QuarantineTree.SHA256), bytes));
+        return Optional.of(new HeldFile(JcrQuarantineStore.string(held, QuarantineTree.STATE),
+                JcrQuarantineStore.string(item, QuarantineTree.FILE_NAME),
+                JcrQuarantineStore.string(item, QuarantineTree.SHA256), bytes));
     }
 
     private static byte[] bytesOf(JCRNodeWrapper item) throws RepositoryException {
@@ -61,9 +62,5 @@ public class JcrHeldFiles implements HeldFiles {
         } finally {
             binary.dispose();
         }
-    }
-
-    private static String string(JCRNodeWrapper node, String property) throws RepositoryException {
-        return node.hasProperty(property) ? node.getProperty(property).getString() : null;
     }
 }

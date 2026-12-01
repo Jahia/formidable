@@ -67,8 +67,6 @@ type CheckRow = HeldFile['checks'][number];
 
 /** The download of the files of a submission, when the API allows it. */
 export interface FileDownloads {
-    /** Whether the screen offers downloads at all; the detail reads canAccessFiles of the submission itself. */
-    allowed: boolean;
     /** True while an operation or a download runs: each button is inert then, and keeps its focus. */
     inert: boolean;
     onDownload: (item: string, name: string) => void;
@@ -111,7 +109,7 @@ const FileChecks = ({file, name, downloadLabel, language, downloads}: FileChecks
                 <dt>{t('quarantine.detail.fileSize')}</dt>
                 <dd>{formatSize(file.size, language)}</dd>
             </dl>
-            {downloads?.allowed && file.bytesPresent && (
+            {downloads && file.bytesPresent && (
                 <div className="fmdbq-download">
                     <Button
                         variant="outlined"
@@ -250,7 +248,7 @@ const Decision = ({submission, language}: {submission: HeldDetail; language: str
 // a plain sentence, not an alert, that never names a setting
 function downloadNoteKey(submission: HeldDetail, downloads: FileDownloads | undefined): string | null {
     const waits = submission.state === 'NEEDS_REVIEW' && submission.files.some(file => file.bytesPresent);
-    if (!downloads?.allowed || !waits || submission.canAccessFiles) {
+    if (!downloads || !waits || submission.canAccessFiles) {
         return null;
     }
 
@@ -340,7 +338,7 @@ export const SubmissionDetail = ({submission, language, actions, downloads, chan
                         name={labels.get(file.item)?.name ?? file.item}
                         downloadLabel={labels.get(file.item)?.label ?? ''}
                         language={language}
-                        downloads={downloads ? {...downloads, allowed: downloads.allowed && submission.canAccessFiles} : undefined}
+                        downloads={submission.canAccessFiles ? downloads : undefined}
                     />
                 ))}
 

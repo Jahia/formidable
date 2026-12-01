@@ -705,7 +705,6 @@ const QuarantineScreen = ({siteKey}: {siteKey: string | undefined}) => {
                 failure={failure}
                 reloading={reloading}
                 downloads={{
-                    allowed: true,
                     inert: runningHere !== null || downloads.busy,
                     onDownload: downloads.start
                 }}

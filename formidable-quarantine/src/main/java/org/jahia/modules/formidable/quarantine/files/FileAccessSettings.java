@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * value that the platform configuration does not know. A setting that cannot be read is an
  * {@link IllegalStateException}: the caller answers an error, and no file is downloaded.
  */
-@Component(service = {FileAccessSettings.class, FileAccessSource.class}, configurationPid = FileAccessSettings.PID,
+@Component(service = FileAccessSource.class, configurationPid = FileAccessSettings.PID,
         immediate = true)
 @Designate(ocd = FileAccessConfig.class)
 public class FileAccessSettings implements FileAccessSource {
@@ -63,11 +63,6 @@ public class FileAccessSettings implements FileAccessSource {
         platform.set(configured);
         String value = configured.value();
         log.info("File access of the quarantine configured: fileAccess={}", value);
-    }
-
-    /** @return the ceiling, the value of the platform */
-    public FileAccess platform() {
-        return platform.get();
     }
 
     @Override
