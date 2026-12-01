@@ -7,6 +7,7 @@ are in-place module installs; only the transitions listed here need attention.
 
 | From | To | How |
 |---|---|---|
+| 0.6.x | 0.7.0 | In-place module install. The quarantine of the uploads, `formidable-quarantine`, is a new and optional module. Install it next to the engine, and enable it on each site that uses it (see below) |
 | 0.5.x | 0.6.0 | In-place module install of the engine and the JavaScript modules. New and optional: `formidable-forms-import`, the import of the forms and results of Jahia Forms, a module of its own to install next to the engine and enable on the site that migrates, on it alone (see below). To be verified on a real 0.5.0 instance before the release |
 | 0.4.x | 0.5.0 | In-place module install. At the first start the configuration moves to five files, one per theme, the settings carried over, and the 0.5.0 wave of startup migrations renames the prefixed properties (see below). Verified on a real 0.4.0 instance (2026-09-10) |
 | 0.3.x | 0.4.0 | The reinstall procedure below (formidable-elements changed identity), then the 0.4.0 wave of startup migrations runs at the first start. Verified on a real 0.3.0 instance (2026-09-02) |
@@ -32,8 +33,36 @@ the settings it adds, file by file, so that you know which lines to review after
 | Version | File (`karaf/etc/`) | Settings added |
 |---|---|---|
 | 0.7.0 | `org.jahia.modules.formidable.uploads.cfg` | `uploadsRequireQuarantine`, at `false`: nothing changes until you set it — [A mandatory quarantine](configuration.md#a-mandatory-quarantine) |
+| 0.7.0 | `org.jahia.modules.formidable.quarantine.run.cfg`, `….retention.cfg`, `….digest.cfg`, `….files.cfg` | Four new files, shipped by `formidable-quarantine` and present only where that module is installed. The module reads them as they stand, and appends nothing to them at start. See [The files of the quarantine module](configuration.md#the-files-of-the-quarantine-module) |
 | 0.6.0 | `org.jahia.modules.formidable.formsImport.cfg` | A new file, shipped by `formidable-forms-import` and present only where that module is installed: `maxFileSizeMb`. Read as it stands — the module appends nothing to it at start |
 | 0.5.0 | — | None: the five files are new in this version and ship every setting |
+
+## 0.6.x → 0.7.0: the quarantine of the uploads is a module of its own, optional
+
+Nothing to migrate. Install the module only on a platform whose forms keep their uploads in quarantine.
+
+### What changes
+
+0.7.0 adds the module `formidable-quarantine`. The module keeps the files of a form whose switch **Hold uploads in
+quarantine** is on. It runs checks on the files, then releases or rejects each submission. The module also adds the manager
+screen of the quarantine to jContent.
+
+The engine works without the module. A site uses the module once you enable the module on the
+site. See [The quarantine of the uploads](quarantine.md).
+
+### Who is affected
+
+Nobody by default. A form whose switch is off submits, stores, mails and forwards as before. A form whose switch is
+on needs the module on its site, or it refuses a submission with a file with [FMDB-018](error-codes.md).
+
+The module creates its two site roles, `formidable-quarantine-manager` and `formidable-quarantine-file-access`, only
+when a role is missing. A role that exists keeps its access, and the upgrade migrates nothing. The module adds back
+only `formidableQuarantineManage` to the manager role when the role lacks it. It never adds `jContentAccess`,
+`additionalAccordionAccess` or privileged access to an existing role, and it never changes the file access role.
+
+The download of a held file is off by default. The setting `fileAccess` of
+`org.jahia.modules.formidable.quarantine.files` is `none`, so no reviewer downloads a file until a server
+administrator sets `download` ([The file access](quarantine.md#the-file-access)).
 
 ## 0.5.x → 0.6.0: the import of Jahia Forms is a module of its own, optional
 
