@@ -1,4 +1,4 @@
-package org.jahia.modules.formidable.quarantine.graphql;
+package org.jahia.modules.formidable.quarantine.store;
 
 import org.junit.jupiter.api.Test;
 

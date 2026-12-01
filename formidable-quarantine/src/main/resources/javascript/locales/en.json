@@ -135,6 +135,8 @@
 			"release": "Release",
 			"resume": "Resume",
 			"reject": "Reject",
+			"download": "Download of {{file}}",
+			"downloadRefused": "Download of {{file}} refused: the file changed since intake",
 			"system": "System"
 		},
 		"action": {
@@ -142,11 +144,13 @@
 			"RESUME": "Resume",
 			"RELEASE": "Release",
 			"REJECT": "Reject",
+			"DOWNLOAD": "Download",
 			"busy": {
 				"RETRY": "Retrying…",
 				"RESUME": "Resuming…",
 				"RELEASE": "Releasing…",
-				"REJECT": "Rejecting…"
+				"REJECT": "Rejecting…",
+				"DOWNLOAD": "Downloading…"
 			}
 		},
 		"confirm": {
@@ -158,7 +162,24 @@
 				"title": "Reject this submission?",
 				"description": "{{subject}}. Its values and files are deleted. This cannot be undone."
 			},
+			"DOWNLOAD": {
+				"title": "Download this file?",
+				"description": "This submission waits for a review: no check cleared it. {{subject}} may have failed a check, or no check could clear it, and it can harm your computer. Open it only on a protected workstation."
+			},
 			"cancel": "Cancel"
+		},
+		"download": {
+			"button": "Download",
+			"label": "Download {{name}}",
+			"labelPosition": "Download {{name}}, file {{position}} of {{total}}",
+			"running": "Downloading {{name}}…",
+			"started": "Download of {{name}} started.",
+			"integrity": "The file changed since intake: the download is refused.",
+			"notAllowed": "Downloading this file is not allowed.",
+			"refused": "The server refused the request. Ask an administrator.",
+			"failed": "The file could not be downloaded.",
+			"off": "File download is off for this submission.",
+			"noRole": "You do not have the file access role."
 		},
 		"done": {
 			"RETRY": "Retry started. State: {{state}}.",

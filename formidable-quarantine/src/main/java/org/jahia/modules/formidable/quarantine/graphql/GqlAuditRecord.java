@@ -18,9 +18,23 @@ public class GqlAuditRecord {
 
     @GraphQLField
     @GraphQLNonNull
-    @GraphQLDescription("retry, release, resume, reject, or run when the run of the checks moved the state")
+    @GraphQLDescription("retry, release, resume, reject, run when the run of the checks moved the state, or download, "
+            + "which changes no state")
     public String getOperation() {
         return audit.operation();
+    }
+
+    @GraphQLField
+    @GraphQLDescription("The item that a download read, such as item0; null for any other operation")
+    public String getItem() {
+        return audit.itemName();
+    }
+
+    @GraphQLField
+    @GraphQLDescription("Why a download was refused, INTEGRITY_FAILED when the bytes changed since intake; null when "
+            + "it was not")
+    public String getReason() {
+        return audit.reason();
     }
 
     @GraphQLField

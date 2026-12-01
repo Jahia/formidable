@@ -120,15 +120,18 @@
 
 // --- The audit of a held submission, under audit ---
 
-// One audit record (audit/record1, record2, ...): an operation of a manager (retry, release, resume, reject) or the
-// run of the checks (run), the user that asked for it (none for the run), the state before and after, and when. No
-// value and no byte.
+// One audit record (audit/record1, record2, ...): an operation of a manager (retry, release, resume, reject), the
+// run of the checks (run), or the download of a file (download), the user that asked for it (none for the run), the
+// state before and after, and when. A download names its item (itemName), and a refused one its reason (reason,
+// INTEGRITY_FAILED); it changes no state. No value and no byte.
 [fmdbq:auditRecord] > jnt:content
  - operation (string) mandatory indexed=no
  - userName (string) indexed=no
  - fromState (string) mandatory indexed=no
  - toState (string) mandatory indexed=no
  - at (date) indexed=no
+ - itemName (string) indexed=no
+ - reason (string) indexed=no
 
 // --- The settings of the quarantine on a site ---
 
@@ -136,10 +139,13 @@
 // rejected held submissions of the site, in days: a value above the setting of the platform is ignored.
 // digestAddresses receives the review digest, one e-mail after a run that moved submissions of the site to review;
 // empty sends none. The sender applies the constraint again, stricter on the dots of the local part.
+// fileAccess lowers the file access of the platform for the site: none, or download; empty inherits. A value above the
+// platform is ignored (FileAccess.effective).
 [fmdbqmix:quarantineSite] mixin
  extends = jnt:virtualsite
  - retentionDays (long) indexed=no
  - digestAddresses (string) multiple indexed=no < '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,63}'
+ - fileAccess (string, choicelist[resourceBundle]) indexed=no < 'none', 'download'
 
 // --- The policy of a form (docs/architecture/quarantine.md, "Settings") ---
 
@@ -156,6 +162,8 @@
 //   as a property name; the run ignores, with an error, a name that does not match. The run never writes it over a
 //   field of the form of that name: a passed submission then goes to review, and a failed one is rejected.
 // - showValues: shows the public values of a held submission to a manager. The sensitive values never.
+// - fileAccess: lowers the file access of the site for this form: none, or download; empty inherits. It never raises
+//   the value of the site or of the platform (FileAccess.effective).
 [fmdbqmix:quarantinePolicy] mixin
  extends = fmdbmix:formRoot
  itemtype = content
@@ -164,6 +172,7 @@
  - scanStatusClean (string) indexed=no
  - scanStatusFailed (string) indexed=no
  - showValues (boolean) = false autocreated indexed=no
+ - fileAccess (string, choicelist[resourceBundle]) indexed=no < 'none', 'download'
 
 // --- The checks that the module ships ---
 

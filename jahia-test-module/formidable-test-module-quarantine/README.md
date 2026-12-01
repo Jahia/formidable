@@ -47,7 +47,7 @@ The store writes the tree in live, with a system session:
                  │    │    └─ <check>            fmdbq:outcome          outcome, reason, retryable, at, ticket, attempts, sha256
                  │    └─ decision                fmdbq:decision         reason, itemName, checkName, sha256, failedAction, at
                  └─ audit                        fmdbq:records          added by the operations and the run
-                      └─ record1, record2, ...   fmdbq:auditRecord      operation, userName, fromState, toState, at
+                      └─ record1, record2, ...   fmdbq:auditRecord      operation, userName, fromState, toState, at, itemName, reason
 ```
 
 - `JcrRunLock` writes `runLock` under the root the first time a run or a release of a manager takes the lock of the run of the site: `owner` names the server, the start of the module and the holder, `until` the end of its lease. The store and the GraphQL API read only the form folders of the root.
@@ -127,7 +127,7 @@ An operation that ran answers its result even when its audit record cannot be wr
 
 ## The audit
 
-Each operation that ran writes one audit record under `audit`: the operation, the name of the user, the state before and after, and the time. The run also writes one when it releases, rejects or sends a submission to review, with the operation `run` and no user. An operation or a run whose release stops half way writes one too, with the state reached, `releasing`, so the audit names who started the release that a manager then resumes or rejects. A submission that keeps checking gets none, so a run that waits for a back-off adds nothing. No audit record holds a value, a file name or a byte. A failure to write the audit record of the run is logged, and the run goes on: the state already moved.
+Each operation that ran writes one audit record under `audit`: the operation, the name of the user, the state before and after, and the time. The run also writes one when it releases, rejects or sends a submission to review, with the operation `run` and no user. An operation or a run whose release stops half way writes one too, with the state reached, `releasing`, so the audit names who started the release that a manager then resumes or rejects. A submission that keeps checking gets none, so a run that waits for a back-off adds nothing. A download writes a `download` record with its item and `needsReview` before and after, and the reason `INTEGRITY_FAILED` when its bytes differ from the intake. No audit record holds a value, a file name or a byte. A failure to write the audit record of the run is logged, and the run goes on: the state already moved.
 
 ## The retention
 
@@ -176,6 +176,12 @@ The specs read the quarantine, run the operations and the retention through the 
 |---|---|---|
 | `serverUrl` | empty | The scheme, host and port of the link to the manager screen, with no user. Empty or refused: `https://` and the server name of the site |
 | `maxEntries` | `50` | The most submissions that one digest lists; it names how many more there are. At least 1 |
+
+`org.jahia.modules.formidable.quarantine.files.cfg`, deployed the same way, for [the file access by a reviewer](../../docs/architecture/quarantine.md#file-access-by-a-reviewer):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `fileAccess` | `none` | The ceiling of the file access: `none` or `download`. A site or a form lowers it with `fileAccess` of its settings. Spec 87 sets it, and sets `none` back when it ends |
 
 A setting the back-off cannot use, such as a cap below the initial delay, falls back to the defaults with a warning. A spec that needs few attempts edits `maxAttempts` through the provisioning API (`editConfiguration`), then waits until `GET /modules/formidable-quarantine/run` answers the new value, and sets the default back when it ends. No request parameter changes a limit: the run reads its limits from the configuration only.
 

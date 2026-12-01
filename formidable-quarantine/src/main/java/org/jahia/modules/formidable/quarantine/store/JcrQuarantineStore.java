@@ -561,7 +561,7 @@ public class JcrQuarantineStore implements QuarantineStore {
         }
     }
 
-    private static String string(JCRNodeWrapper node, String property) throws RepositoryException {
+    static String string(JCRNodeWrapper node, String property) throws RepositoryException {
         return node.hasProperty(property) ? node.getProperty(property).getString() : null;
     }
 
