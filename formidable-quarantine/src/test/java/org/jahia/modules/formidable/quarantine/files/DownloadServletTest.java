@@ -5,6 +5,10 @@ import org.jahia.services.securityfilter.PermissionService;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.Logger;
 
@@ -144,30 +148,19 @@ class DownloadServletTest {
         verify(permissions).hasPermission(Map.of("api", DownloadServlet.API));
     }
 
-    @Test
-    void aRequestWithoutTheHeaderOfTheScreenIsRefused() throws Exception {
-        when(req.getHeader(DownloadServlet.HEADER)).thenReturn(null);
-
-        assertRefusedBeforeTheBody(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
-    }
-
-    @Test
-    void aRequestWithAnotherValueOfTheHeaderIsRefused() throws Exception {
-        when(req.getHeader(DownloadServlet.HEADER)).thenReturn("XMLHttpRequest");
-
-        assertRefusedBeforeTheBody(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
-    }
-
-    @Test
-    void aCrossSiteRequestIsRefused() throws Exception {
-        when(req.getHeader(DownloadServlet.FETCH_SITE)).thenReturn("cross-site");
-
-        assertRefusedBeforeTheBody(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
-    }
-
-    @Test
-    void aRequestOfASiblingSiteIsRefused() throws Exception {
-        when(req.getHeader(DownloadServlet.FETCH_SITE)).thenReturn("same-site");
+    /**
+     * No header of the screen, another value of it, a cross-site request, and a request of a sibling site: an empty
+     * value is a header the request does not send.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "X-Requested-With,",
+            "X-Requested-With, XMLHttpRequest",
+            "Sec-Fetch-Site, cross-site",
+            "Sec-Fetch-Site, same-site"
+    })
+    void aRequestWithoutTheHeadersOfTheScreenIsRefused(String header, String value) throws Exception {
+        when(req.getHeader(header)).thenReturn(value);
 
         assertRefusedBeforeTheBody(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
     }
@@ -182,24 +175,15 @@ class DownloadServletTest {
         verify(resp).setStatus(HttpServletResponse.SC_OK);
     }
 
-    @Test
-    void aFormPostIsRefused() throws Exception {
-        when(req.getContentType()).thenReturn("application/x-www-form-urlencoded");
-
-        assertRefusedBeforeTheBody(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED);
-    }
-
-    @Test
-    void aMediaTypeThatOnlyContainsJsonIsRefused() throws Exception {
-        // a browser sends text/plain;application/json cross-site with no preflight: its essence is text/plain
-        when(req.getContentType()).thenReturn("text/plain;application/json");
-
-        assertRefusedBeforeTheBody(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED);
-    }
-
-    @Test
-    void aRequestWithNoMediaTypeIsRefused() throws Exception {
-        when(req.getContentType()).thenReturn(null);
+    /**
+     * A form post, no media type, and text/plain;application/json, which a browser sends cross-site with no preflight:
+     * its essence is text/plain.
+     */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"application/x-www-form-urlencoded", "text/plain;application/json"})
+    void aMediaTypeOtherThanJsonIsRefused(String contentType) throws Exception {
+        when(req.getContentType()).thenReturn(contentType);
 
         assertRefusedBeforeTheBody(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED);
     }
@@ -226,8 +210,20 @@ class DownloadServletTest {
         assertRefusedBefore(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, DownloadServlet.BAD_REQUEST);
     }
 
-    /** A refusal of the download: its status, its code and its fixed message, with no file name. */
-    private void assertRefusal(DownloadRefusedException.Reason reason, int status) throws Exception {
+    /**
+     * Each refusal of the download, with its status, its code and its fixed message, with no file name and no byte:
+     * a file the user may not download is not found, a file access that does not allow it is forbidden, a submission
+     * not in review or in use is a conflict, and bytes that changed are unprocessable.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "NOT_FOUND, 404",
+            "NOT_ALLOWED, 403",
+            "NOT_IN_REVIEW, 409",
+            "CONFLICT, 409",
+            "INTEGRITY_FAILED, 422"
+    })
+    void eachRefusalOfTheDownloadHasItsStatusAndCode(DownloadRefusedException.Reason reason, int status) throws Exception {
         when(downloads.download(SITE, ID, ITEM)).thenThrow(new DownloadRefusedException(reason));
 
         servlet.doPost(req, resp);
@@ -240,31 +236,6 @@ class DownloadServletTest {
         assertEquals(reason.message(), answer.getString(ERROR));
         assertFalse(written.toString().contains(FILE_NAME));
         assertEquals(0, sent.size(), "no byte");
-    }
-
-    @Test
-    void eachRefusalOfTheDownloadHasItsStatusAndCode() throws Exception {
-        assertRefusal(DownloadRefusedException.Reason.NOT_FOUND, HttpServletResponse.SC_NOT_FOUND);
-    }
-
-    @Test
-    void aFileAccessThatDoesNotAllowItIsForbidden() throws Exception {
-        assertRefusal(DownloadRefusedException.Reason.NOT_ALLOWED, HttpServletResponse.SC_FORBIDDEN);
-    }
-
-    @Test
-    void aSubmissionThatIsNotInReviewIsAConflict() throws Exception {
-        assertRefusal(DownloadRefusedException.Reason.NOT_IN_REVIEW, HttpServletResponse.SC_CONFLICT);
-    }
-
-    @Test
-    void aSubmissionInUseIsAConflict() throws Exception {
-        assertRefusal(DownloadRefusedException.Reason.CONFLICT, HttpServletResponse.SC_CONFLICT);
-    }
-
-    @Test
-    void bytesThatChangedAreUnprocessable() throws Exception {
-        assertRefusal(DownloadRefusedException.Reason.INTEGRITY_FAILED, 422);
     }
 
     @Test

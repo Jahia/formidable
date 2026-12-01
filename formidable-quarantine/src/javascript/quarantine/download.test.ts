@@ -25,7 +25,7 @@ describe('safeName', () => {
     });
 
     it('removes the path separators, as the name that the server sends does', () => {
-        expect(safeName('../..\\etc/passwd', 'item0')).toBe('....etcpasswd');
+        expect(safeName(String.raw`../..\etc/passwd`, 'item0')).toBe('....etcpasswd');
         expect(safeName('..', 'item2')).toBe('item2');
         expect(safeName(' ./', 'item2')).toBe('item2');
     });

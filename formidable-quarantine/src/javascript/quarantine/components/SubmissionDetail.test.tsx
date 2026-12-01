@@ -35,9 +35,19 @@ const render = (submission: HeldDetail, downloads?: {inert: boolean}) => renderT
     />
 );
 
+/** The markup as a DOM, so that a test reads elements and attributes, never the markup through a pattern. */
+const domOf = (markup: string): HTMLElement => {
+    const host = document.createElement('div');
+    host.innerHTML = markup;
+    return host;
+};
+
+const DOWNLOAD = '[data-sel-role="quarantine-download"]';
+const NOTE = '[data-sel-role="quarantine-download-off"]';
+
 /** The Download buttons of a markup: the item each one names, and its accessible name. */
-const downloadsOf = (markup: string) => [...markup.matchAll(/<button[^>]*aria-label="([^"]*)"[^>]*data-sel-role="quarantine-download" data-item="([^"]*)"/g)]
-    .map(match => ({label: match[1], item: match[2]}));
+const downloadsOf = (markup: string) => Array.from(domOf(markup).querySelectorAll<HTMLElement>(DOWNLOAD))
+    .map(button => ({label: button.getAttribute('aria-label'), item: button.dataset.item}));
 
 describe('SubmissionDetail', () => {
     it('names the table of the checks of each file by the name of the file, else by its item', () => {
@@ -47,18 +57,18 @@ describe('SubmissionDetail', () => {
     });
 
     it('shows no Download button unless the API allows it for the submission', () => {
-        expect(downloadsOf(render(SUBMISSION, {inert:false}))).toEqual([]);
+        expect(downloadsOf(render(SUBMISSION, {inert: false}))).toEqual([]);
         expect(downloadsOf(render({...SUBMISSION, canAccessFiles: true}))).toEqual([]);
     });
 
     it('shows a Download button for each file with bytes, named by the visible word and the file', () => {
         const submission: HeldDetail = {...SUBMISSION, canAccessFiles: true,
             files: [SUBMISSION.files[0], {...SUBMISSION.files[1], bytesPresent: false}]};
-        const markup = render(submission, {inert:false});
+        const markup = render(submission, {inert: false});
 
-        expect(downloadsOf(markup)).toEqual([{item: 'item0', label: 'quarantine.download.label {&quot;name&quot;:&quot;cv.pdf&quot;}'}]);
-        // the visible label is the start of the name (Label in Name), and the icon is hidden
-        expect(markup).toMatch(/data-sel-role="quarantine-download"[^>]*>.*quarantine\.download\.button/s);
+        expect(downloadsOf(markup)).toEqual([{item: 'item0', label: 'quarantine.download.label {"name":"cv.pdf"}'}]);
+        // the visible label is the start of the name (Label in Name)
+        expect(domOf(markup).querySelector(DOWNLOAD)?.textContent).toContain('quarantine.download.button');
         expect(markup).toContain('quarantine.detail.bytesDeleted');
     });
 
@@ -66,50 +76,54 @@ describe('SubmissionDetail', () => {
         const submission: HeldDetail = {...SUBMISSION, canAccessFiles: true,
             files: [SUBMISSION.files[0], {...SUBMISSION.files[1], name: 'cv.pdf'}]};
 
-        expect(downloadsOf(render(submission, {inert:false})).map(one => one.label)).toEqual([
-            'quarantine.download.labelPosition {&quot;name&quot;:&quot;cv.pdf&quot;,&quot;position&quot;:1,&quot;total&quot;:2}',
-            'quarantine.download.labelPosition {&quot;name&quot;:&quot;cv.pdf&quot;,&quot;position&quot;:2,&quot;total&quot;:2}'
+        expect(downloadsOf(render(submission, {inert: false})).map(one => one.label)).toEqual([
+            'quarantine.download.labelPosition {"name":"cv.pdf","position":1,"total":2}',
+            'quarantine.download.labelPosition {"name":"cv.pdf","position":2,"total":2}'
         ]);
     });
 
     it('removes the bidi controls that would hide the extension from the name of the button', () => {
         const submission: HeldDetail = {...SUBMISSION, canAccessFiles: true,
             files: [{...SUBMISSION.files[0], name: 'invoice\u202Efdp.exe'}]};
-        const markup = render(submission, {inert:false});
+        const markup = render(submission, {inert: false});
 
         expect(downloadsOf(markup)[0].label).toContain('invoicefdp.exe');
         expect(markup).not.toContain('\u202E');
         // the visible name is isolated, and its heading takes the focus when the button is gone
-        expect(markup).toMatch(/<h4[^>]*tabindex="-1"[^>]*data-sel-role="quarantine-file-title" data-item="item0"[^>]*><bdi>invoicefdp\.exe<\/bdi><\/h4>/);
+        const title = domOf(markup).querySelector<HTMLElement>('h4[data-sel-role="quarantine-file-title"]');
+        expect(title?.dataset.item).toBe('item0');
+        expect(title?.getAttribute('tabindex')).toBe('-1');
+        expect(title?.querySelector('bdi')?.textContent).toBe('invoicefdp.exe');
     });
 
     it('says in plain text, not in an alert, why a submission in review offers no download', () => {
-        const off = render(SUBMISSION, {inert:false});
-        expect(off).toMatch(/<[^>]*data-sel-role="quarantine-download-off"[^>]*>quarantine\.download\.off</);
-        expect(off).not.toMatch(/role="alert"[^>]*data-sel-role="quarantine-download-off"/);
+        const off = domOf(render(SUBMISSION, {inert: false})).querySelector<HTMLElement>(NOTE);
+        expect(off?.textContent).toBe('quarantine.download.off');
+        expect(off?.closest('[role="alert"]')).toBeNull();
+        expect(off?.closest('[aria-live]')).toBeNull();
 
-        const noRole = render({...SUBMISSION, fileAccess: 'DOWNLOAD'}, {inert:false});
-        expect(noRole).toContain('quarantine.download.noRole');
-        expect(noRole).not.toContain('quarantine.download.off');
+        const noRole = domOf(render({...SUBMISSION, fileAccess: 'DOWNLOAD'}, {inert: false})).querySelector<HTMLElement>(NOTE);
+        expect(noRole?.textContent).toBe('quarantine.download.noRole');
         // a stable reason for a test that reads no localized text
-        expect(off).toContain('data-reason="off"');
-        expect(noRole).toContain('data-reason="noRole"');
+        expect(off?.dataset.reason).toBe('off');
+        expect(noRole?.dataset.reason).toBe('noRole');
     });
 
     it('says nothing when the buttons show, the submission does not wait for a review, or no file has bytes', () => {
         const note = 'quarantine-download-off';
-        expect(render({...SUBMISSION, fileAccess: 'DOWNLOAD', canAccessFiles: true}, {inert:false})).not.toContain(note);
-        expect(render({...SUBMISSION, state: 'COMPLETED'}, {inert:false})).not.toContain(note);
+        expect(render({...SUBMISSION, fileAccess: 'DOWNLOAD', canAccessFiles: true}, {inert: false})).not.toContain(note);
+        expect(render({...SUBMISSION, state: 'COMPLETED'}, {inert: false})).not.toContain(note);
         expect(render({...SUBMISSION, files: SUBMISSION.files.map(file => ({...file, bytesPresent: false}))},
-            {inert:false})).not.toContain(note);
+            {inert: false})).not.toContain(note);
         expect(render(SUBMISSION)).not.toContain(note);
     });
 
     it('makes every Download button inert while an operation or a download runs', () => {
         const submission: HeldDetail = {...SUBMISSION, canAccessFiles: true};
+        const inertOf = (inert: boolean) => domOf(render(submission, {inert})).querySelector(DOWNLOAD)?.getAttribute('aria-disabled');
 
-        expect(render(submission, {inert:true})).toMatch(/aria-disabled="true"[^>]*data-sel-role="quarantine-download"/);
-        expect(render(submission, {inert:false})).toMatch(/aria-disabled="false"[^>]*data-sel-role="quarantine-download"/);
+        expect(inertOf(true)).toBe('true');
+        expect(inertOf(false)).toBe('false');
     });
 
     it('names the file of a download in the audit, and says when it was refused', () => {

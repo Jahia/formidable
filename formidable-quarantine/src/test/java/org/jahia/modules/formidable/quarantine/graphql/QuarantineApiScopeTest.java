@@ -114,7 +114,7 @@ class QuarantineApiScopeTest {
     void theOneGrantNamesTheRootFieldsAndEveryTypeTheyReachAndTheDownloadAndNothingElse() throws IOException {
         Set<String> expected = rootFields();
         reachedTypes().forEach(name -> expected.add("graphql." + name));
-        // the api that the download servlet asks the filter for (DownloadServlet.API)
+        // the api that the download servlet asks the filter for
         expected.add(DOWNLOAD_API);
 
         Map<String, Object> grant = theGrant();

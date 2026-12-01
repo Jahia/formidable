@@ -822,9 +822,9 @@ describe('QuarantineApp', () => {
 
         it('shows a Download button for a file with bytes only when the API allows it', async () => {
             const allowed = await openDetail(true);
-            const button = allowed.querySelector('[data-sel-role="quarantine-download"]');
+            const button = allowed.querySelector<HTMLElement>('[data-sel-role="quarantine-download"]');
             expect(button?.getAttribute('aria-label')).toBe('quarantine.download.label cv.pdf');
-            expect(button?.getAttribute('data-item')).toBe('item0');
+            expect(button?.dataset.item).toBe('item0');
             act(() => mounted?.root.unmount());
             mounted?.container.remove();
             mounted = null;
@@ -837,7 +837,7 @@ describe('QuarantineApp', () => {
             await openWarning();
             expect(dialog()?.getAttribute('role')).toBe('alertdialog');
             expect(dialog()?.getAttribute('aria-label')).toBe('quarantine.confirm.DOWNLOAD.title');
-            const buttons = Array.from(dialog()?.querySelectorAll('button') ?? []).map(button => button.getAttribute('data-sel-role'));
+            const buttons = Array.from(dialog()?.querySelectorAll('button') ?? []).map(button => button.dataset.selRole);
             expect(buttons.indexOf('quarantine-confirm-cancel')).toBeLessThan(buttons.indexOf('quarantine-confirm-ok'));
             expect(fetchMock).not.toHaveBeenCalled();
         });
