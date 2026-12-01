@@ -15,6 +15,8 @@ order.
 
 Specs:
 
+- `tests/cypress/e2e/quarantine/87-quarantine-file-access.cy.ts` covers Q55 to
+  Q62: the file access and the download of a held file.
 - `tests/cypress/e2e/quarantine/88-quarantine-digest.cy.ts` covers Q50 to Q54:
   the review digest and its address list.
 - `tests/cypress/e2e/quarantine/89-quarantine-ui.cy.ts` covers Q45 to Q48:
@@ -1114,6 +1116,113 @@ spec reads the digest in the mailbox, as root.
 - The save is refused with an error
 - The addresses of the digest are still the one new address
 
+## The file access and the download
+
+Spec `87-quarantine-file-access.cy.ts`. The spec enables the module on the site,
+and creates three users: one with the manager role alone, one with the manager
+role and the role of the file access, and one with the role of the file access
+alone. It holds three submissions of a form with no policy, one of a form whose
+policy sets `fileAccess` to `none`, and one of a form whose policy sets it to
+`download`, each in review. It sets the file access of the platform before each
+test, and back to `none` at the end.
+
+### Q55 — With the default file access, no file is downloaded
+
+**Steps:**
+1. Keep the file access of the platform at its default, `none`.
+2. As a user with the manager role and the role of the file access, read the file access of a submission in review,
+   ask for the download of its file, and open its detail on the manager screen.
+
+**Expected:**
+- The API answers `NONE` and `canAccessFiles` false
+- The download is refused with `NOT_ALLOWED`, and sends no byte
+- The detail shows no Download button, and says in plain text that file download is off for the submission
+- The audit holds no download
+
+### Q56 — A manager without the file permission downloads nothing
+
+**Steps:**
+1. Set the file access of the platform to `download`.
+2. As a user with the manager role alone, then as a user with the role of the file access alone, ask for the download.
+
+**Expected:**
+- `canAccessFiles` is false for the manager
+- The detail shows the manager no Download button, and says that the role of the file access is missing
+- Both downloads are refused with `NOT_FOUND`, the answer of a file that does not exist
+- The audit holds no download
+
+### Q57 — A download is written to the audit
+
+**Steps:**
+1. Set the file access of the platform to `download`.
+2. As a user with both roles, download the file of a submission in review.
+
+**Expected:**
+- The answer holds the bytes of the intake
+- The submission stays in review
+- The last audit record is `download`, with the user, the item, and `needsReview` before and after
+
+### Q58 — A download is an attachment that the browser never shows
+
+**Steps:**
+1. Download the file of Q57.
+
+**Expected:**
+- `Content-Type: application/octet-stream`
+- `Content-Disposition: attachment` with the name of the file in its two forms
+- `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, and a `Content-Security-Policy` of `sandbox`
+
+### Q59 — Bytes changed since intake are not downloaded
+
+**Steps:**
+1. Replace the bytes of the item of a submission in review in the repository, and keep its SHA-256.
+2. As a user with both roles, ask for the download.
+
+**Expected:**
+- The download is refused with `INTEGRITY_FAILED`, and sends no byte
+- The submission stays in review
+- The last audit record is `download`, with the user, the item and the reason `INTEGRITY_FAILED`
+
+### Q60 — A site or a form never raises the file access of the platform
+
+**Steps:**
+1. With the platform at `download`, download a file of a form whose policy sets `none`.
+2. Set the site to `none`, and download a file of a form with no policy.
+3. Set the site to `download` and the platform to `none`, and download that file again, then a file of the form
+   whose policy sets `download`.
+
+**Expected:**
+- Each download is refused with `NOT_ALLOWED`
+- The API answers `NONE` for the form of step 1, for the site in steps 2 and 3, and for the form of step 3 whose
+  policy sets `download`
+
+### Q61 — A page of another site cannot make a reviewer's browser download a file
+
+**Steps:**
+1. With the platform at `download`, as a user with both roles, ask for the download with no header of the screen, as
+   `text/plain`, as a form post, from another origin with every header of the screen, as a request that the browser
+   marks cross-site, and as a GET.
+2. Ask for it as the screen does.
+
+**Expected:**
+- Each request of step 1 is refused: 403 `FORBIDDEN`, 415 for `text/plain`, 403 from the fetch-metadata policy of
+  the platform for the cross-site request, and 405 for the GET; the audit holds no download
+- The request of step 2 downloads the file
+
+### Q62 — The screen downloads a file after a warning
+
+**Steps:**
+1. With the platform at `download`, as a user with both roles, open the detail of a submission in review on the
+   manager screen, and press Download.
+2. Confirm the warning.
+
+**Expected:**
+- The warning is an alert dialog, and Cancel takes the first focus
+- The screen sends the download with its header, and the server answers it
+- The warning closes, the focus is back on the Download button, the status region names the file, and the audit of
+  the detail names the download
+- The audit holds one more download record of the user than before the confirmation
+
 ---
 
 ## Coverage map
@@ -1163,3 +1272,11 @@ spec reads the digest in the mailbox, as root.
 | Q52 | a site with no address gets no e-mail |
 | Q53 | a title that an editor wrote cannot inject markup into the digest |
 | Q54 | no value that is not an e-mail address enters the address list of the digest |
+| Q55 | no byte leaves the quarantine before the release unless an administrator opens the file access |
+| Q56 | the right to manage a submission is not the right to open its file |
+| Q57 | each download is the act of a named reviewer, in the audit |
+| Q58 | a downloaded file never runs in the page of Jahia |
+| Q59 | a file whose bytes changed after intake is never downloaded |
+| Q60 | a site or a form cannot open more than the platform allows |
+| Q61 | a page of another site cannot make a reviewer download a file |
+| Q62 | a reviewer is warned before a held file reaches the computer |

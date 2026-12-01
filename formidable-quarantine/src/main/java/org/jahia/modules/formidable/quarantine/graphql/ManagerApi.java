@@ -1,10 +1,12 @@
 package org.jahia.modules.formidable.quarantine.graphql;
 
 import graphql.GraphQLContext;
+import org.jahia.modules.formidable.quarantine.files.FileAccessSource;
 import org.jahia.modules.formidable.quarantine.ops.Managers;
 import org.jahia.modules.formidable.quarantine.ops.QuarantineOperations;
 import org.jahia.modules.formidable.quarantine.ops.QuarantineRetention;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
+import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStore;
 import org.jahia.modules.graphql.provider.dxm.DataFetchingException;
@@ -35,6 +37,7 @@ public class ManagerApi {
     private HeldQueries queries;
     private QuarantineOperations operations;
     private QuarantineRetention retention;
+    private FileAccessSource fileAccess = FileAccessSource.NONE;
 
     public ManagerApi() {
         this(Managers.ofThePlatform(), new JcrFormReader());
@@ -68,6 +71,11 @@ public class ManagerApi {
     @Reference
     public void setRetention(QuarantineRetention retention) {
         this.retention = retention;
+    }
+
+    @Reference
+    public void setFileAccess(FileAccessSource fileAccess) {
+        this.fileAccess = fileAccess;
     }
 
     /**
@@ -114,6 +122,6 @@ public class ManagerApi {
             return null;
         }
         return new SiteQuarantine(siteKey, new SiteQuarantine.Services(store, checkStore, queries,
-                operations::apply, retention::purge, managers, forms));
+                operations::apply, retention::purge, managers, forms)).withFileAccess(fileAccess);
     }
 }

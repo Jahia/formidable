@@ -27,13 +27,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 /**
  * The scope of the API security filter that the module ships, parsed as the filter reads it: one scope, applied to a
  * page of this server, with no constraint, and one grant that matches no node and names the root fields of the
- * extensions and every object type they reach, nothing else.
+ * extensions, every object type they reach and the api of the download servlet, nothing else.
  */
 class QuarantineApiScopeTest {
 
     private static final String SCOPE_FILE =
             "/META-INF/configurations/org.jahia.bundles.api.authorization-formidable-quarantine.yml";
     private static final String SCOPE = "formidable-quarantine";
+    private static final String DOWNLOAD_API = "formidable-quarantine-download";
     private static final List<Class<?>> EXTENSIONS =
             List.of(QuarantineQueryExtension.class, QuarantineMutationExtension.class);
 
@@ -110,9 +111,11 @@ class QuarantineApiScopeTest {
     }
 
     @Test
-    void theOneGrantNamesTheRootFieldsAndEveryTypeTheyReachAndNothingElse() throws IOException {
+    void theOneGrantNamesTheRootFieldsAndEveryTypeTheyReachAndTheDownloadAndNothingElse() throws IOException {
         Set<String> expected = rootFields();
         reachedTypes().forEach(name -> expected.add("graphql." + name));
+        // the api that the download servlet asks the filter for
+        expected.add(DOWNLOAD_API);
 
         Map<String, Object> grant = theGrant();
 

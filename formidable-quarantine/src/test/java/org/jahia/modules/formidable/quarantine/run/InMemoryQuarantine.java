@@ -7,6 +7,8 @@ import org.jahia.modules.formidable.quarantine.store.AuditRecord;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.DecisionRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldDetails;
+import org.jahia.modules.formidable.quarantine.store.HeldFile;
+import org.jahia.modules.formidable.quarantine.store.HeldFiles;
 import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
@@ -43,10 +45,35 @@ import java.util.Set;
  * values, the bytes, the outcomes and the decision of each held submission. A path listed in {@link #broken} refuses
  * every call, as a repository that cannot read the node.
  */
-public final class InMemoryQuarantine implements QuarantineStore, CheckStore, HeldQueries {
+public final class InMemoryQuarantine implements QuarantineStore, CheckStore, HeldQueries, HeldFiles {
 
     public static final String SITE = "site";
     public static final String SECRET = "sensitive-value-of-the-test";
+
+    /** Runs before each read of a held file, as another server that saves between two reads. */
+    public Runnable beforeFileRead;
+    /** The paths whose held file another session changes during the read, which the read then refuses. */
+    public final Set<String> staleOnFileRead = new HashSet<>();
+    /** The number of reads of a held file. */
+    public int fileReads;
+
+    @Override
+    public Optional<HeldFile> read(String path, String itemName) throws QuarantineStoreException {
+        fileReads++;
+        if (beforeFileRead != null) {
+            beforeFileRead.run();
+        }
+        if (staleOnFileRead.contains(path)) {
+            throw new StaleStateException("Could not read the item " + itemName + ": the held submission changed");
+        }
+        Held one = held.get(path);
+        int index = one == null ? -1 : one.itemNames.indexOf(itemName);
+        if (index < 0) {
+            return Optional.empty();
+        }
+        return Optional.of(new HeldFile(one.state, one.fileNames.get(index), one.sha256s.get(index),
+                one.bytes.get(index)));
+    }
 
     /** One held submission. */
     public static final class Held {
@@ -95,6 +122,8 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     public final Set<String> failingValuesRelease = new HashSet<>();
     /** The paths whose audit records the store fails to write. */
     public final Set<String> failingAudit = new HashSet<>();
+    /** The paths whose audit records fail with an unchecked exception, as a session that breaks. */
+    public final Set<String> brokenAudit = new HashSet<>();
     private int count;
 
     /** Holds a submission of the form with one file per text, each a text file. */
@@ -360,6 +389,9 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     public void writeAudit(String path, AuditRecord audit) throws QuarantineStoreException {
         if (failingAudit.contains(path)) {
             throw new QuarantineStoreException("Could not write the audit record at " + path);
+        }
+        if (brokenAudit.contains(path)) {
+            throw new IllegalStateException("The session of the audit record at " + path + " is broken");
         }
         get(path).audit.add(audit);
     }

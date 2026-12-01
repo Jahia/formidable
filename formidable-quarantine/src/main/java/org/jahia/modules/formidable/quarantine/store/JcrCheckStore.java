@@ -5,6 +5,8 @@ import org.jahia.services.content.JCRNodeWrapper;
 import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.content.JCRTemplate;
 import org.osgi.service.component.annotations.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.jcr.Binary;
 import javax.jcr.PathNotFoundException;
@@ -31,11 +33,13 @@ import java.util.TimeZone;
  *   │    └─ remoteCheck  fmdbq:outcome    outcome, reason, retryable, at, ticket, attempts, sha256
  *   └─ decision          fmdbq:decision   reason, itemName, checkName, sha256, failedAction, at
  * audit                  fmdbq:records
- *   └─ record1, ...      fmdbq:auditRecord  operation, userName, fromState, toState, at
+ *   └─ record1, ...      fmdbq:auditRecord  operation, userName, fromState, toState, at, itemName, reason
  * </pre>
  */
 @Component(service = CheckStore.class, immediate = true)
 public class JcrCheckStore implements CheckStore {
+
+    private static final Logger log = LoggerFactory.getLogger(JcrCheckStore.class);
 
     static final String ITEM_OUTCOMES_TYPE = "fmdbq:itemOutcomes";
     static final String OUTCOME_TYPE = "fmdbq:outcome";
@@ -55,7 +59,7 @@ public class JcrCheckStore implements CheckStore {
 
     static final String AUDIT_TYPE = "fmdbq:auditRecord";
     static final String AUDIT_PREFIX = "record";
-    // the properties of an audit record; at is shared with the outcome
+    // the properties of an audit record; at, reason and itemName are shared with the outcome and the decision
     static final String OPERATION = "operation";
     static final String USER_NAME = "userName";
     static final String FROM_STATE = "fromState";
@@ -213,11 +217,36 @@ public class JcrCheckStore implements CheckStore {
         }
         for (JCRNodeWrapper node : held.getNode(QuarantineTree.AUDIT).getNodes()) {
             if (node.isNodeType(AUDIT_TYPE)) {
-                records.add(new AuditRecord(string(node, OPERATION), string(node, USER_NAME),
-                        string(node, FROM_STATE), string(node, TO_STATE), instant(node, AT)));
+                records.add(auditRecordOf(node));
             }
         }
         return records;
+    }
+
+    /**
+     * A stored record: the item and the reason of a download only, and no reason but {@code INTEGRITY_FAILED}. A node
+     * that holds another one reads without it, and a warning names the node and the property, never the value.
+     */
+    private static AuditRecord auditRecordOf(JCRNodeWrapper node) throws RepositoryException {
+        String operation = string(node, OPERATION);
+        boolean download = AuditRecord.DOWNLOAD.equals(operation);
+        String item = string(node, ITEM_NAME);
+        String reason = string(node, REASON);
+        if (item != null && !download) {
+            dropped(node, ITEM_NAME);
+            item = null;
+        }
+        if (reason != null && !(download && DecisionRecord.INTEGRITY_FAILED.equals(reason))) {
+            dropped(node, REASON);
+            reason = null;
+        }
+        return new AuditRecord(operation, string(node, USER_NAME), string(node, FROM_STATE), string(node, TO_STATE),
+                instant(node, AT), item, reason);
+    }
+
+    private static void dropped(JCRNodeWrapper node, String property) {
+        String path = node.getPath();
+        log.warn("The audit record {} holds a {} that its operation does not allow: it is not read", path, property);
     }
 
     @Override
@@ -247,6 +276,8 @@ public class JcrCheckStore implements CheckStore {
             node.setProperty(FROM_STATE, audit.fromState());
             node.setProperty(TO_STATE, audit.toState());
             node.setProperty(AT, calendar(audit.at()));
+            setOrRemove(node, ITEM_NAME, audit.itemName());
+            setOrRemove(node, REASON, audit.reason());
         });
     }
 

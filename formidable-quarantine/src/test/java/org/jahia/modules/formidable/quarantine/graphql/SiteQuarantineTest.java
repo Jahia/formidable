@@ -1,6 +1,8 @@
 package org.jahia.modules.formidable.quarantine.graphql;
 
 import graphql.GraphQLContext;
+import org.jahia.modules.formidable.quarantine.files.FileAccess;
+import org.jahia.modules.formidable.quarantine.files.FileAccessSource;
 import org.jahia.modules.formidable.quarantine.ops.InMemoryOperations;
 import org.jahia.modules.formidable.quarantine.ops.Managers;
 import org.jahia.modules.formidable.quarantine.ops.Operation;
@@ -16,6 +18,7 @@ import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.AuditRecord;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.DecisionRecord;
+import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
@@ -26,6 +29,7 @@ import org.jahia.modules.graphql.provider.dxm.BaseGqlClientException;
 import org.jahia.modules.graphql.provider.dxm.DataFetchingException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.mockito.invocation.Invocation;
 import org.slf4j.Logger;
 
@@ -37,6 +41,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
@@ -74,6 +79,8 @@ class SiteQuarantineTest {
     /** A double of {@link Managers}: who the user is, and the sites the user manages. */
     private static class FakeManagers implements Managers {
         boolean administrator;
+        boolean fileAccess;
+        int fileChecks;
         final List<String> managedSites = new ArrayList<>(List.of(SITE));
 
         @Override
@@ -89,6 +96,12 @@ class SiteQuarantineTest {
         @Override
         public boolean mayManage(String siteKey) {
             return administrator || managedSites.contains(siteKey);
+        }
+
+        @Override
+        public boolean mayAccessFiles(String siteKey) {
+            fileChecks++;
+            return mayManage(siteKey) && fileAccess;
         }
     }
 
@@ -797,6 +810,150 @@ class SiteQuarantineTest {
         stores.broken.add(held.path);
 
         DataFetchingException error = assertThrows(DataFetchingException.class, submission::getAudit);
+
+        assertEquals(SiteQuarantine.READ_FAILED, error.getMessage());
+    }
+
+    /** The file access of the site and of each form: download unless a form lowers it; each read counted. */
+    private static final class FakeFileAccess implements FileAccessSource {
+        FileAccess site = FileAccess.DOWNLOAD;
+        final Map<String, FileAccess> forms = new HashMap<>();
+        final List<String> reads = new ArrayList<>();
+        boolean unreadableForm;
+        boolean unreadableSite;
+
+        @Override
+        public FileAccess ofSite(String siteKey) {
+            reads.add("site");
+            if (unreadableSite) {
+                throw new IllegalStateException("The file access of site " + siteKey + " cannot be read");
+            }
+            return site;
+        }
+
+        @Override
+        public FileAccess ofForm(String siteKey, String formId, FileAccess siteAccess) {
+            reads.add(formId);
+            if (unreadableForm) {
+                throw new IllegalStateException("The file access of form " + formId + " cannot be read");
+            }
+            return FileAccess.effective(siteAccess, null, forms.get(formId));
+        }
+    }
+
+    private final FakeFileAccess fileAccess = new FakeFileAccess();
+
+    private SiteQuarantine withFiles() {
+        return site().withFileAccess(fileAccess);
+    }
+
+    @Test
+    void withNoFileAccessNoFileOfTheSiteCanBeDownloaded() {
+        Held held = inState(FORM, HeldState.NEEDS_REVIEW);
+        managers.fileAccess = true;
+        SiteQuarantine site = site();
+        GqlQuarantine quarantine = new GqlQuarantine(site);
+
+        assertEquals(GqlFileAccess.NONE, quarantine.getFileAccess());
+        assertFalse(quarantine.isCanAccessFiles());
+        assertEquals(GqlFileAccess.NONE, site.submission(idOf(held)).getFileAccess());
+        assertFalse(site.submission(idOf(held)).isCanAccessFiles());
+    }
+
+    @Test
+    void aReviewerWithTheFilePermissionCanDownloadTheFilesOfASubmissionInReview() {
+        Held review = inState(FORM, HeldState.NEEDS_REVIEW);
+        Held checking = inState(FORM, HeldState.CHECKING);
+        managers.fileAccess = true;
+        SiteQuarantine site = withFiles();
+
+        assertEquals(GqlFileAccess.DOWNLOAD, new GqlQuarantine(site).getFileAccess());
+        assertTrue(new GqlQuarantine(site).isCanAccessFiles());
+        assertTrue(site.submission(idOf(review)).isCanAccessFiles());
+        assertEquals(GqlFileAccess.DOWNLOAD, site.submission(idOf(checking)).getFileAccess());
+        assertFalse(site.submission(idOf(checking)).isCanAccessFiles(), "a submission that does not wait for review");
+    }
+
+    @Test
+    void aManagerWithoutTheFilePermissionCannotDownload() {
+        Held review = inState(FORM, HeldState.NEEDS_REVIEW);
+        SiteQuarantine site = withFiles();
+
+        assertEquals(GqlFileAccess.DOWNLOAD, site.submission(idOf(review)).getFileAccess());
+        assertFalse(site.submission(idOf(review)).isCanAccessFiles());
+        assertFalse(new GqlQuarantine(site).isCanAccessFiles());
+    }
+
+    @Test
+    void aFormThatLowersTheFileAccessHasNoDownloadWhileItsSiteHasOne() {
+        Held lowered = inState(FORM, HeldState.NEEDS_REVIEW);
+        Held other = inState(OTHER_FORM, HeldState.NEEDS_REVIEW);
+        fileAccess.forms.put(FORM, FileAccess.NONE);
+        managers.fileAccess = true;
+        SiteQuarantine site = withFiles();
+
+        assertEquals(GqlFileAccess.DOWNLOAD, new GqlQuarantine(site).getFileAccess());
+        assertEquals(GqlFileAccess.NONE, site.submission(idOf(lowered)).getFileAccess());
+        assertFalse(site.submission(idOf(lowered)).isCanAccessFiles());
+        assertTrue(site.submission(idOf(other)).isCanAccessFiles());
+    }
+
+    @Test
+    void aFileAccessThatCannotBeReadAnswersAnErrorAndNeverNone() {
+        Held review = inState(FORM, HeldState.NEEDS_REVIEW);
+        fileAccess.unreadableForm = true;
+        managers.fileAccess = true;
+        GqlHeldSubmission submission = withFiles().submission(idOf(review));
+
+        DataFetchingException error = assertThrows(DataFetchingException.class, submission::getFileAccess);
+
+        assertEquals(SiteQuarantine.READ_FAILED, error.getMessage());
+    }
+
+    @Test
+    void aSiteSettingThatCannotBeReadAnswersAnErrorOnEveryFieldThatReadsIt() {
+        Held review = inState(FORM, HeldState.NEEDS_REVIEW);
+        fileAccess.unreadableSite = true;
+        managers.fileAccess = true;
+        SiteQuarantine site = withFiles();
+        GqlQuarantine quarantine = new GqlQuarantine(site);
+        GqlHeldSubmission submission = site.submission(idOf(review));
+
+        for (Executable field : List.<Executable>of(quarantine::getFileAccess, quarantine::isCanAccessFiles,
+                submission::isCanAccessFiles)) {
+            assertEquals(SiteQuarantine.READ_FAILED, assertThrows(DataFetchingException.class, field).getMessage());
+        }
+    }
+
+    @Test
+    void theFileAccessAndThePermissionAreReadOncePerRequest() {
+        Held first = inState(FORM, HeldState.NEEDS_REVIEW);
+        Held second = inState(FORM, HeldState.NEEDS_REVIEW);
+        managers.fileAccess = true;
+        SiteQuarantine site = withFiles();
+
+        site.submission(idOf(first)).isCanAccessFiles();
+        site.submission(idOf(second)).isCanAccessFiles();
+        new GqlQuarantine(site).isCanAccessFiles();
+        new GqlQuarantine(site).getFileAccess();
+
+        assertEquals(List.of("site", FORM), fileAccess.reads, "the site setting is read once, not once per form");
+        assertEquals(1, managers.fileChecks);
+    }
+
+    @Test
+    void aFailureOfThePermissionCheckAnswersAFixedMessage() {
+        Held review = inState(FORM, HeldState.NEEDS_REVIEW);
+        SiteQuarantine site = new SiteQuarantine(SITE, new SiteQuarantine.Services(stores, stores, stores,
+                this::operate, this::purge, new FakeManagers() {
+            @Override
+            public boolean mayAccessFiles(String siteKey) {
+                throw new IllegalStateException("Could not check the permission on site " + SITE);
+            }
+        }, (siteKey, formId) -> facts), log).withFileAccess(fileAccess);
+        GqlHeldSubmission submission = site.submission(idOf(review));
+
+        DataFetchingException error = assertThrows(DataFetchingException.class, submission::isCanAccessFiles);
 
         assertEquals(SiteQuarantine.READ_FAILED, error.getMessage());
     }
