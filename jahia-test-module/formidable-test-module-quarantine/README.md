@@ -127,7 +127,7 @@ An operation that ran answers its result even when its audit record cannot be wr
 
 ## The audit
 
-Each operation that ran writes one audit record under `audit`: the operation, the name of the user, the state before and after, and the time. The run also writes one when it releases, rejects or sends a submission to review, with the operation `run` and no user. An operation or a run whose release stops half way writes one too, with the state reached, `releasing`, so the audit names who started the release that a manager then resumes or rejects. A submission that keeps checking gets none, so a run that waits for a back-off adds nothing. No audit record holds a value, a file name or a byte. A failure to write the audit record of the run is logged, and the run goes on: the state already moved.
+Each operation that ran writes one audit record under `audit`: the operation, the name of the user, the state before and after, and the time. The run also writes one when it releases, rejects or sends a submission to review, with the operation `run` and no user. An operation or a run whose release stops half way writes one too, with the state reached, `releasing`, so the audit names who started the release that a manager then resumes or rejects. A submission that keeps checking gets none, so a run that waits for a back-off adds nothing. A download writes a `download` record with its item and `needsReview` before and after, and the reason `INTEGRITY_FAILED` when its bytes differ from the intake. No audit record holds a value, a file name or a byte. A failure to write the audit record of the run is logged, and the run goes on: the state already moved.
 
 ## The retention
 

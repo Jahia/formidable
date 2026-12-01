@@ -294,22 +294,37 @@ class DownloadServletTest {
         assertEquals(0, sent.size());
     }
 
-    @Test
-    void theLogLineOfAnyOtherFailureQuotesNoValue() throws Exception {
+    /** The argument of the one warn line that doPost logs for a failure of the download, with a servlet of its own. */
+    private String loggedFailure(Exception failure) throws Exception {
         Logger log = mock(Logger.class);
         when(log.isWarnEnabled()).thenReturn(true);
         DownloadServlet logged = new DownloadServlet(log);
         logged.setDownloads(downloads);
         logged.setPermissionService(permissions);
-        when(downloads.download(SITE, ID, ITEM)).thenThrow(new IllegalStateException(QUOTING_MESSAGE,
-                new IllegalArgumentException(FILE_NAME)));
+        when(downloads.download(SITE, ID, ITEM)).thenThrow(failure);
 
         logged.doPost(req, resp);
 
         ArgumentCaptor<Object> argument = ArgumentCaptor.forClass(Object.class);
         verify(log).warn(eq("A download failed with {}"), argument.capture());
-        assertFalse(String.valueOf(argument.getValue()).contains(FILE_NAME), String.valueOf(argument.getValue()));
-        assertTrue(String.valueOf(argument.getValue()).startsWith(IllegalStateException.class.getName()));
+        return String.valueOf(argument.getValue());
+    }
+
+    @Test
+    void theLogLineOfAFailureOfTheStoreQuotesNoValue() throws Exception {
+        String line = loggedFailure(new QuarantineStoreException(QUOTING_MESSAGE, new IllegalArgumentException(FILE_NAME)));
+
+        assertFalse(line.contains(FILE_NAME), line);
+        assertTrue(line.startsWith(QuarantineStoreException.class.getName() + " caused by "
+                + IllegalArgumentException.class.getName()), line);
+    }
+
+    @Test
+    void theLogLineOfAnyOtherFailureQuotesNoValue() throws Exception {
+        String line = loggedFailure(new IllegalStateException(QUOTING_MESSAGE, new IllegalArgumentException(FILE_NAME)));
+
+        assertFalse(line.contains(FILE_NAME), line);
+        assertTrue(line.startsWith(IllegalStateException.class.getName()), line);
     }
 
     @Test

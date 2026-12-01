@@ -122,13 +122,7 @@ public class DownloadServlet extends HttpServlet {
             refuse(resp, e.status, e.code, REFUSED);
         } catch (DownloadRefusedException e) {
             refuse(resp, statusOf(e.reason()), e.reason().name(), e.getMessage());
-        } catch (QuarantineStoreException e) {
-            // the store names a path and an item, never a value
-            if (log.isWarnEnabled()) {
-                log.warn("A download failed: {}", e.getMessage());
-            }
-            refuse(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, FAILED_CODE, FAILED);
-        } catch (RuntimeException e) {
+        } catch (QuarantineStoreException | RuntimeException e) {
             // the classes and the frame alone: a message may name a value
             if (log.isWarnEnabled()) {
                 log.warn("A download failed with {}", where(e));

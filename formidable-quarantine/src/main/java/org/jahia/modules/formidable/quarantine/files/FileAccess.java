@@ -4,7 +4,8 @@ import java.util.Locale;
 
 /**
  * What a reviewer gets of a held file: {@link #NONE}, the metadata and the verdicts alone, or {@link #DOWNLOAD}, a
- * download for a user who holds the file permission. The order is the order of access: a lower value is
+ * download for a user who holds the file permission next to the manager permission. The order is the order of access:
+ * a lower value is
  * more restrictive.
  */
 public enum FileAccess {

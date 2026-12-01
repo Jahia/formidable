@@ -13,7 +13,7 @@ interface ConfirmDialogProps {
     failure: string | null;
     /** A refusal that no retry mends: the confirm button stays, inert, and only Cancel remains. */
     blocked?: boolean;
-    /** Cancel and Escape work while the request runs: the caller aborts it. A download changes nothing to abort. */
+    /** Cancel and Escape work while the request runs: the caller aborts it, and the audit may still record it. */
     cancelWhileBusy?: boolean;
     /** What runs, said by the status region of the dialog; empty when nothing does. */
     progress?: string;

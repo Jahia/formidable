@@ -52,7 +52,8 @@ flowchart LR
     RUN -- "releases the submission" --> DA
     OPS -- "moves the state, writes the audit" --> STORE
     GQL -- "calls, after the permission check" --> OPS
-    UI -- "queries and mutations" --> GQL
+    GQL -- "reads the bytes and writes the audit of a download, after both permission checks" --> STORE
+    UI -- "queries, mutations and the POST of a download" --> GQL
     ALLOW -- "implements" --> API
     CHK -- "implements" --> API
     TEST -- "stub checks implement" --> API
