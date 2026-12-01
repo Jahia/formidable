@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {Announce} from './components/Announcer';
-import {downloadHeldFile, type DownloadResult} from './download';
+import {downloadHeldFile, type DownloadResult, isolated} from './download';
 import {uiContext} from './quarantine.utils';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -46,6 +46,7 @@ interface DownloadOptions {
 const MESSAGES: Readonly<Record<Exclude<DownloadResult['kind'], 'saved' | 'aborted'>, {key: string; blocks: boolean}>> = {
     integrity: {key: 'quarantine.download.integrity', blocks: true},
     notAllowed: {key: 'quarantine.download.notAllowed', blocks: true},
+    refused: {key: 'quarantine.download.refused', blocks: true},
     failed: {key: 'quarantine.download.failed', blocks: false}
 };
 
@@ -106,7 +107,7 @@ export function useDownloads({siteKey, openId, announce, focusFile, refetchDetai
         // cleared first, so that the same message twice is read twice
         setFailure(null);
         setBlocked(false);
-        setProgress(t('quarantine.download.running', {name: target.name}));
+        setProgress(t('quarantine.download.running', {name: isolated(target.name)}));
         const result = await downloadHeldFile({
             siteKey,
             id: openId,
@@ -126,7 +127,7 @@ export function useDownloads({siteKey, openId, announce, focusFile, refetchDetai
         if (result.kind === 'saved') {
             setTarget(null);
             focusFile(target.item);
-            setDone(t('quarantine.download.started', {name: target.name}));
+            setDone(t('quarantine.download.started', {name: isolated(target.name)}));
             refetch();
             return;
         }

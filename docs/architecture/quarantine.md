@@ -571,7 +571,8 @@ sequenceDiagram
 | 500 `FAILED` | The repository failed, or a setting or a permission could not be read. |
 
 - The screen tells a refusal that no retry mends, with Cancel alone left, from a failure that a retry may mend:
-  `CONFLICT`, `FAILED` and a network failure.
+  `CONFLICT`, `FAILED` and a network failure. A refusal of a control against a forged request says that the server
+  refused the request, and to ask an administrator.
 - The SHA-256 is computed again before a byte is sent. A mismatch refuses the download and writes an audit record
   with the reason `INTEGRITY_FAILED`. When that record cannot be written, an error line in the log names the
   submission, the item and the user, and the download is refused all the same. The submission stays in

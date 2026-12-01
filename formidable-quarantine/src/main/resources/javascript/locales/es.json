@@ -176,6 +176,7 @@
 			"started": "Descarga de {{name}} iniciada.",
 			"integrity": "El archivo cambió desde la recepción: la descarga se rechaza.",
 			"notAllowed": "La descarga de este archivo no está permitida.",
+			"refused": "El servidor rechazó la solicitud. Consulte a un administrador.",
 			"failed": "No se pudo descargar el archivo.",
 			"off": "La descarga de archivos está desactivada para este envío.",
 			"noRole": "No tiene el rol de acceso a los archivos."

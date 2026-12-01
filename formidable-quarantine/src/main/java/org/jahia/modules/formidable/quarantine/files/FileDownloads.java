@@ -193,11 +193,11 @@ public class FileDownloads {
         try {
             checkStore.writeAudit(path, new AuditRecord(AuditRecord.DOWNLOAD, user, HeldStates.NEEDS_REVIEW,
                     HeldStates.NEEDS_REVIEW, clock.instant(), itemName, DecisionRecord.INTEGRITY_FAILED));
-        } catch (QuarantineStoreException e) {
+        } catch (QuarantineStoreException | RuntimeException e) {
             // this line stands for the missing record: the refusal stands either way
             if (log.isErrorEnabled()) {
                 log.error("Held submission {}: the audit record INTEGRITY_FAILED of a refused download of {} by {} "
-                        + "could not be written: {}", path, itemName, user, e.getMessage());
+                        + "could not be written: {}", path, itemName, user, e.getClass().getName());
             }
         }
         log.warn("Held submission {}: download of {} by {} refused, its SHA-256 differs from the intake", path,

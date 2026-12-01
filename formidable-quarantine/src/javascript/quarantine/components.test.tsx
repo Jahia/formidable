@@ -24,7 +24,9 @@ interface Answer<T> {
 // call is recorded with its variables. The translation answers the key, so the tests read the keys; its t keeps one
 // identity across renders, as the t of an i18next instance does, so an effect that depends on it runs once.
 vi.mock('react-i18next', () => {
-    const t = (key: string) => key;
+    // the messages of a download show the name they get, so a test reads how the name is put in a sentence
+    const t = (key: string, options?: {name?: unknown}) =>
+        (key.startsWith('quarantine.download.') && typeof options?.name === 'string' ? `${key} ${options.name}` : key);
     return {useTranslation: () => ({t})};
 });
 
@@ -822,7 +824,7 @@ describe('QuarantineApp', () => {
         it('shows a Download button for a file with bytes only when the API allows it', async () => {
             const allowed = await openDetail(true);
             const button = allowed.querySelector('[data-sel-role="quarantine-download"]');
-            expect(button?.getAttribute('aria-label')).toBe('quarantine.download.label');
+            expect(button?.getAttribute('aria-label')).toBe('quarantine.download.label cv.pdf');
             expect(button?.getAttribute('data-item')).toBe('item0');
             act(() => mounted?.root.unmount());
             mounted?.container.remove();
@@ -865,7 +867,8 @@ describe('QuarantineApp', () => {
             expect(document.querySelector('a[download]')).toBeNull();
             expect(dialog()).toBeNull();
             expect(apollo.refetch.detail).toHaveBeenCalled();
-            expect(container.querySelector('[data-sel-role="quarantine-status"]')?.textContent).toBe('quarantine.download.started');
+            // the name sits between U+2068 and U+2069 in a sentence
+            expect(container.querySelector('[data-sel-role="quarantine-status"]')?.textContent).toBe('quarantine.download.started \u2068cv.pdf\u2069');
         });
 
         it('keeps the warning open on bytes that changed, with Cancel alone, and reads the detail again', async () => {
@@ -888,6 +891,16 @@ describe('QuarantineApp', () => {
 
             expect(dialog()?.textContent).toContain('quarantine.download.notAllowed');
             expect(dialog()?.textContent).not.toContain('the text of the server');
+        });
+
+        it('says that the request itself was refused, with Cancel alone, when a control of the server refuses it', async () => {
+            fetchMock.mockResolvedValue(answer(403, {code: 'FORBIDDEN'}));
+            await openWarning();
+            await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]'));
+            await settle();
+
+            expect(dialog()?.textContent).toContain('quarantine.download.refused');
+            expect(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]')?.getAttribute('aria-disabled')).toBe('true');
         });
 
         it('reads the detail again after a refusal, so that a stale Download button goes', async () => {
@@ -926,7 +939,7 @@ describe('QuarantineApp', () => {
             await openWarning();
             await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]'));
             expect(dialog()?.querySelector('[data-sel-role="quarantine-confirm-cancel"]')?.getAttribute('aria-disabled')).toBe('false');
-            expect(dialog()?.querySelector('[data-sel-role="quarantine-confirm-progress"]')?.textContent).toBe('quarantine.download.running');
+            expect(dialog()?.querySelector('[data-sel-role="quarantine-confirm-progress"]')?.textContent).toBe('quarantine.download.running \u2068cv.pdf\u2069');
             await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-cancel"]'));
             await settle();
 

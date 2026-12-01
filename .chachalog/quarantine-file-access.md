@@ -3,4 +3,4 @@
 formidable: minor
 ---
 
-Added the audited download of a held file in review, for a holder of the file access role once an administrator allows it
+Added the audited download of a held file in review, for a holder of the file access and manager roles once an administrator allows it

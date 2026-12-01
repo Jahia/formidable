@@ -176,6 +176,7 @@
 			"started": "Téléchargement de {{name}} lancé.",
 			"integrity": "Le fichier a changé depuis la réception : le téléchargement est refusé.",
 			"notAllowed": "Le téléchargement de ce fichier n’est pas autorisé.",
+			"refused": "Le serveur a refusé la requête. Contactez un administrateur.",
 			"failed": "Le fichier n’a pas pu être téléchargé.",
 			"off": "Le téléchargement des fichiers est désactivé pour cette soumission.",
 			"noRole": "Vous n’avez pas le rôle d’accès aux fichiers."

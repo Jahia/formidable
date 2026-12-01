@@ -277,6 +277,28 @@ class JcrCheckStoreTest {
                 HeldStates.NEEDS_REVIEW, AT, ITEM, null)), store.audit(HELD_PATH));
     }
 
+    @Test
+    void anItemOrAReasonStoredOnAnotherRecordIsNotReadAndTheAuditStillReads() throws Exception {
+        JCRNodeWrapper entry = mock(JCRNodeWrapper.class);
+        when(entry.isNodeType(JcrCheckStore.AUDIT_TYPE)).thenReturn(true);
+        when(property(entry, JcrCheckStore.OPERATION).getString()).thenReturn("reject");
+        when(property(entry, JcrCheckStore.USER_NAME).getString()).thenReturn(REVIEWER);
+        when(property(entry, JcrCheckStore.FROM_STATE).getString()).thenReturn(HeldStates.NEEDS_REVIEW);
+        when(property(entry, JcrCheckStore.TO_STATE).getString()).thenReturn(HeldStates.REJECTED);
+        when(property(entry, JcrCheckStore.ITEM_NAME).getString()).thenReturn(ITEM);
+        when(property(entry, JcrCheckStore.REASON).getString()).thenReturn("an edited reason");
+        Calendar at = GregorianCalendar.from(AT.atZone(ZoneOffset.UTC));
+        when(property(entry, JcrCheckStore.AT).getDate()).thenReturn(at);
+        JCRNodeWrapper audit = mock(JCRNodeWrapper.class);
+        JCRNodeIteratorWrapper records = children(entry);
+        when(audit.getNodes()).thenReturn(records);
+        when(held.hasNode(QuarantineTree.AUDIT)).thenReturn(true);
+        when(held.getNode(QuarantineTree.AUDIT)).thenReturn(audit);
+
+        assertEquals(List.of(new AuditRecord("reject", REVIEWER, HeldStates.NEEDS_REVIEW, HeldStates.REJECTED, AT)),
+                store.audit(HELD_PATH));
+    }
+
     private static JCRPropertyWrapper property(JCRNodeWrapper node, String name) throws RepositoryException {
         JCRPropertyWrapper property = mock(JCRPropertyWrapper.class);
         when(node.hasProperty(name)).thenReturn(true);

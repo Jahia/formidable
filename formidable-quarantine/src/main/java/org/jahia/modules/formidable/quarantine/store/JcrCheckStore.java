@@ -213,12 +213,20 @@ public class JcrCheckStore implements CheckStore {
         }
         for (JCRNodeWrapper node : held.getNode(QuarantineTree.AUDIT).getNodes()) {
             if (node.isNodeType(AUDIT_TYPE)) {
-                records.add(new AuditRecord(string(node, OPERATION), string(node, USER_NAME),
-                        string(node, FROM_STATE), string(node, TO_STATE), instant(node, AT), string(node, ITEM_NAME),
-                        string(node, REASON)));
+                records.add(auditRecordOf(node));
             }
         }
         return records;
+    }
+
+    /** A stored record: an item or a reason beside another operation than a download is not read. */
+    private static AuditRecord auditRecordOf(JCRNodeWrapper node) throws RepositoryException {
+        String operation = string(node, OPERATION);
+        boolean download = AuditRecord.DOWNLOAD.equals(operation);
+        String reason = download ? string(node, REASON) : null;
+        return new AuditRecord(operation, string(node, USER_NAME), string(node, FROM_STATE), string(node, TO_STATE),
+                instant(node, AT), download ? string(node, ITEM_NAME) : null,
+                DecisionRecord.INTEGRITY_FAILED.equals(reason) ? reason : null);
     }
 
     @Override

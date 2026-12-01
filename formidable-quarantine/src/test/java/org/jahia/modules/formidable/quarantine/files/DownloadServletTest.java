@@ -5,6 +5,8 @@ import org.jahia.services.securityfilter.PermissionService;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.slf4j.Logger;
 
 import javax.servlet.ServletOutputStream;
 import javax.servlet.WriteListener;
@@ -290,6 +292,24 @@ class DownloadServletTest {
         assertEquals(DownloadServlet.FAILED, answer().getString(ERROR));
         assertFalse(written.toString().contains(FILE_NAME));
         assertEquals(0, sent.size());
+    }
+
+    @Test
+    void theLogLineOfAnyOtherFailureQuotesNoValue() throws Exception {
+        Logger log = mock(Logger.class);
+        when(log.isWarnEnabled()).thenReturn(true);
+        DownloadServlet logged = new DownloadServlet(log);
+        logged.setDownloads(downloads);
+        logged.setPermissionService(permissions);
+        when(downloads.download(SITE, ID, ITEM)).thenThrow(new IllegalStateException(QUOTING_MESSAGE,
+                new IllegalArgumentException(FILE_NAME)));
+
+        logged.doPost(req, resp);
+
+        ArgumentCaptor<Object> argument = ArgumentCaptor.forClass(Object.class);
+        verify(log).warn(anyString(), argument.capture());
+        assertFalse(String.valueOf(argument.getValue()).contains(FILE_NAME), String.valueOf(argument.getValue()));
+        assertTrue(String.valueOf(argument.getValue()).startsWith(IllegalStateException.class.getName()));
     }
 
     @Test

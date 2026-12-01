@@ -61,7 +61,8 @@ public class FileAccessSettings implements FileAccessSource {
         // the platform inherits from nothing: an empty value is the default, none
         FileAccess configured = read == null ? FileAccess.NONE : read;
         platform.set(configured);
-        log.info("File access of the quarantine configured: fileAccess={}", configured);
+        String value = configured.value();
+        log.info("File access of the quarantine configured: fileAccess={}", value);
     }
 
     /** @return the ceiling, the value of the platform */
@@ -100,8 +101,10 @@ public class FileAccessSettings implements FileAccessSource {
                 : FileAccess.effective(ceiling, site, readOrNone(form.get(), "form " + formId));
     }
 
-    /** A setting that cannot be read: a failure, never a value; the message of the repository stays in the cause. */
+    /** A setting that cannot be read: a failure, never a value; logged here, where the site or the form is known. */
     private static IllegalStateException unreadable(String whose, Exception cause) {
+        String why = cause.getClass().getName();
+        log.warn("The file access of {} cannot be read, no file is downloaded: {}", whose, why);
         return new IllegalStateException("The file access of " + whose + " cannot be read", cause);
     }
 

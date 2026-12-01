@@ -159,5 +159,6 @@ class PlatformManagersTest {
 
         assertTrue(failure.getMessage().contains(Managers.PERMISSION), failure.getMessage());
         assertTrue(failure.getMessage().contains(Managers.FILE_PERMISSION), failure.getMessage());
+        assertEquals(RepositoryException.class, failure.getCause().getClass(), "the failure keeps its cause");
     }
 }

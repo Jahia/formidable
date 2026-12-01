@@ -70,6 +70,7 @@ class FileDownloadsTest {
     /** The file access of every form: the value the test sets. */
     private static final class FixedAccess implements FileAccessSource {
         FileAccess value = FileAccess.DOWNLOAD;
+        boolean unreadable;
 
         @Override
         public FileAccess ofSite(String siteKey) {
@@ -78,6 +79,9 @@ class FileDownloadsTest {
 
         @Override
         public FileAccess ofForm(String siteKey, String formId, FileAccess site) {
+            if (unreadable) {
+                throw new IllegalStateException("The file access of form " + formId + " cannot be read");
+            }
             return value;
         }
     }
@@ -213,6 +217,26 @@ class FileDownloadsTest {
         stores.failingAudit.add(held.path);
 
         assertEquals(DownloadRefusedException.Reason.INTEGRITY_FAILED, refusal());
+    }
+
+    @Test
+    void anIntegrityFailureWhoseAuditFailsUncheckedIsStillAnIntegrityFailure() {
+        held.bytes.set(0, "other bytes".getBytes(StandardCharsets.UTF_8));
+        stores.brokenAudit.add(held.path);
+
+        assertEquals(DownloadRefusedException.Reason.INTEGRITY_FAILED, refusal());
+        assertEquals(List.of(), held.audit);
+        assertFalse(siteLocks.of(SITE).isLocked());
+    }
+
+    @Test
+    void aFileAccessThatCannotBeReadIsAFailureWithNoByteAndNoRecord() {
+        access.unreadable = true;
+
+        assertThrows(IllegalStateException.class, () -> downloads.download(SITE, id, ITEM));
+        assertEquals(0, stores.fileReads);
+        assertEquals(List.of(), held.audit);
+        assertFalse(siteLocks.of(SITE).isLocked());
     }
 
     @Test

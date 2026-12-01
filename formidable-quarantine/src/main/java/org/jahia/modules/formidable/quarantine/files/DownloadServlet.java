@@ -27,16 +27,16 @@ import java.util.concurrent.atomic.AtomicReference;
  * {@code {"site": "<siteKey>", "id": "<held id>", "item": "item0"}}. {@link FileDownloads} decides; this servlet checks
  * the request and writes the answer.
  *
- * <p>The request. The manager screen sends it with {@code fetch}, and a forged page cannot, in each of three ways:</p>
+ * <p>The request. The manager screen sends it with {@code fetch}, and a forged page cannot, in each of four ways:</p>
  * <ul>
  * <li>the API security filter of the platform admits it through the scope {@code formidable-quarantine}, applied only
  * to a request whose {@code Origin} or {@code Referer} is this server (api {@value #API});</li>
  * <li>it carries the header {@value #HEADER} with the value {@value #HEADER_VALUE}: a page of another origin cannot add a
  * header that is not CORS-safelisted without a preflight, which nothing grants;</li>
+ * <li>its {@code Sec-Fetch-Site}, when present, is {@code same-origin};</li>
  * <li>its media type is exactly {@code application/json}, compared on its essence: a form post cannot send it.</li>
  * </ul>
- * <p>A request whose {@code Sec-Fetch-Site} is present and is not {@code same-origin} is refused too. Each refusal is a
- * 403, or a 415 for the media type, before the body is read.</p>
+ * <p>Each refusal is a 403, or a 415 for the media type, before the body is read.</p>
  *
  * <p>The answer. The file is never served inline: {@code application/octet-stream}, {@code Content-Disposition:
  * attachment} with an RFC 6266 name ({@link ContentDisposition}), {@code X-Content-Type-Options: nosniff},
@@ -52,7 +52,6 @@ import java.util.concurrent.atomic.AtomicReference;
 public class DownloadServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
-    private static final Logger log = LoggerFactory.getLogger(DownloadServlet.class);
 
     /** The api of the scope {@code formidable-quarantine} of the API security filter that admits the request. */
     static final String API = "formidable-quarantine-download";
@@ -72,6 +71,15 @@ public class DownloadServlet extends HttpServlet {
 
     private final transient AtomicReference<FileDownloads> downloads = new AtomicReference<>();
     private final transient AtomicReference<PermissionService> permissionService = new AtomicReference<>();
+    private final transient Logger log;
+
+    public DownloadServlet() {
+        this(LoggerFactory.getLogger(DownloadServlet.class));
+    }
+
+    DownloadServlet(Logger log) {
+        this.log = log;
+    }
 
     @Reference
     public void setDownloads(FileDownloads service) {
@@ -231,7 +239,7 @@ public class DownloadServlet extends HttpServlet {
         }
     }
 
-    private static void refuse(HttpServletResponse resp, int status, String code, String message) {
+    private void refuse(HttpServletResponse resp, int status, String code, String message) {
         if (resp.isCommitted()) {
             return;
         }

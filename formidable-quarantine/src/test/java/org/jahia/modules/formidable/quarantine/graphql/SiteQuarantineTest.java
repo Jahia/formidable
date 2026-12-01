@@ -29,6 +29,7 @@ import org.jahia.modules.graphql.provider.dxm.BaseGqlClientException;
 import org.jahia.modules.graphql.provider.dxm.DataFetchingException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.mockito.invocation.Invocation;
 import org.slf4j.Logger;
 
@@ -819,10 +820,14 @@ class SiteQuarantineTest {
         final Map<String, FileAccess> forms = new HashMap<>();
         final List<String> reads = new ArrayList<>();
         boolean unreadableForm;
+        boolean unreadableSite;
 
         @Override
         public FileAccess ofSite(String siteKey) {
             reads.add("site");
+            if (unreadableSite) {
+                throw new IllegalStateException("The file access of site " + siteKey + " cannot be read");
+            }
             return site;
         }
 
@@ -903,6 +908,21 @@ class SiteQuarantineTest {
         DataFetchingException error = assertThrows(DataFetchingException.class, submission::getFileAccess);
 
         assertEquals(SiteQuarantine.READ_FAILED, error.getMessage());
+    }
+
+    @Test
+    void aSiteSettingThatCannotBeReadAnswersAnErrorOnEveryFieldThatReadsIt() {
+        Held review = inState(FORM, HeldState.NEEDS_REVIEW);
+        fileAccess.unreadableSite = true;
+        managers.fileAccess = true;
+        SiteQuarantine site = withFiles();
+        GqlQuarantine quarantine = new GqlQuarantine(site);
+        GqlHeldSubmission submission = site.submission(idOf(review));
+
+        for (Executable field : List.<Executable>of(quarantine::getFileAccess, quarantine::isCanAccessFiles,
+                submission::isCanAccessFiles)) {
+            assertEquals(SiteQuarantine.READ_FAILED, assertThrows(DataFetchingException.class, field).getMessage());
+        }
     }
 
     @Test

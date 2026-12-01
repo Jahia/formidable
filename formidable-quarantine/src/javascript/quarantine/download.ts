@@ -13,8 +13,10 @@ export type DownloadResult =
     | {kind: 'aborted'}
     /** The bytes changed since intake: a retry cannot mend it. */
     | {kind: 'integrity'}
-    /** The server refuses the request or the download, whatever the reason: a retry cannot mend it. */
+    /** NOT_FOUND, NOT_ALLOWED or NOT_IN_REVIEW: the user or the submission does not allow it, and no retry mends it. */
     | {kind: 'notAllowed'}
+    /** A control against a forged request refuses the request itself: an administrator looks at it, no retry mends it. */
+    | {kind: 'refused'}
     /** Anything else, a submission in use included: a retry may work. */
     | {kind: 'failed'};
 
@@ -24,9 +26,9 @@ const REFUSALS: Readonly<Record<string, DownloadResult>> = {
     NOT_FOUND: {kind: 'notAllowed'},
     NOT_ALLOWED: {kind: 'notAllowed'},
     NOT_IN_REVIEW: {kind: 'notAllowed'},
-    FORBIDDEN: {kind: 'notAllowed'},
-    UNSUPPORTED_MEDIA_TYPE: {kind: 'notAllowed'},
-    BAD_REQUEST: {kind: 'notAllowed'}
+    FORBIDDEN: {kind: 'refused'},
+    UNSUPPORTED_MEDIA_TYPE: {kind: 'refused'},
+    BAD_REQUEST: {kind: 'refused'}
 };
 
 /** The URL of the servlet, under the context path of Jahia. */

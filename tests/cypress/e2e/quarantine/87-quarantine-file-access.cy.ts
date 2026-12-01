@@ -371,7 +371,7 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 		// another origin with every header of the screen: the API filter alone refuses it
 		download(held[2], {...DOWNLOAD_HEADERS, Origin: 'https://attacker.example'}).then(refused(403, 'FORBIDDEN', 'another origin'));
 		// this origin, but the browser marks the request cross-site: jahia-csrf-guard refuses it before the servlet does
-		download(held[2], {...DOWNLOAD_HEADERS, 'Sec-Fetch-Site': 'cross-site'}).its('status').should('eq', 403);
+		download(held[2], {...DOWNLOAD_HEADERS, 'Sec-Fetch-Site': 'cross-site'}).then(refused(403, undefined, 'cross-site'));
 		// a GET, which a link of another site sends with the cookie: the servlet has no GET
 		cy.request({method: 'GET', url: QUARANTINE_DOWNLOAD_PATH, failOnStatusCode: false}).its('status').should('eq', 405);
 		asRoot();

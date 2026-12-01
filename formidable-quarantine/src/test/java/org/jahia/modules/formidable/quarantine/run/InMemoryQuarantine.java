@@ -122,6 +122,8 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     public final Set<String> failingValuesRelease = new HashSet<>();
     /** The paths whose audit records the store fails to write. */
     public final Set<String> failingAudit = new HashSet<>();
+    /** The paths whose audit records fail with an unchecked exception, as a session that breaks. */
+    public final Set<String> brokenAudit = new HashSet<>();
     private int count;
 
     /** Holds a submission of the form with one file per text, each a text file. */
@@ -387,6 +389,9 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     public void writeAudit(String path, AuditRecord audit) throws QuarantineStoreException {
         if (failingAudit.contains(path)) {
             throw new QuarantineStoreException("Could not write the audit record at " + path);
+        }
+        if (brokenAudit.contains(path)) {
+            throw new IllegalStateException("The session of the audit record at " + path + " is broken");
         }
         get(path).audit.add(audit);
     }
