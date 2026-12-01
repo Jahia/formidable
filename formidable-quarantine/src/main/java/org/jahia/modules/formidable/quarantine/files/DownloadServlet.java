@@ -44,7 +44,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * {@code {"code": ..., "error": ...}}, with a fixed message, and the same headers of no sniffing and no store:
  * 404 {@code NOT_FOUND} for a site, a submission, an item or a permission the user lacks, one answer; 403
  * {@code NOT_ALLOWED} when the file access does not allow it; 409 {@code NOT_IN_REVIEW} or {@code CONFLICT}; 422
- * {@code INTEGRITY_FAILED}; 500 {@code FAILED}. No value of a submission is in an answer or a log line.</p>
+ * {@code INTEGRITY_FAILED}; 400 or 413 {@code BAD_REQUEST} for a body that is not three strings of JSON, or too long;
+ * 500 {@code FAILED}. No value of a submission is in an answer or a log line.</p>
  */
 @Component(service = {HttpServlet.class, Servlet.class}, property = {"alias=/formidable-quarantine/download"},
         immediate = true)
@@ -108,20 +109,36 @@ public class DownloadServlet extends HttpServlet {
             Download download = downloads().download(body.site(), body.id(), body.item());
             send(resp, download);
         } catch (Refused e) {
+            // the code alone: a scope that is not granted or a proxy that drops Origin shows here
+            log.info("A download request was refused: {} {}", e.status, e.code);
             refuse(resp, e.status, e.code, REFUSED);
         } catch (DownloadRefusedException e) {
             refuse(resp, statusOf(e.reason()), e.reason().name(), e.getMessage());
         } catch (QuarantineStoreException e) {
-            log.warn("A download failed: {}", e.getMessage());
+            // the store names a path and an item, never a value
+            if (log.isWarnEnabled()) {
+                log.warn("A download failed: {}", e.getMessage());
+            }
             refuse(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, FAILED_CODE, FAILED);
         } catch (RuntimeException e) {
-            // the class alone: a message may name a value
-            log.warn("A download failed with {}", e.getClass().getName());
+            // the classes and the frame alone: a message may name a value
+            if (log.isWarnEnabled()) {
+                log.warn("A download failed with {}", where(e));
+            }
             refuse(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, FAILED_CODE, FAILED);
         }
     }
 
-    /** The three controls against a forged request, before the body is read. */
+    /** The class of a failure, the class of its cause and the frame that threw: no message. */
+    static String where(RuntimeException e) {
+        StackTraceElement[] trace = e.getStackTrace();
+        String frame = trace.length == 0 ? "an unknown frame" : trace[0].toString();
+        Throwable cause = e.getCause();
+        return e.getClass().getName() + (cause == null ? "" : " caused by " + cause.getClass().getName()) + " at "
+                + frame;
+    }
+
+    /** The four controls against a forged request, before the body is read. */
     void checkRequest(HttpServletRequest req) throws Refused {
         if (!isAdmittedByTheApiFilter()) {
             throw new Refused(HttpServletResponse.SC_FORBIDDEN, FORBIDDEN);

@@ -16,6 +16,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -38,10 +40,11 @@ class FileDownloadsTest {
     private static final String CONTENT = "the file of the visitor";
     private static final String ITEM = "item0";
 
-    /** Who the user is: a manager of the site, with or without the file permission. */
+    /** Who the user is: a manager of the site, with or without the file permission, or a server administrator. */
     private static final class FakeManagers implements Managers {
         boolean manager = true;
         boolean files = true;
+        boolean administrator;
 
         @Override
         public String currentUserName() {
@@ -50,17 +53,17 @@ class FileDownloadsTest {
 
         @Override
         public boolean isServerAdministrator() {
-            return false;
+            return administrator;
         }
 
         @Override
         public boolean mayManage(String siteKey) {
-            return manager && SITE.equals(siteKey);
+            return SITE.equals(siteKey) && (administrator || manager);
         }
 
         @Override
         public boolean mayAccessFiles(String siteKey) {
-            return mayManage(siteKey) && files;
+            return SITE.equals(siteKey) && (administrator || (manager && files));
         }
     }
 
@@ -74,7 +77,7 @@ class FileDownloadsTest {
         }
 
         @Override
-        public FileAccess ofForm(String siteKey, String formId) {
+        public FileAccess ofForm(String siteKey, String formId, FileAccess site) {
             return value;
         }
     }
@@ -279,6 +282,48 @@ class FileDownloadsTest {
 
         assertEquals(DownloadRefusedException.Reason.CONFLICT, refusal());
         assertEquals(0, stores.fileReads);
+    }
+
+    @Test
+    void aDownloadWhileAnotherThreadHoldsTheLockOfTheSiteIsAConflictAndReadsNothing() throws Exception {
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread operation = new Thread(() -> {
+            siteLocks.of(SITE).lock();
+            try {
+                locked.countDown();
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                siteLocks.of(SITE).unlock();
+            }
+        });
+        operation.start();
+        try {
+            assertTrue(locked.await(5, TimeUnit.SECONDS));
+
+            assertEquals(DownloadRefusedException.Reason.CONFLICT, refusal());
+            assertEquals(0, stores.fileReads, "no byte read while an operation holds the site");
+            assertEquals(List.of(), held.audit);
+        } finally {
+            release.countDown();
+            operation.join();
+        }
+    }
+
+    @Test
+    void aServerAdministratorWithNoRoleIsStillBoundByTheFileAccess() throws Exception {
+        managers.manager = false;
+        managers.files = false;
+        managers.administrator = true;
+        access.value = FileAccess.NONE;
+
+        assertEquals(DownloadRefusedException.Reason.NOT_ALLOWED, refusal());
+        assertEquals(0, stores.fileReads);
+
+        access.value = FileAccess.DOWNLOAD;
+        assertArrayEquals(CONTENT.getBytes(StandardCharsets.UTF_8), downloads.download(SITE, id, ITEM).bytes());
     }
 
     @Test

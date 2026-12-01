@@ -33,6 +33,7 @@ import {FormFilter, StateFilter} from './components/Filters';
 import {LIST_HEADING_ID, rowLabel, type SortDirection, SubmissionsTable} from './components/SubmissionsTable';
 import {ActionButtons, DetailFrame, SubmissionDetail} from './components/SubmissionDetail';
 import {ConfirmDialog} from './components/ConfirmDialog';
+import {isolated} from './download';
 import {useDownloads} from './useDownloads';
 
 /**
@@ -123,7 +124,7 @@ function targetOf(wanted: FocusRequest, root: HTMLElement | null): HTMLElement |
         case 'row':
             return root?.querySelector<HTMLElement>(`[data-sel-role="quarantine-open"][data-id="${CSS.escape(wanted.id)}"]`) ?? firstRow();
         case 'download': {
-            // the Download button of the file, else its heading when the button is gone, else the detail (F2)
+            // the Download button of the file, else its heading when the button is gone, else the detail
             const item = CSS.escape(wanted.item);
             return root?.querySelector<HTMLElement>(`[data-sel-role="quarantine-download"][data-item="${item}"]`)
                 ?? root?.querySelector<HTMLElement>(`[data-sel-role="quarantine-file-title"][data-item="${item}"]`)
@@ -664,13 +665,12 @@ const QuarantineScreen = ({siteKey}: {siteKey: string | undefined}) => {
                         }}
                     />
                 )}
-                {/* beside the dialog of the operations, outside the detail: an Escape in the Modal must not reach the
-                    detail and close it (F1); its own state keeps it open while the detail reloads (F3) */}
+                {/* outside the detail: an Escape in the Modal would reach the detail and close it */}
                 {downloads.target && (
                     <ConfirmDialog
                         cancelWhileBusy
                         operation="DOWNLOAD"
-                        subject={downloads.target.name}
+                        subject={isolated(downloads.target.name)}
                         busy={downloads.busy}
                         failure={downloads.failure}
                         blocked={downloads.blocked}

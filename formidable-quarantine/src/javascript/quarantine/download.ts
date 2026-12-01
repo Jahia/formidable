@@ -1,7 +1,4 @@
-/**
- * The download of a held file: a POST of the screen, read as a blob and saved, never a link that opens the file
- * inline. The server checks the permissions, the file access, the state and the SHA-256, and records the download.
- */
+// The download of a held file: a POST read as a blob and saved, never a link that opens the file inline.
 
 /** The header that the servlet requires: a page of another origin cannot add it without a preflight. */
 export const DOWNLOAD_HEADER = 'X-Requested-With';
@@ -16,7 +13,7 @@ export type DownloadResult =
     | {kind: 'aborted'}
     /** The bytes changed since intake: a retry cannot mend it. */
     | {kind: 'integrity'}
-    /** The permissions, the file access or the state do not allow it: a retry cannot mend it. */
+    /** The server refuses the request or the download, whatever the reason: a retry cannot mend it. */
     | {kind: 'notAllowed'}
     /** Anything else, a submission in use included: a retry may work. */
     | {kind: 'failed'};
@@ -26,7 +23,10 @@ const REFUSALS: Readonly<Record<string, DownloadResult>> = {
     INTEGRITY_FAILED: {kind: 'integrity'},
     NOT_FOUND: {kind: 'notAllowed'},
     NOT_ALLOWED: {kind: 'notAllowed'},
-    NOT_IN_REVIEW: {kind: 'notAllowed'}
+    NOT_IN_REVIEW: {kind: 'notAllowed'},
+    FORBIDDEN: {kind: 'notAllowed'},
+    UNSUPPORTED_MEDIA_TYPE: {kind: 'notAllowed'},
+    BAD_REQUEST: {kind: 'notAllowed'}
 };
 
 /** The URL of the servlet, under the context path of Jahia. */
@@ -34,14 +34,19 @@ export function downloadUrl(contextPath = ''): string {
     return `${contextPath}/modules/formidable-quarantine/download`;
 }
 
-/** The control and bidi characters that a name from a submitter must not bring into a label or a message. */
+/** The control and bidi characters of a name from a submitter, and the path separators, as the server removes them. */
 // eslint-disable-next-line no-control-regex -- the control characters are what the expression removes
-const UNSAFE = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+const UNSAFE = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069/\\]/g;
 
-/** The name of a file as the screen shows it, and as the saved file takes it: no control or bidi character. */
+/** The name of a file as the screen shows it and saves it; the fallback for nothing, `.` or `..`. */
 export function safeName(name: string | null | undefined, fallback: string): string {
     const clean = (name ?? '').replaceAll(UNSAFE, '').trim();
-    return clean || fallback;
+    return clean && clean !== '.' && clean !== '..' ? clean : fallback;
+}
+
+/** A name inside a sentence, between U+2068 and U+2069: the plain-text form of a bdi. */
+export function isolated(name: string): string {
+    return `\u2068${name}\u2069`;
 }
 
 /** Reads the code of a refusal, or nothing when the answer is not the JSON of a refusal. */
@@ -99,10 +104,7 @@ export async function downloadHeldFile(request: DownloadRequest): Promise<Downlo
     return {kind: 'saved'};
 }
 
-/**
- * Saves a blob through a temporary link that the screen never shows: hidden, out of the tab order, appended to the
- * body, outside the screen and any dialog, clicked with no focus, removed at once. The object URL is revoked later.
- */
+/** Saves a blob through a hidden link out of the tab order, outside the screen and any dialog. */
 export function saveBlob(blob: Blob, fileName: string): void {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

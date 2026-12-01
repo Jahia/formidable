@@ -91,6 +91,9 @@ describe('SubmissionDetail', () => {
         const noRole = render({...SUBMISSION, fileAccess: 'DOWNLOAD'}, {allowed: true, inert: false});
         expect(noRole).toContain('quarantine.download.noRole');
         expect(noRole).not.toContain('quarantine.download.off');
+        // a stable reason for a test that reads no localized text
+        expect(off).toContain('data-reason="off"');
+        expect(noRole).toContain('data-reason="noRole"');
     });
 
     it('says nothing when the buttons show, the submission does not wait for a review, or no file has bytes', () => {
@@ -116,7 +119,8 @@ describe('SubmissionDetail', () => {
         ]};
         const markup = render(submission);
 
-        expect(markup).toContain('quarantine.audit.download {&quot;file&quot;:&quot;cv.pdf&quot;}');
-        expect(markup).toContain('quarantine.audit.downloadRefused {&quot;file&quot;:&quot;cv.pdf&quot;}');
+        // the name sits between U+2068 and U+2069, so a right-to-left name cannot reorder the sentence around it
+        expect(markup).toContain('quarantine.audit.download {&quot;file&quot;:&quot;\u2068cv.pdf\u2069&quot;}');
+        expect(markup).toContain('quarantine.audit.downloadRefused {&quot;file&quot;:&quot;\u2068cv.pdf\u2069&quot;}');
     });
 });

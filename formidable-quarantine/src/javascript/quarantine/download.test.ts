@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {downloadHeldFile, downloadUrl, REVOKE_DELAY, safeName, saveBlob} from './download';
+import {downloadHeldFile, downloadUrl, isolated, REVOKE_DELAY, safeName, saveBlob} from './download';
 
 describe('downloadUrl', () => {
     it('puts the servlet under the context path of Jahia', () => {
@@ -18,6 +18,16 @@ describe('safeName', () => {
     it('falls back on the item when nothing is left', () => {
         expect(safeName(null, 'item1')).toBe('item1');
         expect(safeName('\u202E ', 'item1')).toBe('item1');
+    });
+
+    it('isolates a name inside a sentence, as a bdi does in markup', () => {
+        expect(isolated('\u0645\u0644\u0641.pdf')).toBe('\u2068\u0645\u0644\u0641.pdf\u2069');
+    });
+
+    it('removes the path separators, as the name that the server sends does', () => {
+        expect(safeName('../..\\etc/passwd', 'item0')).toBe('....etcpasswd');
+        expect(safeName('..', 'item2')).toBe('item2');
+        expect(safeName(' ./', 'item2')).toBe('item2');
     });
 });
 
@@ -44,8 +54,12 @@ describe('downloadHeldFile', () => {
             [404, {code: 'NOT_FOUND'}, 'notAllowed'],
             [403, {code: 'NOT_ALLOWED'}, 'notAllowed'],
             [409, {code: 'NOT_IN_REVIEW'}, 'notAllowed'],
+            [403, {code: 'FORBIDDEN'}, 'notAllowed'],
+            [415, {code: 'UNSUPPORTED_MEDIA_TYPE'}, 'notAllowed'],
+            [400, {code: 'BAD_REQUEST'}, 'notAllowed'],
+            [413, {code: 'BAD_REQUEST'}, 'notAllowed'],
             [409, {code: 'CONFLICT'}, 'failed'],
-            [403, {code: 'FORBIDDEN'}, 'failed'],
+            [500, {code: 'FAILED'}, 'failed'],
             [500, 'not json', 'failed']
         ];
         for (const [status, body, kind] of cases) {

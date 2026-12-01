@@ -149,4 +149,15 @@ class PlatformManagersTest {
 
         assertThrows(IllegalStateException.class, () -> PlatformManagers.mayManage(session, "siteA", false));
     }
+
+    @Test
+    void aFailureOfTheCheckOfTheFileAccessNamesBothPermissions() throws Exception {
+        JCRSessionWrapper session = sessionThatThrows(new RepositoryException("the repository is down"));
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> PlatformManagers.holds(session, "siteA", false, Managers.PERMISSION, Managers.FILE_PERMISSION));
+
+        assertTrue(failure.getMessage().contains(Managers.PERMISSION), failure.getMessage());
+        assertTrue(failure.getMessage().contains(Managers.FILE_PERMISSION), failure.getMessage());
+    }
 }

@@ -1,6 +1,5 @@
 package org.jahia.modules.formidable.quarantine.files;
 
-import org.jahia.modules.formidable.quarantine.graphql.HeldIds;
 import org.jahia.modules.formidable.quarantine.ops.Managers;
 import org.jahia.modules.formidable.quarantine.run.SiteLocks;
 import org.jahia.modules.formidable.quarantine.store.AuditRecord;
@@ -8,6 +7,7 @@ import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.DecisionRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldFile;
 import org.jahia.modules.formidable.quarantine.store.HeldFiles;
+import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.ItemRecord;
@@ -31,11 +31,14 @@ import java.util.regex.Pattern;
  * <p>It checks, in this order, and each refusal sends no byte:</p>
  * <ol>
  * <li>the user holds {@value Managers#PERMISSION} and {@value Managers#FILE_PERMISSION} on the live site node, and the
- * site, the identifier and the item name a held file of that site: else {@code NOT_FOUND}, one answer for each;</li>
- * <li>the effective file access of the form is {@code download}: else {@code NOT_ALLOWED};</li>
+ * site, the identifier and the item name a held file of that site: else {@code NOT_FOUND}, the same answer for all of
+ * them;</li>
+ * <li>the effective file access of the form is {@code download}: else {@code NOT_ALLOWED}; a setting that cannot be
+ * read is a failure;</li>
  * <li>the submission is in {@code needsReview} and the file has its bytes: else {@code NOT_IN_REVIEW};</li>
- * <li>the SHA-256 of the bytes is the one of the intake: else the audit records {@code INTEGRITY_FAILED}, and the
- * answer is {@code INTEGRITY_FAILED}; the submission stays in {@code needsReview};</li>
+ * <li>the SHA-256 of the bytes is the one of the intake: else the audit records {@code INTEGRITY_FAILED}, or an error
+ * line when that record cannot be written, and the answer is {@code INTEGRITY_FAILED}; the submission stays in
+ * {@code needsReview};</li>
  * <li>the audit record of the download is written: else a failure, and no byte.</li>
  * </ol>
  *
@@ -177,8 +180,8 @@ public class FileDownloads {
 
     /**
      * A SHA-256 that differs: read once more, so that a file that another server deleted or changed state meanwhile
-     * answers a conflict. A file that still differs in {@code needsReview} is recorded in the audit, whose failure is
-     * logged: the download is refused either way.
+     * answers a conflict. A file that still differs in {@code needsReview} is recorded in the audit; when that record
+     * cannot be written, an error line names it, and the download is refused either way.
      */
     private DownloadRefusedException integrityFailed(String path, String itemName, String user)
             throws DownloadRefusedException, QuarantineStoreException {
@@ -191,8 +194,11 @@ public class FileDownloads {
             checkStore.writeAudit(path, new AuditRecord(AuditRecord.DOWNLOAD, user, HeldStates.NEEDS_REVIEW,
                     HeldStates.NEEDS_REVIEW, clock.instant(), itemName, DecisionRecord.INTEGRITY_FAILED));
         } catch (QuarantineStoreException e) {
-            log.warn("Held submission {}: the audit record of a refused download of {} could not be written: {}",
-                    path, itemName, e.getMessage());
+            // this line stands for the missing record: the refusal stands either way
+            if (log.isErrorEnabled()) {
+                log.error("Held submission {}: the audit record INTEGRITY_FAILED of a refused download of {} by {} "
+                        + "could not be written: {}", path, itemName, user, e.getMessage());
+            }
         }
         log.warn("Held submission {}: download of {} by {} refused, its SHA-256 differs from the intake", path,
                 itemName, user);

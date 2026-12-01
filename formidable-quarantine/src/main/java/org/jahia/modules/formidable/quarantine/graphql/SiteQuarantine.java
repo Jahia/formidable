@@ -1,5 +1,6 @@
 package org.jahia.modules.formidable.quarantine.graphql;
 
+import org.jahia.modules.formidable.quarantine.files.FileAccess;
 import org.jahia.modules.formidable.quarantine.files.FileAccessSource;
 import org.jahia.modules.formidable.quarantine.ops.Managers;
 import org.jahia.modules.formidable.quarantine.ops.Operation;
@@ -10,6 +11,7 @@ import org.jahia.modules.formidable.quarantine.run.RunStoppedException;
 import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.HeldDetails;
+import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStore;
@@ -88,7 +90,7 @@ final class SiteQuarantine {
     private FileAccessSource fileAccess = FileAccessSource.NONE;
     /** Whether the user may download the files of the site, read once per request. */
     private Boolean mayAccessFiles;
-    private GqlFileAccess siteAccess;
+    private FileAccess siteAccess;
     private final Map<String, GqlFileAccess> formAccess = new HashMap<>();
     private final Map<String, FormFacts> formFacts = new HashMap<>();
     /** The form of each held submission this request answered, by path. */
@@ -124,19 +126,24 @@ final class SiteQuarantine {
 
     /** The effective file access of the site: the platform value, lowered by the site; read once per request. */
     synchronized GqlFileAccess siteFileAccess() {
+        return GqlFileAccess.of(siteAccess());
+    }
+
+    private synchronized FileAccess siteAccess() {
         if (siteAccess == null) {
-            siteAccess = guarded(READ_ACCESS, () -> GqlFileAccess.of(fileAccess.ofSite(siteKey)));
+            siteAccess = guarded(READ_ACCESS, () -> fileAccess.ofSite(siteKey));
         }
         return siteAccess;
     }
 
     /**
-     * The effective file access of a form of the site: the platform value, lowered by the site and the form; read once
-     * per form and request.
+     * The effective file access of a form of the site: the value of the site, read once per request, lowered by the
+     * form; read once per form and request.
      */
     synchronized GqlFileAccess formFileAccess(String formId) {
-        return formAccess.computeIfAbsent(formId == null ? "" : formId, key -> guarded(READ_ACCESS,
-                () -> HeldIds.isFormId(key) ? GqlFileAccess.of(fileAccess.ofForm(siteKey, key)) : GqlFileAccess.NONE));
+        return formAccess.computeIfAbsent(formId == null ? "" : formId, key -> HeldIds.isFormId(key)
+                ? guarded(READ_ACCESS, () -> GqlFileAccess.of(fileAccess.ofForm(siteKey, key, siteAccess())))
+                : GqlFileAccess.NONE);
     }
 
     /**

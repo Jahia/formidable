@@ -6,6 +6,7 @@ import org.jahia.modules.formidable.quarantine.ops.Managers;
 import org.jahia.modules.formidable.quarantine.ops.QuarantineOperations;
 import org.jahia.modules.formidable.quarantine.ops.QuarantineRetention;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
+import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStore;
 import org.jahia.modules.graphql.provider.dxm.DataFetchingException;

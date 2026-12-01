@@ -1116,6 +1116,16 @@ spec reads the digest in the mailbox, as root.
 - The save is refused with an error
 - The addresses of the digest are still the one new address
 
+## The file access and the download
+
+Spec `87-quarantine-file-access.cy.ts`. The spec enables the module on the site,
+and creates three users: one with the manager role alone, one with the manager
+role and the role of the file access, and one with the role of the file access
+alone. It holds three submissions of a form with no policy, one of a form whose
+policy sets `fileAccess` to `none`, and one of a form whose policy sets it to
+`download`, each in review. It sets the file access of the platform before each
+test, and back to `none` at the end.
+
 ### Q55 — With the default file access, no file is downloaded
 
 **Steps:**
@@ -1178,21 +1188,25 @@ spec reads the digest in the mailbox, as root.
 **Steps:**
 1. With the platform at `download`, download a file of a form whose policy sets `none`.
 2. Set the site to `none`, and download a file of a form with no policy.
-3. Set the site to `download` and the platform to `none`, and download that file again.
+3. Set the site to `download` and the platform to `none`, and download that file again, then a file of the form
+   whose policy sets `download`.
 
 **Expected:**
 - Each download is refused with `NOT_ALLOWED`
-- The API answers `NONE` for the form of step 1, and for the site in steps 2 and 3
+- The API answers `NONE` for the form of step 1, for the site in steps 2 and 3, and for the form of step 3 whose
+  policy sets `download`
 
 ### Q61 — A page of another site cannot make a reviewer's browser download a file
 
 **Steps:**
 1. With the platform at `download`, as a user with both roles, ask for the download with no header of the screen, as
-   `text/plain`, as a form post, as a cross-site request, and as a GET.
+   `text/plain`, as a form post, from another origin with every header of the screen, as a request that the browser
+   marks cross-site, and as a GET.
 2. Ask for it as the screen does.
 
 **Expected:**
-- Each request of step 1 is refused, and the audit holds no download
+- Each request of step 1 is refused: 403 `FORBIDDEN`, 415 for `text/plain`, 403 from the fetch-metadata policy of
+  the platform for the cross-site request, and 405 for the GET; the audit holds no download
 - The request of step 2 downloads the file
 
 ### Q62 — The screen downloads a file after a warning
@@ -1207,6 +1221,7 @@ spec reads the digest in the mailbox, as root.
 - The screen sends the download with its header, and the server answers it
 - The warning closes, the focus is back on the Download button, the status region names the file, and the audit of
   the detail names the download
+- The audit holds one more download record of the user than before the confirmation
 
 ---
 

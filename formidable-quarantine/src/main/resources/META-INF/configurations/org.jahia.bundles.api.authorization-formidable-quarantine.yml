@@ -4,9 +4,10 @@
 # quarantine alone, from a page of this server. The lock is the module's own check: formidableQuarantine
 # answers null unless the user holds formidableQuarantineManage on the live node of that site. The filter can require a
 # permission on one fixed path only, so it cannot express "on the site of the request": the scope has no constraint.
-# Keep the list in step with the types of the package graphql (QuarantineApiScopeTest checks it).
-# formidable-quarantine-download admits the download servlet (/modules/formidable-quarantine/download) from a page of
-# this server, the first of its three controls against a forged request; the servlet checks both permissions on the site.
+# Keep the list in step with the types of the package graphql and the api of the download (QuarantineApiScopeTest
+# checks it). formidable-quarantine-download admits the download servlet (/modules/formidable-quarantine/download)
+# from a page of this server, the first of its four controls against a forged request; the servlet checks both
+# permissions on the site.
 formidable-quarantine:
   description: Can call the GraphQL API and the download of the quarantine of Formidable; the module checks the permissions on the site
   metadata:

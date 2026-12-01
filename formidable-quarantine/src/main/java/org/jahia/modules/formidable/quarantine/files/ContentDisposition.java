@@ -48,11 +48,18 @@ final class ContentDisposition {
                 || (point >= 0x202A && point <= 0x202E) || (point >= 0x2066 && point <= 0x2069);
     }
 
-    /** The quoted fallback: a printable ASCII character, else {@code _}; a quote becomes {@code _} too. */
+    /**
+     * The quoted fallback: a printable ASCII character, else {@code _}; a quote and a percent sign become {@code _} too,
+     * since some agents decode {@code %XX} there (RFC 6266, appendix D).
+     */
     static String ascii(String clean) {
         StringBuilder ascii = new StringBuilder();
-        clean.codePoints().forEach(point -> ascii.append(point >= 0x20 && point < 0x7F && point != '"' ? (char) point : '_'));
+        clean.codePoints().forEach(point -> ascii.append(isKeptInTheFallback(point) ? (char) point : '_'));
         return ascii.toString();
+    }
+
+    private static boolean isKeptInTheFallback(int point) {
+        return point >= 0x20 && point < 0x7F && point != '"' && point != '%';
     }
 
     /** The RFC 8187 value: each UTF-8 byte outside attr-char as {@code %XX}. */

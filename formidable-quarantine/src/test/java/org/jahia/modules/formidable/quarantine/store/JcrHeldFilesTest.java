@@ -51,8 +51,6 @@ class JcrHeldFilesTest {
         when(held.hasNode(ITEM)).thenReturn(true);
         when(held.getNode(ITEM)).thenReturn(item);
         when(item.isNodeType(QuarantineTree.ITEM_TYPE)).thenReturn(true);
-        string(held, QuarantineTree.SITE_KEY, "siteA");
-        string(held, QuarantineTree.FORM_ID, "6a1f0c3e-0000-4000-8000-000000000001");
         string(held, QuarantineTree.STATE, HeldStates.NEEDS_REVIEW);
         string(item, QuarantineTree.FILE_NAME, "claim.pdf");
         string(item, QuarantineTree.SHA256, Sha256.hex(BYTES));
@@ -91,7 +89,6 @@ class JcrHeldFilesTest {
 
         HeldFile file = files.read(HELD_PATH, ITEM).orElseThrow();
 
-        assertEquals("siteA", file.siteKey());
         assertEquals(HeldStates.NEEDS_REVIEW, file.state());
         assertEquals("claim.pdf", file.fileName());
         assertEquals(Sha256.hex(BYTES), file.sha256());

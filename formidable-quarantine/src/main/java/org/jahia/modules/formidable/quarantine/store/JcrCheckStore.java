@@ -31,7 +31,7 @@ import java.util.TimeZone;
  *   │    └─ remoteCheck  fmdbq:outcome    outcome, reason, retryable, at, ticket, attempts, sha256
  *   └─ decision          fmdbq:decision   reason, itemName, checkName, sha256, failedAction, at
  * audit                  fmdbq:records
- *   └─ record1, ...      fmdbq:auditRecord  operation, userName, fromState, toState, at
+ *   └─ record1, ...      fmdbq:auditRecord  operation, userName, fromState, toState, at, itemName, reason
  * </pre>
  */
 @Component(service = CheckStore.class, immediate = true)
@@ -55,7 +55,7 @@ public class JcrCheckStore implements CheckStore {
 
     static final String AUDIT_TYPE = "fmdbq:auditRecord";
     static final String AUDIT_PREFIX = "record";
-    // the properties of an audit record; at is shared with the outcome
+    // the properties of an audit record; at, reason and itemName are shared with the outcome and the decision
     static final String OPERATION = "operation";
     static final String USER_NAME = "userName";
     static final String FROM_STATE = "fromState";

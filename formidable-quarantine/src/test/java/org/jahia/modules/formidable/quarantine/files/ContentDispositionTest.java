@@ -47,6 +47,13 @@ class ContentDispositionTest {
     }
 
     @Test
+    void aPercentSignIsNoEscapeInTheQuotedName() {
+        // RFC 6266 appendix D: some agents decode %XX in filename
+        assertEquals("attachment; filename=\"report_2e_2e_2fx.exe\"; filename*=UTF-8''report%252e%252e%252fx.exe",
+                ContentDisposition.attachment("report%2e%2e%2fx.exe"));
+    }
+
+    @Test
     void aMissingOrEmptyNameIsFile() {
         assertEquals(ContentDisposition.FALLBACK, ContentDisposition.clean(null));
         assertEquals(ContentDisposition.FALLBACK, ContentDisposition.clean(" \u0007/"));

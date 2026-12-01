@@ -18,6 +18,7 @@ import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.AuditRecord;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.DecisionRecord;
+import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
@@ -817,6 +818,7 @@ class SiteQuarantineTest {
         FileAccess site = FileAccess.DOWNLOAD;
         final Map<String, FileAccess> forms = new HashMap<>();
         final List<String> reads = new ArrayList<>();
+        boolean unreadableForm;
 
         @Override
         public FileAccess ofSite(String siteKey) {
@@ -825,9 +827,12 @@ class SiteQuarantineTest {
         }
 
         @Override
-        public FileAccess ofForm(String siteKey, String formId) {
+        public FileAccess ofForm(String siteKey, String formId, FileAccess siteAccess) {
             reads.add(formId);
-            return FileAccess.effective(site, null, forms.get(formId));
+            if (unreadableForm) {
+                throw new IllegalStateException("The file access of form " + formId + " cannot be read");
+            }
+            return FileAccess.effective(siteAccess, null, forms.get(formId));
         }
     }
 
@@ -889,6 +894,18 @@ class SiteQuarantineTest {
     }
 
     @Test
+    void aFileAccessThatCannotBeReadAnswersAnErrorAndNeverNone() {
+        Held review = inState(FORM, HeldState.NEEDS_REVIEW);
+        fileAccess.unreadableForm = true;
+        managers.fileAccess = true;
+        GqlHeldSubmission submission = withFiles().submission(idOf(review));
+
+        DataFetchingException error = assertThrows(DataFetchingException.class, submission::getFileAccess);
+
+        assertEquals(SiteQuarantine.READ_FAILED, error.getMessage());
+    }
+
+    @Test
     void theFileAccessAndThePermissionAreReadOncePerRequest() {
         Held first = inState(FORM, HeldState.NEEDS_REVIEW);
         Held second = inState(FORM, HeldState.NEEDS_REVIEW);
@@ -900,7 +917,7 @@ class SiteQuarantineTest {
         new GqlQuarantine(site).isCanAccessFiles();
         new GqlQuarantine(site).getFileAccess();
 
-        assertEquals(List.of(FORM, "site"), fileAccess.reads);
+        assertEquals(List.of("site", FORM), fileAccess.reads, "the site setting is read once, not once per form");
         assertEquals(1, managers.fileChecks);
     }
 

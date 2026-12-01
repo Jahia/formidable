@@ -216,7 +216,7 @@ ${MODAL} .fmdbq-modal-footer {
     justify-content: flex-end;
     gap: var(--spacing-small);
 }
-/* The warning before a download: an icon beside the text, a second cue in a colour that passes 3:1 (F6) */
+/* The warning before a download: an icon beside the text, a second cue in a colour that passes 3:1 */
 ${MODAL} .fmdbq-warning {
     display: flex;
     align-items: flex-start;

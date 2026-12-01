@@ -68,8 +68,8 @@ public class GqlQuarantine {
     @GraphQLField
     @GraphQLNonNull
     @GraphQLDescription("True when the file access of the site is DOWNLOAD and the user holds formidableQuarantineFileAccess "
-            + "next to formidableQuarantineManage on the site. A held submission says whether its own files can be "
-            + "downloaded")
+            + "next to formidableQuarantineManage on the site or is a server administrator. A held submission says "
+            + "whether its own files can be downloaded")
     public boolean isCanAccessFiles() {
         return site.siteFileAccess() == GqlFileAccess.DOWNLOAD && site.mayAccessFiles();
     }

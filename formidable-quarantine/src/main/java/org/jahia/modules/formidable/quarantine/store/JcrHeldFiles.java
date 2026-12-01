@@ -48,8 +48,7 @@ public class JcrHeldFiles implements HeldFiles {
             return Optional.empty();
         }
         byte[] bytes = item.hasProperty(QuarantineTree.DATA) ? bytesOf(item) : null;
-        return Optional.of(new HeldFile(string(held, QuarantineTree.SITE_KEY), string(held, QuarantineTree.FORM_ID),
-                string(held, QuarantineTree.STATE), string(item, QuarantineTree.FILE_NAME),
+        return Optional.of(new HeldFile(string(held, QuarantineTree.STATE), string(item, QuarantineTree.FILE_NAME),
                 string(item, QuarantineTree.SHA256), bytes));
     }
 

@@ -95,7 +95,7 @@ final class PlatformManagers implements Managers {
         try {
             session = request.currentUserSession(LIVE_WORKSPACE);
         } catch (RepositoryException e) {
-            throw failure(siteKey);
+            throw failure(siteKey, permissions);
         }
         return holds(session, siteKey, isServerAdministrator(), permissions);
     }
@@ -124,13 +124,14 @@ final class PlatformManagers implements Managers {
         } catch (PathNotFoundException | AccessDeniedException e) {
             return false;
         } catch (RepositoryException e) {
-            throw failure(siteKey);
+            throw failure(siteKey, permissions);
         }
     }
 
-    private static IllegalStateException failure(String siteKey) {
-        log.warn("Could not check the permission {} on site {}", PERMISSION, siteKey);
-        return new IllegalStateException("Could not check the permission of a manager on site " + siteKey);
+    private static IllegalStateException failure(String siteKey, String... permissions) {
+        String checked = String.join(", ", permissions);
+        log.warn("Could not check the permissions {} on site {}", checked, siteKey);
+        return new IllegalStateException("Could not check the permissions " + checked + " on site " + siteKey);
     }
 
     /** The rule of the check: a site node, and a server administrator or a holder of the permission on it. */

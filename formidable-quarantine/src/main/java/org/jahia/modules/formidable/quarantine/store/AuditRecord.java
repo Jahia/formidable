@@ -4,8 +4,9 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * One audit record of a held submission, as {@link CheckStore} writes it under {@code audit/<n>}: who changed the
- * state, by which operation, from which state to which state, and when. It holds no value and no byte.
+ * One audit record of a held submission, as {@link CheckStore} writes it under {@code audit/<n>}: who acted, by which
+ * operation, the state before and after, and when. A download leaves the state as it is, and names its item. It holds
+ * no value and no byte.
  *
  * @param operation the operation: {@code retry}, {@code release}, {@code resume}, {@code reject}, {@link #RUN}
  *                  when the run of the checks moved the state, or {@link #DOWNLOAD}
@@ -29,6 +30,12 @@ public record AuditRecord(String operation, String userName, String fromState, S
         Objects.requireNonNull(fromState, "fromState");
         Objects.requireNonNull(toState, "toState");
         Objects.requireNonNull(at, "at");
+        if (!DOWNLOAD.equals(operation) && (itemName != null || reason != null)) {
+            throw new IllegalArgumentException("Only a download names an item or a reason: " + operation);
+        }
+        if (reason != null && !DecisionRecord.INTEGRITY_FAILED.equals(reason)) {
+            throw new IllegalArgumentException("A download is refused for an integrity failure alone: " + reason);
+        }
     }
 
     /** A record of an operation that names no item and no reason. */

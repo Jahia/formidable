@@ -71,8 +71,8 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
         if (index < 0) {
             return Optional.empty();
         }
-        return Optional.of(new HeldFile(one.siteKey, one.formId, one.state, one.fileNames.get(index),
-                one.sha256s.get(index), one.bytes.get(index)));
+        return Optional.of(new HeldFile(one.state, one.fileNames.get(index), one.sha256s.get(index),
+                one.bytes.get(index)));
     }
 
     /** One held submission. */

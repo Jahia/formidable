@@ -890,6 +890,21 @@ describe('QuarantineApp', () => {
             expect(dialog()?.textContent).not.toContain('the text of the server');
         });
 
+        it('reads the detail again after a refusal, so that a stale Download button goes', async () => {
+            for (const [status, code] of [[409, 'NOT_IN_REVIEW'], [404, 'NOT_FOUND'], [409, 'CONFLICT']] as const) {
+                apollo.refetch.detail.mockClear();
+                fetchMock.mockResolvedValue(answer(status, {code}));
+                await openWarning();
+                await press(dialog()?.querySelector('[data-sel-role="quarantine-confirm-ok"]'));
+                await settle();
+
+                expect(apollo.refetch.detail, code).toHaveBeenCalled();
+                act(() => mounted?.root.unmount());
+                mounted?.container.remove();
+                mounted = null;
+            }
+        });
+
         it('lets the confirm button retry after a failure that a retry may mend', async () => {
             fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
             await openWarning();

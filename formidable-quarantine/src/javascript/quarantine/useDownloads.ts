@@ -13,20 +13,20 @@ export interface DownloadTarget {
 }
 
 export interface Downloads {
-    /** The file whose warning is open, or null. The warning has this state of its own, not the submission (F3). */
+    /** The file whose warning is open, or null: a state of its own, so a refetch never unmounts the warning. */
     target: DownloadTarget | null;
     busy: boolean;
     /** The message of a refusal or a failure, which keeps the warning open; null when there is none. */
     failure: string | null;
-    /** A refusal that no retry mends: only Cancel remains (F8). */
+    /** A refusal that no retry mends: only Cancel remains. */
     blocked: boolean;
-    /** What the status region of the warning says while the request runs (F5). */
+    /** What the status region of the warning says while the request runs. */
     progress: string;
     /** Opens the warning of a file. */
     start: (item: string, name: string) => void;
     /** Downloads the file of the open warning. */
     confirm: () => void;
-    /** Closes the warning, and aborts a request that runs (F4). */
+    /** Closes the warning, and aborts a request that runs. */
     cancel: () => void;
 }
 
@@ -35,7 +35,7 @@ interface DownloadOptions {
     /** The open submission, whose file the warning names. */
     openId: string | null;
     announce: Announce;
-    /** Moves the focus to the Download button of the file, or where it falls back (F2). */
+    /** Moves the focus to the Download button of the file, or where it falls back. */
     focusFile: (item: string) => void;
     /** Reads the detail again: the audit gained a record, or a refusal changed what the screen knows. */
     refetchDetail: () => Promise<unknown>;
@@ -49,11 +49,7 @@ const MESSAGES: Readonly<Record<Exclude<DownloadResult['kind'], 'saved' | 'abort
     failed: {key: 'quarantine.download.failed', blocks: false}
 };
 
-/**
- * The download of a held file from the detail: the warning, the request, the save, and where the focus and the
- * announcements go (decisions F1 to F12 of a11y-5.md). The success is announced once the warning is unmounted, so
- * that the Modal does not hide the status region of the screen when the message arrives (F9).
- */
+// The success is announced once the warning is unmounted: the Modal would hide the status region of the screen.
 export function useDownloads({siteKey, openId, announce, focusFile, refetchDetail, t}: DownloadOptions): Downloads {
     const [target, setTarget] = useState<DownloadTarget | null>(null);
     const [busy, setBusy] = useState(false);
@@ -107,7 +103,7 @@ export function useDownloads({siteKey, openId, announce, focusFile, refetchDetai
         const controller = new AbortController();
         abortRef.current = controller;
         setBusy(true);
-        // cleared first, so that the same message twice is read twice (F8)
+        // cleared first, so that the same message twice is read twice
         setFailure(null);
         setBlocked(false);
         setProgress(t('quarantine.download.running', {name: target.name}));
@@ -138,10 +134,8 @@ export function useDownloads({siteKey, openId, announce, focusFile, refetchDetai
         const message = MESSAGES[result.kind];
         setBlocked(message.blocks);
         setFailure(t(message.key));
-        if (result.kind === 'integrity') {
-            // the audit gained the refusal
-            refetch();
-        }
+        // the audit may hold the refusal, and the submission may have left the review
+        refetch();
     }, [target, siteKey, openId, busy, t, focusFile, refetch]);
 
     return {

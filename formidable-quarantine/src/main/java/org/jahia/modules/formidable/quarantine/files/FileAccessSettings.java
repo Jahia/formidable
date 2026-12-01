@@ -15,9 +15,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * The file access of the quarantine, an OSGi service: the platform value of the PID {@value #PID} is the ceiling, the
  * property {@value #PROPERTY} of the site settings ({@code fmdbqmix:quarantineSite}) and of the quarantine policy of a
  * form ({@code fmdbqmix:quarantinePolicy}) can only lower it, and {@link FileAccess#effective} computes the value. An
- * empty setting inherits. A setting that cannot be read, or a stored value that is not one of the two, reads as
- * {@link FileAccess#NONE}: the access fails closed. A value that the platform configuration does not know reads as
- * {@link FileAccess#NONE} too.
+ * empty setting inherits. A stored value that is not one of the two reads as {@link FileAccess#NONE}, and so does a
+ * value that the platform configuration does not know. A setting that cannot be read is an
+ * {@link IllegalStateException}: the caller answers an error, and no file is downloaded.
  */
 @Component(service = {FileAccessSettings.class, FileAccessSource.class}, configurationPid = FileAccessSettings.PID,
         immediate = true)
@@ -37,8 +37,8 @@ public class FileAccessSettings implements FileAccessSource {
         String site(String siteKey) throws RepositoryException;
 
         /**
-         * @return the stored setting of the form, {@code null} inside when it sets none; empty when the identifier
-         * names no form of the site
+         * @return the stored setting of the form, an empty string inside when it sets none, which inherits; empty when
+         * the identifier names no form of the site
          */
         Optional<String> form(String siteKey, String formId) throws RepositoryException;
     }
@@ -57,10 +57,11 @@ public class FileAccessSettings implements FileAccessSource {
     @Activate
     @Modified
     public void configure(FileAccessConfig config) {
-        FileAccess configured = readOrNone(config.fileAccess(), "the platform");
+        FileAccess read = readOrNone(config.fileAccess(), "the platform");
         // the platform inherits from nothing: an empty value is the default, none
-        platform.set(configured == null ? FileAccess.NONE : configured);
-        log.info("File access of the quarantine configured: fileAccess={}", platform.get().value());
+        FileAccess configured = read == null ? FileAccess.NONE : read;
+        platform.set(configured);
+        log.info("File access of the quarantine configured: fileAccess={}", configured);
     }
 
     /** @return the ceiling, the value of the platform */
@@ -74,32 +75,34 @@ public class FileAccessSettings implements FileAccessSource {
         if (ceiling == FileAccess.NONE) {
             return FileAccess.NONE;
         }
+        String stored;
         try {
-            return FileAccess.effective(ceiling, readOrNone(levels.site(siteKey), "site " + siteKey), null);
+            stored = levels.site(siteKey);
         } catch (RepositoryException | RuntimeException e) {
-            log.warn("The file access of site {} cannot be read, no file is downloaded: {}", siteKey,
-                    e.getClass().getName());
-            return FileAccess.NONE;
+            throw unreadable("site " + siteKey, e);
         }
+        return FileAccess.effective(ceiling, readOrNone(stored, "site " + siteKey), null);
     }
 
     @Override
-    public FileAccess ofForm(String siteKey, String formId) {
-        FileAccess site = ofSite(siteKey);
-        if (site == FileAccess.NONE) {
+    public FileAccess ofForm(String siteKey, String formId, FileAccess site) {
+        FileAccess ceiling = platform.get();
+        if (ceiling == FileAccess.NONE || site != FileAccess.DOWNLOAD) {
             return FileAccess.NONE;
         }
+        Optional<String> form;
         try {
-            Optional<String> form = levels.form(siteKey, formId);
-            if (form.isEmpty()) {
-                return FileAccess.NONE;
-            }
-            return FileAccess.effective(platform.get(), site, readOrNone(form.get(), "form " + formId));
+            form = levels.form(siteKey, formId);
         } catch (RepositoryException | RuntimeException e) {
-            log.warn("The file access of form {} of site {} cannot be read, no file is downloaded: {}", formId,
-                    siteKey, e.getClass().getName());
-            return FileAccess.NONE;
+            throw unreadable("form " + formId + " of site " + siteKey, e);
         }
+        return form.isEmpty() ? FileAccess.NONE
+                : FileAccess.effective(ceiling, site, readOrNone(form.get(), "form " + formId));
+    }
+
+    /** A setting that cannot be read: a failure, never a value; the message of the repository stays in the cause. */
+    private static IllegalStateException unreadable(String whose, Exception cause) {
+        return new IllegalStateException("The file access of " + whose + " cannot be read", cause);
     }
 
     /** A stored value: {@code null} when empty, which inherits; {@link FileAccess#NONE} when it is no value. */

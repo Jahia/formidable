@@ -41,7 +41,7 @@ public class FileAccessRoleInitializer {
                 return null;
             });
         } catch (RepositoryException e) {
-            log.error("Could not create the role {}: {}", Managers.FILE_ROLE, e.getMessage(), e);
+            log.error("Could not create the role {}", Managers.FILE_ROLE, e);
         }
     }
 

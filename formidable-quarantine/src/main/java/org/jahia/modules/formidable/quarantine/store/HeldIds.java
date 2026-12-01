@@ -1,13 +1,11 @@
-package org.jahia.modules.formidable.quarantine.graphql;
-
-import org.jahia.modules.formidable.quarantine.store.QuarantineTree;
+package org.jahia.modules.formidable.quarantine.store;
 
 import java.util.regex.Pattern;
 
 /**
- * The identifier of a held submission in the GraphQL API: its path below the quarantine root of its site,
- * {@code <formId>/YYYY/MM/DD/held-<uuid>}. The API always reads it below the root of the site of the query, so an
- * identifier of another site names nothing there.
+ * The identifier of a held submission in the GraphQL API and the download: its path below the quarantine root of its
+ * site, {@code <formId>/YYYY/MM/DD/held-<uuid>}. A caller always reads it below the root of the site of the request,
+ * so an identifier of another site names nothing there.
  */
 public final class HeldIds {
 
@@ -26,7 +24,7 @@ public final class HeldIds {
         return siteKey != null && SITE_KEY.matcher(siteKey).matches();
     }
 
-    static boolean isFormId(String formId) {
+    public static boolean isFormId(String formId) {
         return formId != null && FORM_ID.matcher(formId).matches();
     }
 
@@ -39,7 +37,7 @@ public final class HeldIds {
     }
 
     /** @return the identifier of the held submission at the path, which lies below the root of the site */
-    static String idOf(String siteKey, String path) {
+    public static String idOf(String siteKey, String path) {
         String root = QuarantineTree.rootPath(siteKey) + "/";
         if (path == null || !path.startsWith(root)) {
             throw new IllegalArgumentException("Not a path of the quarantine tree of site " + siteKey + ": " + path);

@@ -26,13 +26,8 @@ const focusCancel = (footer: HTMLElement | null) => {
     requestAnimationFrame(() => footer?.querySelector<HTMLButtonElement>('[data-sel-role="quarantine-confirm-cancel"]')?.focus());
 };
 
-/**
- * The confirm dialog of Release, Reject and Download: a Moonstone Modal, an alert dialog named by its title and
- * described by its text. Cancel comes first and takes the first focus, so that Enter never confirms by accident.
- * Escape and a press outside cancel, except while a request that cannot be aborted runs: the confirm button then says
- * what runs and ignores a second press. The Modal returns the focus on close; the screen then moves it where the
- * operation left the page.
- */
+// Cancel comes first and takes the first focus, so that Enter never confirms by accident; Escape and a press outside
+// cancel, except while a request that cannot be aborted runs.
 export const ConfirmDialog = ({
     operation, subject, busy, failure, blocked = false, cancelWhileBusy = false, progress = '', onConfirm, onCancel
 }: ConfirmDialogProps) => {

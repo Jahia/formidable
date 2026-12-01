@@ -13,9 +13,12 @@ public class DownloadRefusedException extends Exception {
         NOT_ALLOWED("The file access does not allow a download of this file"),
         /** The submission is not in {@code needsReview}, or the bytes of the file were deleted. */
         NOT_IN_REVIEW("A file is downloaded only while its submission waits for a review"),
-        /** A run of the site, or another operation, holds the submission, or moved it during the read. */
+        /** A pass of the run, an operation or another download holds the site, or the submission moved meanwhile. */
         CONFLICT("The held submission is in use or changed: retry"),
-        /** The SHA-256 of the bytes differs from the one of the intake: the refusal is in the audit. */
+        /**
+         * The SHA-256 of the bytes differs from the one of the intake: the refusal is in the audit, or in an error line
+         * when its record cannot be written.
+         */
         INTEGRITY_FAILED("The bytes of the file changed since intake: the download is refused");
 
         private final String message;

@@ -12,7 +12,7 @@ import {
 } from '../quarantine.utils';
 import {Reason, StateChip, VerdictChip} from './Chips';
 import {DETAIL_ID} from './SubmissionsTable';
-import {safeName} from '../download';
+import {isolated, safeName} from '../download';
 
 interface ActionButtonsProps {
     allowedOperations: readonly string[];
@@ -67,7 +67,7 @@ type CheckRow = HeldFile['checks'][number];
 
 /** The download of the files of a submission, when the API allows it. */
 export interface FileDownloads {
-    /** Whether the submission lets the user download its files, as canAccessFiles says. */
+    /** Whether the screen offers downloads at all; the detail reads canAccessFiles of the submission itself. */
     allowed: boolean;
     /** True while an operation or a download runs: each button is inert then, and keeps its focus. */
     inert: boolean;
@@ -93,7 +93,7 @@ const FileChecks = ({file, name, downloadLabel, language, downloads}: FileChecks
     ];
     return (
         <div className="fmdbq-block" data-sel-role="quarantine-file">
-            {/* focusable from the code alone: the focus falls back here when the Download button is gone (F2) */}
+            {/* focusable from the code alone: the focus falls back here when the Download button is gone */}
             <Typography
                 component="h4"
                 variant="body"
@@ -176,7 +176,7 @@ const Audit = ({submission, language, titleId}: {submission: HeldDetail; languag
 
         const file = submission.files.find(one => one.item === record.item);
         const name = safeName(file?.name, record.item ?? '');
-        return t(record.reason ? 'quarantine.audit.downloadRefused' : 'quarantine.audit.download', {file: name});
+        return t(record.reason ? 'quarantine.audit.downloadRefused' : 'quarantine.audit.download', {file: isolated(name)});
     };
 
     // the audit has no identifier: its order is its key
@@ -247,11 +247,7 @@ const Decision = ({submission, language}: {submission: HeldDetail; language: str
     );
 };
 
-/**
- * Why a submission in review offers no Download button, as one plain sentence, not an alert: the download is off for
- * it, or the user lacks the role of the file access. Null when the buttons show, when the screen offers no download,
- * when the submission does not wait for a review, or when no file has its bytes. It never names a setting.
- */
+// a plain sentence, not an alert, that never names a setting
 function downloadNoteKey(submission: HeldDetail, downloads: FileDownloads | undefined): string | null {
     const waits = submission.state === 'NEEDS_REVIEW' && submission.files.some(file => file.bytesPresent);
     if (!downloads?.allowed || !waits || submission.canAccessFiles) {
@@ -261,10 +257,7 @@ function downloadNoteKey(submission: HeldDetail, downloads: FileDownloads | unde
     return submission.fileAccess === 'DOWNLOAD' ? 'quarantine.download.noRole' : 'quarantine.download.off';
 }
 
-/**
- * The accessible name of each Download button, by item: "Download <name>", with the position of the file when two
- * files of the submission share a name (F10).
- */
+/** The accessible name of each Download button, with the position of the file when two files share a name. */
 function downloadLabels(files: readonly HeldFile[], t: (key: string, options?: Record<string, unknown>) => string): Map<string, {name: string; label: string}> {
     const names = files.map(file => safeName(file.name, file.item));
     const labels = new Map<string, {name: string; label: string}>();
@@ -335,7 +328,11 @@ export const SubmissionDetail = ({submission, language, actions, downloads, chan
             <div>
                 <SectionTitle>{t('quarantine.detail.files')}</SectionTitle>
                 {submission.files.length === 0 && <Typography className="fmdbq-secondary">{t('quarantine.detail.noFiles')}</Typography>}
-                {downloadNote && <Typography className="fmdbq-secondary" data-sel-role="quarantine-download-off">{t(downloadNote)}</Typography>}
+                {downloadNote && (
+                    <Typography className="fmdbq-secondary" data-sel-role="quarantine-download-off" data-reason={downloadNote.split('.').pop()}>
+                        {t(downloadNote)}
+                    </Typography>
+                )}
                 {submission.files.map(file => (
                     <FileChecks
                         key={file.item}

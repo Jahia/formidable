@@ -30,10 +30,7 @@ const SITE = FORMIDABLE_TEST_SITE.key;
 const SITE_PATH = `/sites/${SITE}`;
 const QUARANTINE_PAGE = `/jahia/jcontent/${SITE}/en/apps/formidableQuarantine`;
 
-/**
- * The users of the spec: the manager holds the manager role alone; the reviewer holds it and the role of the file
- * access; the last one holds the role of the file access alone.
- */
+// the manager holds the manager role alone, the reviewer both roles, the last user the file access role alone
 const PASSWORD = 'quarFiles-Passw0rd!';
 const MANAGER = 'quarFilesManager';
 const REVIEWER = 'quarFilesReviewer';
@@ -130,10 +127,7 @@ const setSiteFileAccess = (value: 'none' | 'download' | null): void => {
 	});
 };
 
-/**
- * Sets the file access of the platform, and waits until the API answers it for the site, whose settings set none: the
- * configuration admin applies the edit after the provisioning call returns.
- */
+// the configuration admin applies the edit after the provisioning call returns: wait until the API answers it
 const setPlatformFileAccess = (value: 'none' | 'download', anyHeld: string): void => {
 	setQuarantineFileAccess(value);
 	const expected = value === 'download' ? 'DOWNLOAD' : 'NONE';
@@ -141,18 +135,14 @@ const setPlatformFileAccess = (value: 'none' | 'download', anyHeld: string): voi
 		{timeout: 30000, interval: 500, errorMsg: `The file access of the platform did not become ${value}`});
 };
 
-/**
- * The download of a held file and its file access (tests/scenarios/quarantine.md, Q55 to Q62). The file access of the
- * platform is a ceiling, none by default; a site and a form can only lower it. A download needs the manager and the
- * file permissions on the live site node, a submission in review and bytes whose SHA-256 is the one of the intake. It
- * writes an audit record with the user and the item, and its answer is an attachment that the browser never shows.
- */
+// tests/scenarios/quarantine.md, Q55 to Q62
 describe('Quarantine - 87 The file access and the download of a held file', () => {
 	useFormidableSite();
 
-	/** Three submissions in review of a form with no policy, and one of a form whose policy lowers the file access. */
+	/** Three submissions in review of a form with no policy, one of a form whose policy lowers, one whose policy says download. */
 	let held: string[];
 	let lowered: string;
+	let raised: string;
 
 	before(() => {
 		cy.login();
@@ -190,13 +180,30 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 				lowered = record.path;
 			});
 		});
+		createPublishedLiveFormPage('quarantine-files-raised', 'Quarantine files raised', fields(), undefined, undefined, {
+			mixins: ['fmdbmix:quarantine', 'fmdbqmix:quarantinePolicy'],
+			properties: [{name: 'fileAccess', value: 'download'}],
+			qualifiers: [getRemoteStubCheckNode()],
+			deferredActions: [getSaveToJcrActionNode()]
+		}).then(({formId}) => {
+			submitAsGuest(formId, textOf('raised'));
+			runQuarantine(formId).its('processed').should('have.length', 1);
+			readHeldSubmissions(formId).then(([record]) => {
+				expect(record.state, 'state of the raised form').to.eq('needsReview');
+				raised = record.path;
+			});
+		});
 	});
 
 	after(() => {
 		cy.logout();
 		cy.login();
 		setSiteFileAccess(null);
-		setQuarantineFileAccess('none');
+		if (held?.length) {
+			setPlatformFileAccess('none', held[0]);
+		} else {
+			setQuarantineFileAccess('none');
+		}
 		USERS.forEach(name => deleteUser(name));
 	});
 
@@ -211,16 +218,16 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 		download(held[0]).then(response => {
 			expect(response.status, 'status').to.eq(403);
 			expect(codeOf(response), 'code').to.eq('NOT_ALLOWED');
-			expect(String(response.body), 'no byte').to.not.contain('File access claim');
+			expect(JSON.stringify(response.body), 'no byte').to.not.contain('File access claim');
 		});
 
 		cy.visit(QUARANTINE_PAGE);
 		cy.get('[data-sel-role="quarantine-app"]', {timeout: 60000}).should('exist');
-		cy.get('[data-sel-role="quarantine-open"]').first().click();
+		cy.get(`[data-sel-role="quarantine-open"][data-id="${heldIdOf(held[0])}"]`).click();
 		cy.get('[data-sel-role="quarantine-file"]').should('exist');
 		cy.get('[data-sel-role="quarantine-download"]').should('not.exist');
-		// the detail says why, in plain text, and names no setting
-		cy.get('[data-sel-role="quarantine-download-off"]').should('have.text', 'File download is off for this submission.')
+		// the detail says why, in plain text
+		cy.get('[data-sel-role="quarantine-download-off"]').should('have.attr', 'data-reason', 'off')
 			.and('not.have.attr', 'role');
 		backToRoot();
 		readFileAccess(held[0]).then(read => {
@@ -245,7 +252,7 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 		cy.get(`[data-sel-role="quarantine-open"][data-id="${heldIdOf(held[0])}"]`).click();
 		cy.get('[data-sel-role="quarantine-file"]').should('exist');
 		cy.get('[data-sel-role="quarantine-download"]').should('not.exist');
-		cy.get('[data-sel-role="quarantine-download-off"]').should('have.text', 'You do not have the file access role.');
+		cy.get('[data-sel-role="quarantine-download-off"]').should('have.attr', 'data-reason', 'noRole');
 		cy.visit('/cms/logout', {failOnStatusCode: false});
 		asUser(FILES_ONLY);
 		download(held[0]).then(response => {
@@ -291,7 +298,7 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 		download(held[1]).then(response => {
 			expect(response.status, 'status').to.eq(422);
 			expect(codeOf(response), 'code').to.eq('INTEGRITY_FAILED');
-			expect(String(response.body), 'no byte').to.not.contain('Bytes written after intake');
+			expect(JSON.stringify(response.body), 'no byte').to.not.contain('Bytes written after intake');
 		});
 		asRoot();
 		readFileAccess(held[1]).then(read => {
@@ -311,7 +318,10 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 			expect(read?.submission?.fileAccess, 'the lowered form').to.eq('NONE');
 			expect(read?.submission?.canAccessFiles, 'the lowered form').to.eq(false);
 		});
-		download(lowered).its('status').should('eq', 403);
+		download(lowered).then(response => {
+			expect(response.status, 'status of the lowered form').to.eq(403);
+			expect(codeOf(response), 'code of the lowered form').to.eq('NOT_ALLOWED');
+		});
 		asRoot();
 		setSiteFileAccess('none');
 		asUser(REVIEWER);
@@ -330,30 +340,40 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 			expect(read?.submission?.canAccessFiles, 'the submission').to.eq(false);
 		});
 		download(held[2]).then(response => expect(codeOf(response), 'code').to.eq('NOT_ALLOWED'));
+		readFileAccess(raised).then(read => {
+			expect(read?.submission?.fileAccess, 'a form of download under a platform of none').to.eq('NONE');
+			expect(read?.submission?.canAccessFiles, 'the raised form').to.eq(false);
+		});
+		download(raised).then(response => expect(codeOf(response), 'code of the raised form').to.eq('NOT_ALLOWED'));
 		asRoot();
 		setSiteFileAccess(null);
-		readFileAccess(held[2]).then(read => {
+		[held[2], raised].forEach(path => readFileAccess(path).then(read => {
 			expect(read?.submission?.audit.map(record => record.operation), 'audit').to.deep.equal(['run']);
-		});
+		}));
 	});
 
 	it('Q61: a download in a shape that a cross-site page can forge is refused, and writes nothing', () => {
 		setPlatformFileAccess('download', held[2]);
 		asUser(REVIEWER);
+		const refused = (status: number, code: string | undefined, what: string) => (response: Cypress.Response<unknown>) => {
+			expect(response.status, `status of ${what}`).to.eq(status);
+			expect(codeOf(response), `code of ${what}`).to.eq(code);
+		};
 		// no header of the screen: a form or a simple fetch of another site
-		download(held[2], {Origin: SAME_ORIGIN, 'Content-Type': 'application/json'}).its('status').should('eq', 403);
+		download(held[2], {Origin: SAME_ORIGIN, 'Content-Type': 'application/json'}).then(refused(403, 'FORBIDDEN', 'no header'));
 		// a simple request with no preflight: text/plain, with the JSON inside
-		download(held[2], {...DOWNLOAD_HEADERS, 'Content-Type': 'text/plain;application/json'}).its('status').should('eq', 415);
+		download(held[2], {...DOWNLOAD_HEADERS, 'Content-Type': 'text/plain;application/json'})
+			.then(refused(415, 'UNSUPPORTED_MEDIA_TYPE', 'text/plain'));
 		cy.request({
 			method: 'POST', url: QUARANTINE_DOWNLOAD_PATH, form: true, failOnStatusCode: false,
 			body: {site: SITE, id: heldIdOf(held[2]), item: 'item0'}
-		}).its('status').should('be.within', 400, 499);
-		// the browser marks the request cross-site
-		download(held[2], {...DOWNLOAD_HEADERS, Origin: 'https://attacker.example', 'Sec-Fetch-Site': 'cross-site'})
-			.its('status').should('be.within', 400, 499);
-		// a GET, which a link of another site sends with the cookie
-		cy.request({method: 'GET', url: QUARANTINE_DOWNLOAD_PATH, failOnStatusCode: false}).its('status')
-			.should('be.within', 400, 499);
+		}).then(refused(403, 'FORBIDDEN', 'a form post'));
+		// another origin with every header of the screen: the API filter alone refuses it
+		download(held[2], {...DOWNLOAD_HEADERS, Origin: 'https://attacker.example'}).then(refused(403, 'FORBIDDEN', 'another origin'));
+		// this origin, but the browser marks the request cross-site: jahia-csrf-guard refuses it before the servlet does
+		download(held[2], {...DOWNLOAD_HEADERS, 'Sec-Fetch-Site': 'cross-site'}).its('status').should('eq', 403);
+		// a GET, which a link of another site sends with the cookie: the servlet has no GET
+		cy.request({method: 'GET', url: QUARANTINE_DOWNLOAD_PATH, failOnStatusCode: false}).its('status').should('eq', 405);
 		asRoot();
 		readFileAccess(held[2]).then(read => {
 			expect(read?.submission?.audit.map(record => record.operation), 'audit').to.deep.equal(['run']);
@@ -367,6 +387,9 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 	it('Q62: on the screen, a reviewer downloads a file after a warning, and the audit names the download', () => {
 		setPlatformFileAccess('download', held[0]);
 		asUser(REVIEWER);
+		const downloadsOf = (read: FileAccessAnswer['formidableQuarantine']): number =>
+			read?.submission?.audit.filter(record => record.operation === 'download' && record.user === REVIEWER && !record.reason).length ?? 0;
+		readFileAccess(held[0]).then(downloadsOf).as('downloadsBefore');
 		cy.intercept('POST', `**${QUARANTINE_DOWNLOAD_PATH}`).as('download');
 		cy.visit(QUARANTINE_PAGE);
 		cy.get('[data-sel-role="quarantine-app"]', {timeout: 60000}).should('exist');
@@ -387,6 +410,10 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 		cy.get('[data-sel-role="quarantine-status"]').should('contain.text', FILE_NAME);
 		cy.focused().should('have.attr', 'data-sel-role', 'quarantine-download');
 		cy.get('[data-sel-role="quarantine-audit"]').should('contain.text', FILE_NAME);
+		// the audit held a download of Q57 already: the screen adds one record
+		cy.get<number>('@downloadsBefore').then(before => {
+			readFileAccess(held[0]).then(downloadsOf).should('eq', before + 1);
+		});
 		backToRoot();
 	});
 });

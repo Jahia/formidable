@@ -14,10 +14,7 @@ export const QUARANTINE_MODULE_ID = 'formidable-test-module-quarantine';
  */
 export const QUARANTINE_MANAGER_ROLE = 'formidable-quarantine-manager';
 
-/**
- * The site role of formidable-quarantine that grants formidableQuarantineFileAccess alone: next to the manager role, it
- * lets a user download a held file in review, while the file access allows it.
- */
+/** The site role of formidable-quarantine that grants formidableQuarantineFileAccess alone, next to the manager role. */
 export const QUARANTINE_FILE_ACCESS_ROLE = 'formidable-quarantine-file-access';
 
 /**

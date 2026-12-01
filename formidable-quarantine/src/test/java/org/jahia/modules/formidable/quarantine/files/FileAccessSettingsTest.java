@@ -10,10 +10,13 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * The file access of a site and of a form: the platform value is the ceiling, a lower value of the site or of the form
- * applies, a higher one is ignored, and a setting that cannot be read or is no value fails closed.
+ * applies, a higher one is ignored, a stored value that is no value reads as none, and a setting that cannot be read
+ * is a failure.
  */
 class FileAccessSettingsTest {
 
@@ -121,12 +124,38 @@ class FileAccessSettingsTest {
     }
 
     @Test
-    void aSettingThatCannotBeReadFailsClosed() {
+    void aSettingThatCannotBeReadIsAFailureAndNeverAValue() {
         FileAccessSettings settings = settings(DOWNLOAD);
         levels.failing = true;
 
-        assertEquals(FileAccess.NONE, settings.ofSite(SITE));
-        assertEquals(FileAccess.NONE, settings.ofForm(SITE, FORM));
+        IllegalStateException ofSite = assertThrows(IllegalStateException.class, () -> settings.ofSite(SITE));
+        IllegalStateException ofForm = assertThrows(IllegalStateException.class, () -> settings.ofForm(SITE, FORM));
+        IllegalStateException formAlone = assertThrows(IllegalStateException.class,
+                () -> settings.ofForm(SITE, FORM, FileAccess.DOWNLOAD));
+
+        for (IllegalStateException failure : List.of(ofSite, ofForm, formAlone)) {
+            assertFalse(failure.getMessage().contains(DOWN), "the message of the repository stays in the cause");
+            assertEquals(RepositoryException.class, failure.getCause().getClass());
+        }
+    }
+
+    @Test
+    void theFormAloneReadsNoSiteSettingAndKeepsTheSiteValue() {
+        FileAccessSettings settings = settings(DOWNLOAD);
+        levels.form = Optional.of(DOWNLOAD);
+
+        assertEquals(FileAccess.NONE, settings.ofForm(SITE, FORM, FileAccess.NONE), "a form cannot raise its site");
+        assertEquals(FileAccess.DOWNLOAD, settings.ofForm(SITE, FORM, FileAccess.DOWNLOAD));
+        assertEquals(List.of("form " + FORM), levels.reads, "the site value read once is not read again");
+    }
+
+    @Test
+    void theFormAloneUnderAPlatformOfNoneReadsNothing() {
+        FileAccessSettings settings = settings(NONE);
+        levels.form = Optional.of(DOWNLOAD);
+
+        assertEquals(FileAccess.NONE, settings.ofForm(SITE, FORM, FileAccess.DOWNLOAD), "the platform is the ceiling");
+        assertEquals(List.of(), levels.reads);
     }
 
     @Test

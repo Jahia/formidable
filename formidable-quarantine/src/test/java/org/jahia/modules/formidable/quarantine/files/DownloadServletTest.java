@@ -12,6 +12,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringReader;
 import java.io.StringWriter;
@@ -21,6 +22,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -30,7 +32,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The servlet of the download: the three controls against a forged request before the body is read, the body, the
+ * The servlet of the download: the four controls against a forged request before the body is read, the body, the
  * headers of the file, and the status and code of each refusal, with no value of a submission in an answer.
  */
 class DownloadServletTest {
@@ -45,6 +47,8 @@ class DownloadServletTest {
     private static final byte[] BYTES = "the bytes of the file".getBytes(StandardCharsets.UTF_8);
     /** A file name of the submitter: a value that no answer of a refusal may quote. */
     private static final String FILE_NAME = "claim.pdf";
+    /** A message of a failure that quotes that value. */
+    private static final String QUOTING_MESSAGE = "Could not read " + FILE_NAME;
     private static final String UNSUPPORTED = "UNSUPPORTED_MEDIA_TYPE";
     private static final String ERROR = "error";
 
@@ -108,6 +112,12 @@ class DownloadServletTest {
         verify(resp).setHeader("Cache-Control", "no-store");
     }
 
+    /** A request that a control refuses: refused as {@link #assertRefusedBefore}, and its body never read. */
+    private void assertRefusedBeforeTheBody(int status, String code) throws Exception {
+        assertRefusedBefore(status, code);
+        verify(req, never()).getReader();
+    }
+
     @Test
     void theFileIsSentAsAnAttachmentThatTheBrowserNeitherSniffsNorStoresNorRuns() throws Exception {
         when(downloads.download(SITE, ID, ITEM)).thenReturn(new Download(FILE_NAME, BYTES));
@@ -128,7 +138,7 @@ class DownloadServletTest {
     void aRequestThatTheApiFilterDoesNotAdmitIsRefused() throws Exception {
         when(permissions.hasPermission(anyMap())).thenReturn(false);
 
-        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
+        assertRefusedBeforeTheBody(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
         verify(permissions).hasPermission(Map.of("api", DownloadServlet.API));
     }
 
@@ -136,28 +146,28 @@ class DownloadServletTest {
     void aRequestWithoutTheHeaderOfTheScreenIsRefused() throws Exception {
         when(req.getHeader(DownloadServlet.HEADER)).thenReturn(null);
 
-        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
+        assertRefusedBeforeTheBody(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
     }
 
     @Test
     void aRequestWithAnotherValueOfTheHeaderIsRefused() throws Exception {
         when(req.getHeader(DownloadServlet.HEADER)).thenReturn("XMLHttpRequest");
 
-        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
+        assertRefusedBeforeTheBody(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
     }
 
     @Test
     void aCrossSiteRequestIsRefused() throws Exception {
         when(req.getHeader(DownloadServlet.FETCH_SITE)).thenReturn("cross-site");
 
-        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
+        assertRefusedBeforeTheBody(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
     }
 
     @Test
     void aRequestOfASiblingSiteIsRefused() throws Exception {
         when(req.getHeader(DownloadServlet.FETCH_SITE)).thenReturn("same-site");
 
-        assertRefusedBefore(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
+        assertRefusedBeforeTheBody(HttpServletResponse.SC_FORBIDDEN, DownloadServlet.FORBIDDEN);
     }
 
     @Test
@@ -174,7 +184,7 @@ class DownloadServletTest {
     void aFormPostIsRefused() throws Exception {
         when(req.getContentType()).thenReturn("application/x-www-form-urlencoded");
 
-        assertRefusedBefore(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED);
+        assertRefusedBeforeTheBody(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED);
     }
 
     @Test
@@ -182,14 +192,14 @@ class DownloadServletTest {
         // a browser sends text/plain;application/json cross-site with no preflight: its essence is text/plain
         when(req.getContentType()).thenReturn("text/plain;application/json");
 
-        assertRefusedBefore(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED);
+        assertRefusedBeforeTheBody(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED);
     }
 
     @Test
     void aRequestWithNoMediaTypeIsRefused() throws Exception {
         when(req.getContentType()).thenReturn(null);
 
-        assertRefusedBefore(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED);
+        assertRefusedBeforeTheBody(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED);
     }
 
     @Test
@@ -257,7 +267,7 @@ class DownloadServletTest {
 
     @Test
     void aFailureOfTheRepositoryAnswersAFixedMessage() throws Exception {
-        when(downloads.download(SITE, ID, ITEM)).thenThrow(new QuarantineStoreException("Could not read " + FILE_NAME));
+        when(downloads.download(SITE, ID, ITEM)).thenThrow(new QuarantineStoreException(QUOTING_MESSAGE));
 
         servlet.doPost(req, resp);
 
@@ -265,5 +275,45 @@ class DownloadServletTest {
         assertEquals(DownloadServlet.FAILED_CODE, answer().getString(DownloadServlet.CODE));
         assertEquals(DownloadServlet.FAILED, answer().getString(ERROR));
         assertEquals(0, sent.size());
+    }
+
+    @Test
+    void anyOtherFailureAnswersTheFixedMessageAndNamesNoValue() throws Exception {
+        IllegalStateException failure = new IllegalStateException(QUOTING_MESSAGE,
+                new IllegalArgumentException(FILE_NAME));
+        when(downloads.download(SITE, ID, ITEM)).thenThrow(failure);
+
+        servlet.doPost(req, resp);
+
+        verify(resp).setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertEquals(DownloadServlet.FAILED_CODE, answer().getString(DownloadServlet.CODE));
+        assertEquals(DownloadServlet.FAILED, answer().getString(ERROR));
+        assertFalse(written.toString().contains(FILE_NAME));
+        assertEquals(0, sent.size());
+    }
+
+    @Test
+    void theLogLineOfAFailureNamesItsClassesAndItsFrameAndNoMessage() {
+        IllegalStateException failure = new IllegalStateException(QUOTING_MESSAGE,
+                new IllegalArgumentException(FILE_NAME));
+
+        String where = DownloadServlet.where(failure);
+
+        assertFalse(where.contains(FILE_NAME), where);
+        assertTrue(where.startsWith(IllegalStateException.class.getName() + " caused by "
+                + IllegalArgumentException.class.getName() + " at " + DownloadServletTest.class.getName()), where);
+    }
+
+    @Test
+    void aClientThatGoesAwayWhileTheFileIsSentGetsNoSecondAnswer() throws Exception {
+        when(downloads.download(SITE, ID, ITEM)).thenReturn(new Download(FILE_NAME, BYTES));
+        when(resp.getOutputStream()).thenThrow(new IOException("Broken pipe"));
+        when(resp.isCommitted()).thenReturn(true);
+
+        servlet.doPost(req, resp);
+
+        verify(resp).setStatus(HttpServletResponse.SC_OK);
+        verify(resp, never()).setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertEquals("", written.toString(), "a committed answer gets no refusal");
     }
 }

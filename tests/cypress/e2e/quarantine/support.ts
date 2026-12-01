@@ -78,10 +78,7 @@ const editConfiguration = (pid: string, properties: Record<string, string>): Cyp
 export const setDevelopmentForwardTargets = (enabled: boolean): Cypress.Chainable =>
 	editConfiguration('org.jahia.modules.formidable.formActions', {enableDevForwardTargets: String(enabled)});
 
-/**
- * The file access of the platform, the ceiling of every site and form: none by default. The configuration admin
- * applies the edit after the call returns: a caller waits for its effect.
- */
+/** The file access of the platform, none by default: the configuration admin applies it after the call returns. */
 export const setQuarantineFileAccess = (fileAccess: 'none' | 'download'): Cypress.Chainable =>
 	editConfiguration('org.jahia.modules.formidable.quarantine.files', {fileAccess});
 
