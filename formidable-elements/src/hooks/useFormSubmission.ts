@@ -9,7 +9,8 @@ import {type CaptchaHandle} from '~/components/Form/Captcha.client';
 
 interface SubmissionLabels {
 	captchaRequired: string;
-	errorCode: string;
+	/** The whole code line, separator included: French puts a space before the colon. */
+	errorCode: (code: string) => string;
 	actionsProgress: (completed: number, total: number) => string;
 	maintenanceUnavailable: string;
 }
@@ -475,7 +476,7 @@ export function useFormSubmission({
 		const base = interpolatedErrorMessage || 'An error occurred while submitting the form.';
 		const details: string[] = [];
 		if (errorCode) {
-			details.push(`${labels.errorCode}: ${errorCode}`);
+			details.push(labels.errorCode(errorCode));
 		}
 		if (actionsProgress) {
 			details.push(labels.actionsProgress(actionsProgress.completed, actionsProgress.total));
