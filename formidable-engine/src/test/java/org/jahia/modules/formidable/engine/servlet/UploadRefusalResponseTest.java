@@ -82,8 +82,10 @@ class UploadRefusalResponseTest {
     private static Answer post(FormSubmitServlet servlet, HttpServletRequest req) throws Exception {
         HttpServletResponse response = mock(HttpServletResponse.class);
         StringWriter out = new StringWriter();
-        when(response.getWriter()).thenReturn(new PrintWriter(out));
-        servlet.doPost(req, response);
+        try (PrintWriter writer = new PrintWriter(out)) {
+            when(response.getWriter()).thenReturn(writer);
+            servlet.doPost(req, response);
+        }
         ArgumentCaptor<Integer> status = ArgumentCaptor.forClass(Integer.class);
         verify(response, atLeastOnce()).setStatus(status.capture());
         // read back from the text the browser receives, so that numbers compare as parsed
@@ -200,10 +202,14 @@ class UploadRefusalResponseTest {
     void theAnswerTellsTheBrowserNotToSniffItsType() throws Exception {
         UploadsConfigService limits = UploadBodies.limits(FILE_LIMIT, REQUEST_LIMIT, 2, "txt");
         HttpServletResponse response = mock(HttpServletResponse.class);
-        when(response.getWriter()).thenReturn(new PrintWriter(new StringWriter()));
+        HttpServletRequest refused = UploadBodies.declared(UploadBodies.body().file(DOCUMENT, "a.exe", UploadBodies.PDF).end());
+        FormSubmitServlet servlet = servlet(limits,
+                (request, uploads, metadata) -> FormDataParser.parseAll(request, uploads, metadata, FilenameUtils::getName));
 
-        servlet(limits, (request, uploads, metadata) -> FormDataParser.parseAll(request, uploads, metadata, FilenameUtils::getName))
-                .doPost(UploadBodies.declared(UploadBodies.body().file(DOCUMENT, "a.exe", UploadBodies.PDF).end()), response);
+        try (PrintWriter writer = new PrintWriter(new StringWriter())) {
+            when(response.getWriter()).thenReturn(writer);
+            servlet.doPost(refused, response);
+        }
 
         verify(response).setHeader("X-Content-Type-Options", "nosniff");
     }

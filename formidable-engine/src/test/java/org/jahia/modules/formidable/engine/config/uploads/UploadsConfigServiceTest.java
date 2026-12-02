@@ -101,8 +101,8 @@ class UploadsConfigServiceTest {
         // Verifies the start line under 1 MB, which a division into megabytes printed as 0MB.
         PrintStream previous = System.err;
         ByteArrayOutputStream captured = new ByteArrayOutputStream();
-        System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
-        try {
+        try (PrintStream capture = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
+            System.setErr(capture);
             activated(Map.of("uploadMaxFileSizeBytes", 524_288L, "uploadMaxRequestSizeBytes", 786_432L, "uploadMaxFileCount", 4));
         } finally {
             System.setErr(previous);
