@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.mockito.ArgumentCaptor;
 
+import javax.jcr.RepositoryException;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -115,13 +116,50 @@ class SendEmailContentAttachmentLimitTest {
     }
 
     @Test
-    void noLanguageAtAllGivesTheEnglishLine() throws Exception {
-        Sent sent = sendWith(null, null, new SubmittedFile(FIELD, BIG, PDF, new byte[16]));
+    void noLanguageAtAllGivesTheEnglishLineAndNeverTheServerLanguage() throws Exception {
+        Locale serverLocale = Locale.getDefault();
+        Locale.setDefault(Locale.FRENCH);
+        try {
+            Sent sent = sendWith(null, null, new SubmittedFile(FIELD, BIG, PDF, new byte[16]));
+
+            assertTrue(sent.message().getTextBody().contains(BIG_IN_ENGLISH), sent.message().getTextBody());
+        } finally {
+            Locale.setDefault(serverLocale);
+        }
+    }
+
+    @Test
+    void anActionSessionThatCannotBeReadGivesTheEnglishLineAndAWarning() throws Exception {
+        Sent sent = sendWithActionSession(null, actionNode -> when(actionNode.getSession()).thenThrow(new RepositoryException("closed")),
+                new SubmittedFile(FIELD, BIG, PDF, new byte[16]));
 
         assertTrue(sent.message().getTextBody().contains(BIG_IN_ENGLISH), sent.message().getTextBody());
+        assertTrue(sent.log().contains("WARN") && sent.log().contains("Could not read the language of the session of action node '"
+                + ACTION_PATH + "'"), sent.log());
+    }
+
+    @Test
+    void anActionSessionThatCannotBeReadWarnsNothingWhenNoFileIsLeftOut() throws Exception {
+        Sent sent = sendWithActionSession(null, actionNode -> when(actionNode.getSession()).thenThrow(new RepositoryException("closed")),
+                new SubmittedFile(FIELD, CV, PDF, new byte[] {1}));
+
+        assertFalse(sent.log().contains(WARN), sent.log());
+    }
+
+    @Test
+    void aLeftOutFileWithNoNameStillSendsTheEmail() throws Exception {
+        Sent sent = send(Locale.ENGLISH, new SubmittedFile(FIELD, null, PDF, new byte[16]));
+
+        assertTrue(sent.message().getTextBody().contains("The file \"\" " + NOT_ATTACHED), sent.message().getTextBody());
     }
 
     private record Sent(MailMessage message, String log) {
+    }
+
+    /** How a test stubs the session of the action node. */
+    @FunctionalInterface
+    private interface ActionSessionStub {
+        void stub(JCRNodeWrapper actionNode) throws Exception;
     }
 
     private static Sent send(Locale locale, SubmittedFile... files) throws Exception {
@@ -133,6 +171,13 @@ class SendEmailContentAttachmentLimitTest {
      * after release; the action node's own session is in {@code actionLocale}.
      */
     private static Sent sendWith(Locale visitorLocale, Locale actionLocale, SubmittedFile... files) throws Exception {
+        JCRSessionWrapper actionSession = mock(JCRSessionWrapper.class);
+        when(actionSession.getLocale()).thenReturn(actionLocale);
+        return sendWithActionSession(visitorLocale, actionNode -> when(actionNode.getSession()).thenReturn(actionSession), files);
+    }
+
+    private static Sent sendWithActionSession(Locale visitorLocale, ActionSessionStub actionSession, SubmittedFile... files)
+            throws Exception {
         MailService mailService = mock(MailService.class);
         when(mailService.isEnabled()).thenReturn(true);
         UploadsConfigService config = mock(UploadsConfigService.class);
@@ -143,9 +188,7 @@ class SendEmailContentAttachmentLimitTest {
             when(session.getLocale()).thenReturn(visitorLocale);
         }
         JCRNodeWrapper actionNode = actionNode();
-        JCRSessionWrapper actionSession = mock(JCRSessionWrapper.class);
-        when(actionSession.getLocale()).thenReturn(actionLocale);
-        when(actionNode.getSession()).thenReturn(actionSession);
+        actionSession.stub(actionNode);
 
         SendEmailContentFormAction action = new SendEmailContentFormAction();
         action.bindMailService(mailService);

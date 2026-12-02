@@ -121,7 +121,7 @@ public class SendEmailContentFormAction implements FormAction {
             message.setAttachments(attachments.attached());
             notAttached = attachments.leftOutNames();
         }
-        Locale locale = submissionLocale(actionNode, session);
+        Locale locale = notAttached.isEmpty() ? null : submissionLocale(actionNode, session);
         message.setTextBody(buildTextBody(subject, parameters, notAttachedLines(notAttached, locale, FieldEscaper::plainText)));
         message.setHtmlBody(buildHtmlBody(subject, parameters, notAttachedLines(notAttached, locale, FieldEscaper::html)));
 
@@ -216,13 +216,14 @@ public class SendEmailContentFormAction implements FormAction {
         String template = FieldActionDispatcher.bundleText(NOT_ATTACHED_KEY, locale, NOT_ATTACHED_TEXT);
         return fileNames.stream()
                 .map(name -> escaper.apply(TemplateInterpolator.interpolate(
-                        template, Map.of(NOT_ATTACHED_PLACEHOLDER, List.of(name)), FieldEscaper::plainText)))
+                        template, Map.of(NOT_ATTACHED_PLACEHOLDER, List.of(FieldEscaper.plainText(name))), FieldEscaper::plainText)))
                 .toList();
     }
 
     /**
-     * The language of the submission: the visitor's session in a request, else the session of the action node, which the
-     * engine opens in that language, after release too. Null when neither has one, which gives the English line.
+     * The language of the submission: the language of the visitor's session when the engine hands one, in a request; else
+     * the language of the session of the action node, which the engine opens in the submission's language, after release
+     * too. Null when the session that is read has no language or cannot be read, which gives the English line.
      */
     private static Locale submissionLocale(JCRNodeWrapper actionNode, JCRSessionWrapper session) {
         if (session != null) {
@@ -232,8 +233,9 @@ public class SendEmailContentFormAction implements FormAction {
             JCRSessionWrapper actionSession = actionNode.getSession();
             return actionSession == null ? null : actionSession.getLocale();
         } catch (RepositoryException e) {
-            if (log.isDebugEnabled()) {
-                log.debug("Could not read the language of the session of action node '{}': {}", actionNode.getPath(), e.getMessage());
+            if (log.isWarnEnabled()) {
+                log.warn("Could not read the language of the session of action node '{}', so a line about a file left out of "
+                        + "the e-mail is in English: {}", actionNode.getPath(), e.getMessage());
             }
             return null;
         }
