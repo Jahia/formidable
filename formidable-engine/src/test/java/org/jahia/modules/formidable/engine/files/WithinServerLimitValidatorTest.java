@@ -25,7 +25,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** The save check of a file field's limits: above zero, at most the server's, and a message that names the server's. */
+/** The save check of a file field's limits: at least one byte or one file, at most the server's, and a message that names the server's. */
 class WithinServerLimitValidatorTest {
 
     private static final long SERVER_BYTES = 10 * FileFieldLimits.BYTES_PER_MB;
@@ -103,6 +103,17 @@ class WithinServerLimitValidatorTest {
 
         assertFalse(validator(WithinServerLimit.Limit.FILE_COUNT, SERVER).isValid(11L, context));
         verify(context).buildConstraintViolationWithTemplate(WithinServerLimitValidator.COUNT_KEY + "|fr|10");
+    }
+
+    @Test
+    void aRefusalWithNoEditorLocaleIsInEnglish() {
+        ConstraintValidatorContext context = context();
+        WithinServerLimitValidator noLocale = new WithinServerLimitValidator(() -> SERVER,
+                (key, locale, shown) -> key + "|" + locale + "|" + shown, () -> null);
+        noLocale.initialize(annotation(WithinServerLimit.Limit.FILE_COUNT));
+
+        assertFalse(noLocale.isValid(11L, context));
+        verify(context).buildConstraintViolationWithTemplate(WithinServerLimitValidator.COUNT_KEY + "|en|10");
     }
 
     @Test

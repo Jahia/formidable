@@ -16,6 +16,7 @@ import java.math.RoundingMode;
 import java.text.NumberFormat;
 import java.util.Locale;
 import java.util.MissingResourceException;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
@@ -77,7 +78,7 @@ public class WithinServerLimitValidator implements ConstraintValidator<WithinSer
         if (within(limit, value, server)) {
             return true;
         }
-        Locale locale = editorLocale.get();
+        Locale locale = Objects.requireNonNullElse(editorLocale.get(), Locale.ENGLISH);
         String text = messages.message(messageKey(limit), locale, shownLimit(limit, server, locale));
         context.disableDefaultConstraintViolation();
         context.buildConstraintViolationWithTemplate(text).addConstraintViolation();
@@ -107,7 +108,7 @@ public class WithinServerLimitValidator implements ConstraintValidator<WithinSer
      * that the value shown is one the save accepts.
      */
     static String shownLimit(WithinServerLimit.Limit limit, ServerLimits server, Locale locale) {
-        NumberFormat format = NumberFormat.getNumberInstance(locale == null ? Locale.ENGLISH : locale);
+        NumberFormat format = NumberFormat.getNumberInstance(locale);
         return switch (limit) {
             case FILE_COUNT -> format.format(server.files());
             case FILE_SIZE -> {
@@ -142,7 +143,7 @@ public class WithinServerLimitValidator implements ConstraintValidator<WithinSer
         } catch (MissingResourceException e) {
             log.warn("No message for {} in {}: the English one is used", key, locale, e);
             return SIZE_KEY.equals(key)
-                    ? "Enter a size above 0 and up to " + shownLimit
+                    ? "Enter a size of at least 0.000001 and up to " + shownLimit
                     + " MB, the server limit, or leave the field empty to use the server limit."
                     : "Enter a number from 1 to " + shownLimit
                     + ", the server limit of files in a form, or leave the field empty to use the server limit.";

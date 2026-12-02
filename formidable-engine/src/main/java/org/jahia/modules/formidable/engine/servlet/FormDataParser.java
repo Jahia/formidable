@@ -602,7 +602,7 @@ public class FormDataParser {
     /**
      * Counts one file of a field. Refuses the request once it carries more files than {@code uploadMaxFileCount}, then
      * once the field carries more than its effective limit ({@link FileFieldLimits}): the request limit first, so a
-     * field without a lower limit of its own gets {@code FMDB-021}, never {@code FMDB-020}.
+     * field whose effective count is {@code uploadMaxFileCount} gets {@code FMDB-021}, never {@code FMDB-020}.
      */
     private static void countFile(String field, PartContext context) throws ParseException {
         FileCounts counts = context.counts();

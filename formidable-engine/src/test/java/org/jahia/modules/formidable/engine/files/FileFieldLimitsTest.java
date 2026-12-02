@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
+import javax.jcr.nodetype.ItemDefinition;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -101,5 +102,21 @@ class FileFieldLimitsTest {
         assertTrue(FileFieldLimits.namesMultiple(FileFieldLimits.MULTIPLE));
         assertFalse(FileFieldLimits.namesMultiple("*"));
         assertFalse(FileFieldLimits.namesMultiple(null));
+    }
+
+    @Test
+    void aFieldWithoutTheMultipleValueReadsTheDefinitionJahiaAnswers() throws Exception {
+        JCRNodeWrapper field = mock(JCRNodeWrapper.class);
+
+        assertEquals(new FileFieldLimits(null, null, false),
+                FileFieldLimits.of(field, answering(FileFieldLimits.MULTIPLE)));
+        assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field, answering("*")));
+        assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field, name -> null));
+    }
+
+    private static FileFieldLimits.DefinitionLookup answering(String definitionName) {
+        ItemDefinition definition = mock(ItemDefinition.class);
+        when(definition.getName()).thenReturn(definitionName);
+        return name -> FileFieldLimits.MULTIPLE.equals(name) ? definition : null;
     }
 }

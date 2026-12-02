@@ -1,7 +1,8 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {fileLimitsOf, UPLOAD_LIMITS_SERVICE, type UploadLimitsServiceLike} from './fileLimits.server';
 
-const field = {name: 'attachments'};
+const FIELD_PATH = '/sites/acme/contents/form/fields/attachments';
+const field = {getPath: () => FIELD_PATH};
 
 describe('fileLimitsOf', () => {
 	afterEach(() => {
@@ -26,6 +27,7 @@ describe('fileLimitsOf', () => {
 
 		expect(fileLimitsOf(field, () => null)).toEqual({});
 		expect(warn).toHaveBeenCalledOnce();
+		expect(warn.mock.calls[0][0]).toContain(FIELD_PATH);
 	});
 
 	it('hands no limits when the engine fails, and logs the error', () => {
@@ -39,5 +41,6 @@ describe('fileLimitsOf', () => {
 
 		expect(fileLimitsOf(field, () => failing)).toEqual({});
 		expect(error).toHaveBeenCalledOnce();
+		expect(error.mock.calls[0][0]).toContain(FIELD_PATH);
 	});
 });

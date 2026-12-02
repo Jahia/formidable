@@ -13,6 +13,14 @@ export interface UploadLimitsServiceLike {
 	maxFiles(field: unknown): number;
 }
 
+const pathOf = (field: unknown): string => {
+	try {
+		return String((field as {getPath: () => string}).getPath());
+	} catch {
+		return "(unknown path)";
+	}
+};
+
 /**
  * @param getService the modules library's `server.osgi.getService`, passed in so that this module stays free of it
  */
@@ -20,7 +28,7 @@ export const fileLimitsOf = (field: unknown, getService: (name: string) => unkno
 	try {
 		const service = getService(UPLOAD_LIMITS_SERVICE) as UploadLimitsServiceLike | null | undefined;
 		if (!service) {
-			console.warn("[Formidable] The engine's UploadLimitsService is not available: the file field gets no limits");
+			console.warn(`[Formidable] The engine's UploadLimitsService is not available: the file field ${pathOf(field)} gets no limits`);
 			return {};
 		}
 		return {
@@ -28,7 +36,7 @@ export const fileLimitsOf = (field: unknown, getService: (name: string) => unkno
 			maxFiles: Number(service.maxFiles(field))
 		};
 	} catch (error) {
-		console.error("[Formidable] Could not read the upload limits of a file field", error);
+		console.error(`[Formidable] Could not read the upload limits of the file field ${pathOf(field)}`, error);
 		return {};
 	}
 };

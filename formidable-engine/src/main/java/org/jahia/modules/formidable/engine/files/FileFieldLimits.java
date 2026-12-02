@@ -1,9 +1,8 @@
 package org.jahia.modules.formidable.engine.files;
 
 import org.jahia.services.content.JCRNodeWrapper;
-import org.jahia.services.content.nodetypes.ExtendedPropertyDefinition;
-
 import javax.jcr.RepositoryException;
+import javax.jcr.nodetype.ItemDefinition;
 
 /**
  * The upload limits an editor sets on a file field, and the one place that turns them into the field's effective
@@ -70,10 +69,21 @@ public record FileFieldLimits(Double maxFileSizeMb, Long maxFiles, boolean multi
      * has no such setting.
      */
     public static FileFieldLimits of(JCRNodeWrapper field) throws RepositoryException {
+        return of(field, field::getApplicablePropertyDefinition);
+    }
+
+    /** The definition Jahia answers for a property name, or null. */
+    @FunctionalInterface
+    interface DefinitionLookup {
+        ItemDefinition definitionOf(String propertyName) throws RepositoryException;
+    }
+
+    /** {@link #of(JCRNodeWrapper)}, with the definitions of the field's type: the tests' seam. */
+    static FileFieldLimits of(JCRNodeWrapper field, DefinitionLookup definitions) throws RepositoryException {
         if (field.hasProperty(MULTIPLE)) {
             return of(field, true);
         }
-        ExtendedPropertyDefinition definition = field.getApplicablePropertyDefinition(MULTIPLE);
+        ItemDefinition definition = definitions.definitionOf(MULTIPLE);
         return of(field, namesMultiple(definition != null ? definition.getName() : null));
     }
 
