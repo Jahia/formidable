@@ -9,7 +9,7 @@
 		"ignoredMultipleInvalidFiles": "Files {{invalidFormats}} were ignored. Allowed formats: {{allowedTypes}}.",
 		"noAcceptedType": "This field accepts no file.",
 		"fileTooLarge": "The file \"{{name}}\" is too large. The maximum size is {{limit}}.",
-		"fileTooLargeUnnamed": "A file is too large. The maximum size is {{limit}}.",
+		"fileTypeRefused": "The type of the file \"{{name}}\" is not allowed. Allowed formats: {{allowedTypes}}.",
 		"tooManyFiles_one": "You can add {{count}} file at most to this field.",
 		"tooManyFiles_other": "You can add {{count}} files at most to this field.",
 		"notAdded_one": "{{count}} file was not added:",

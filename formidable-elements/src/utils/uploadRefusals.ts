@@ -1,4 +1,4 @@
-import {extensionFromName, formatByteLimit} from '~/components/Input/File/fileSelection';
+import {formatByteLimit} from '~/components/Input/File/fileSelection';
 import {fieldControlsOf, type FormControl} from './fieldActionMessages';
 import {showFieldError} from './validationUtils';
 
@@ -20,8 +20,11 @@ export interface UploadRefusalLabels {
 	fileTooLarge: (name: string, limit: string) => string;
 	/** FMDB-020: more files than the field takes. */
 	fieldTooManyFiles: (max: number) => string;
-	/** FMDB-010 on a file: the field's type message, from the refused extension and the formats the field shows. */
-	fileType: (invalidFormat: string, allowedFormats: string) => string;
+	/**
+	 * FMDB-010 on a file: its type is refused, by its content or by its last extension, so the message names the file,
+	 * with the formats the field shows (empty when the field accepts none).
+	 */
+	fileType: (name: string, allowedFormats: string) => string;
 	/** FMDB-021: more files than the request takes. */
 	requestTooManyFiles: (max: number) => string;
 	/** FMDB-003: the request over its size limit. */
@@ -103,7 +106,7 @@ export const uploadRefusalMessage = (
 			const control = fileControlOf(form, upload?.field);
 			if (!control || !upload?.fileName) return null;
 			const allowedFormats = control.dataset.fmdbAllowedFormats ?? '';
-			return {text: labels.fileType(`"${extensionFromName(upload.fileName)}"`, allowedFormats), control};
+			return {text: labels.fileType(upload.fileName, allowedFormats), control};
 		}
 		default:
 			return null;

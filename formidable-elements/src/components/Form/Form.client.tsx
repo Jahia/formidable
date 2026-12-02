@@ -210,9 +210,9 @@ export default function Form({
 			upload: {
 				fileTooLarge: (name, limit) => tFile('fileTooLarge', {name, limit, interpolation: {escapeValue: false}}),
 				fieldTooManyFiles: max => tFile('tooManyFiles', {count: max}),
-				fileType: (invalidFormats, allowedTypes) => allowedTypes === ''
+				fileType: (name, allowedTypes) => allowedTypes === ''
 					? tFile('noAcceptedType')
-					: tFile('singleInvalidFile', {invalidFormats, allowedTypes, interpolation: {escapeValue: false}}),
+					: tFile('fileTypeRefused', {name, allowedTypes, interpolation: {escapeValue: false}}),
 				requestTooManyFiles: max => t('uploadTooManyFiles', {count: max}),
 				requestTooLarge: t('uploadRequestTooLarge'),
 				tooMuchData: t('uploadTooManyParts'),

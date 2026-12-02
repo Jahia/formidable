@@ -65,7 +65,7 @@ const labels = {
 	upload: {
 		fileTooLarge: (name: string, limit: string) => `The file "${name}" is too large. The maximum size is ${limit}.`,
 		fieldTooManyFiles: (max: number) => `You can add ${max} files at most to this field.`,
-		fileType: (invalidFormats: string, allowedTypes: string) => `File ${invalidFormats} is not allowed. Allowed formats: ${allowedTypes}.`,
+		fileType: (name: string, allowedTypes: string) => `The type of the file "${name}" is not allowed. Allowed formats: ${allowedTypes}.`,
 		requestTooManyFiles: (max: number) => `Too many files. You can send ${max} files at most.`,
 		requestTooLarge: 'The files are too large together. Send smaller or fewer files.',
 		tooMuchData: 'The form sent too much data.',
@@ -620,7 +620,9 @@ describe('useFormSubmission: an upload refusal', () => {
 	it.each([
 		['FMDB-019', 413, {field: 'document', fileName: 'report.pdf', maxBytes: 2_621_440}, 'The file "report.pdf" is too large. The maximum size is 2.5 MB.'],
 		['FMDB-020', 400, {field: 'document', maxFiles: 2}, 'You can add 2 files at most to this field.'],
-		['FMDB-010', 400, {field: 'document', fileName: 'test.pdf.exe'}, 'File ".exe" is not allowed. Allowed formats: ".pdf".'],
+		['FMDB-010', 400, {field: 'document', fileName: 'test.pdf.exe'}, 'The type of the file "test.pdf.exe" is not allowed. Allowed formats: ".pdf".'],
+		// random bytes under the field's own extension: the content is refused, so the message names the file
+		['FMDB-010', 400, {field: 'document', fileName: 'test.exe.pdf'}, 'The type of the file "test.exe.pdf" is not allowed. Allowed formats: ".pdf".'],
 	])('shows %s under the file field, blocks it, focuses it, and puts no box above the form', async (code, status, upload, text) => {
 		const {input, fieldError, setMessageType, onRefused} = await refuse(status, refusal(code, upload));
 

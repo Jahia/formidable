@@ -9,7 +9,7 @@
 		"ignoredMultipleInvalidFiles": "Les fichiers {{invalidFormats}} ont été ignorés. Formats autorisés : {{allowedTypes}}.",
 		"noAcceptedType": "Ce champ n'accepte aucun fichier.",
 		"fileTooLarge": "Le fichier «\u00a0{{name}}\u00a0» est trop volumineux. La taille maximale est de {{limit}}.",
-		"fileTooLargeUnnamed": "Un fichier est trop volumineux. La taille maximale est de {{limit}}.",
+		"fileTypeRefused": "Le type du fichier «\u00a0{{name}}\u00a0» n’est pas autorisé. Formats autorisés\u00a0: {{allowedTypes}}.",
 		"tooManyFiles_one": "Vous pouvez ajouter {{count}} fichier au maximum à ce champ.",
 		"tooManyFiles_other": "Vous pouvez ajouter {{count}} fichiers au maximum à ce champ.",
 		"notAdded_one": "{{count}} fichier n’a pas été ajouté\u00a0:",

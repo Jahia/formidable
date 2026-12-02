@@ -161,7 +161,7 @@ describe('selectionMessage', () => {
 });
 
 describe('the upload messages of each locale', () => {
-	const keys = ['fileTooLarge', 'tooManyFiles_one', 'tooManyFiles_other', 'notAdded_one', 'notAdded_other', 'fileRemoved'] as const;
+	const keys = ['fileTooLarge', 'fileTypeRefused', 'tooManyFiles_one', 'tooManyFiles_other', 'notAdded_one', 'notAdded_other', 'fileRemoved'] as const;
 
 	it.each(keys)('%s is in English and in French', key => {
 		expect(en.fmdb_inputFile[key]).toBeTruthy();
@@ -175,7 +175,7 @@ describe('the upload messages of each locale', () => {
 		expect(fr.fmdb_form[key]).toBeTruthy();
 	});
 
-	it.each([['fileTooLarge'], ['notAdded_one'], ['notAdded_other'], ['fileRemoved']] as const)(
+	it.each([['fileTooLarge'], ['fileTypeRefused'], ['notAdded_one'], ['notAdded_other'], ['fileRemoved']] as const)(
 		'the French %s puts no plain space before a colon nor inside its quotes',
 		key => {
 			expect(fr.fmdb_inputFile[key]).not.toMatch(/ :|« | »/);
