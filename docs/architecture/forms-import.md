@@ -19,7 +19,7 @@ flowchart LR
     export[("formFactory export<br/>(zip with live content)")]
     it1["1. Import"]
     it2["2. Choose what receives the results"]
-    forms[("A form created in<br/>contents/imported-forms")]
+    forms[("A form created in<br/>formidable/forms")]
     alone[("Results without a form")]
     contributor(["Contributor"])
     hand[("A form built by hand")]
@@ -34,7 +34,7 @@ flowchart LR
 
 | Iteration | What it delivers |
 |---|---|
-| 1. Import | Every Forms form becomes an unpublished Formidable form in the `imported-forms` content folder of the site, with system names generated from the labels, the field types Formidable has, the labels, placeholders, help texts, required rules, choices and actions that map. Every submission the Forms *save to JCR* action stored becomes a submission of that form, files included. The Results page lists, filters and exports them as native results, with the labels of the form once it is published. |
+| 1. Import | Every Forms form becomes an unpublished Formidable form in the forms folder of the site (`formidable/forms`), with system names generated from the labels, the field types Formidable has, the labels, placeholders, help texts, required rules, choices and actions that map. Every submission the Forms *save to JCR* action stored becomes a submission of that form, files included. The Results page lists, filters and exports them as native results, with the labels of the form once it is published. |
 | 2. Choose what receives the results | Per Forms form, or for all of them at once, the administrator chooses in the review what receives its results: nothing until chosen, the results alone, a form created as in iteration 1, or an existing Formidable form, built by hand or reworked, whose fields the values are mapped and renamed to, the results taking the readers of that form. An **Attach to another form** action on an entry of the Results page was designed too and withdrawn before its release ([Iteration 2](#iteration-2-choosing-what-receives-the-results)). |
 
 Iteration 1 creates a form before it writes the first submission, so the Results page, the exports and the
@@ -63,7 +63,7 @@ publish it.
 | **The import reads the zip export of the site's `formFactory` node, taken with its live content** | The source can live on another instance, or on an instance that is being retired, so `forms-core` need not be installed where Formidable runs. That zip is the only export that carries the three things the import needs: the `jcr:uuid` of every node, which keys the forms, their fields and their results; the results themselves, which Forms writes in live only; and the uploaded files. The other exports hold the results, but no `jcr:uuid` (spike 3). See [The export file](#the-export-file). |
 | **The import is a module of its own, `formidable-forms-import`, installed next to the engine** | Decided 2026-10-15, after a first iteration inside the engine behind a setting: a site that never ran Forms installs nothing, and the engine keeps no code that knows Forms. The engine offers what the import needs through its API — the results store, the toolbar of the Results page, the **No form** status — and the module owns the import jobs and the four markers of an imported node ([CND module ownership](cnd-module-ownership.md), [The module](#the-module)). Enabling the module on a site is the one switch of the import there; disabling it, or uninstalling the module, takes away the **Import** button, its endpoint and its job, nothing else: Jahia keeps the node types a module declared once it is undeployed, so the imported forms, fields and results stay readable with their markers, and the Results page keeps listing the entries as it lists any native one. Installing it again binds its types back to it. |
 | **The administrator chooses, per Forms form, what receives its results: nothing, the results alone, a new Formidable form, or an existing one — nothing by default** | The results are what the import is for; a form is created only on request (decided 2026-10-09, on the first manual tests). The Results page already lives with an entry whose form is gone, and an imported entry without a form is that state named for what it is: **No form** instead of **Form deleted**, the system names of the fields as columns, its administrators as its only readers until it is attached to a form. Iteration 1 creates a form for every Forms form; [iteration 2](#iteration-2-choosing-what-receives-the-results) brings the choice. Nothing is imported until the administrator chooses (amended 2026-10-20: the results alone were the default, and a form landed by inattention): a form not chosen for is left out, by the dialog and by the endpoint alike, and a **For all forms** menu chooses for every row at once. What was true of a created form stays true: imported results under a form are native results, with labels, readers and a status. |
-| **The forms land in one content folder, `contents/imported-forms`** | Formidable forms are contents of the site (`/sites/<site>/contents/...`). One folder keeps the imported forms apart from the forms built by hand, where contributors find them in jContent, review them, move them and publish them. |
+| **The forms land in the forms folder of the site, `formidable/forms`** | The folder the Forms entry of the Formidable accordion lists, where every form of the site is created since a form is no longer droppable. Contributors find the imported forms there, review them and publish them; the `fmdbmix:importedForm` marker tells them from the forms built by hand. An import before this change created its forms in `contents/imported-forms`, where they stay. |
 | **A field gets a system name generated from its label**, `your-first-name` for "Your First name", not the Forms name `text-input_0_1` | Formidable keys the values of a submission by the node name of the field ([Save to JCR](save-to-jcr.md)), and that name heads the columns of the Results page and of the exports whenever the form does not resolve in live, so a Forms name there reads as noise. The name is generated as the Content Editor generates a system name from a title, the rule a contributor gets anyway. The import writes `data` itself, so the new names cost no rename, and each field remembers its Forms identity for the later runs. See [The system names](#the-system-names). |
 | **The label of a field is its title, else its placeholder, else its name** | Forms often leaves the title of a field empty and shows the placeholder as its only text: in the sample export, eight of the nine fields have an empty title, and their placeholders read "Your First name\*", "Votre prénom\*". See [The labels](#the-labels). |
 | **The submitter's IP address and user name are not imported** | Formidable does not store them for its own submissions, because they are personal data (see [Save to JCR](save-to-jcr.md)). An imported submission must not hold more than a native one. The administration guide states this, so that a site that needs them exports them from Forms first. |
@@ -212,8 +212,8 @@ of one field land under one name, the system name of the field in the recreated 
 
 ```text
 /sites/<site>
-├── contents
-│   └── imported-forms
+├── formidable
+│   └── forms
 │       └── <formName>
 │           ├── fields
 │           │   └── <fieldName>
@@ -236,7 +236,7 @@ of one field land under one name, the system name of the field in the recreated 
 
 | Name | Responsibility |
 |---|---|
-| `imported-forms` | A `jnt:contentFolder` titled *Imported from Jahia Forms*, created by the first import when the site has none. |
+| `formidable/forms` | The `fmdb:formidableFolder` and its `fmdb:formsFolder`, the folder of the forms of the site, which the engine's import puts on the site; the import of forms creates them only where they are missing. |
 | `<formName>` | A `fmdb:form` with `fmdbmix:importedForm`, named after the Forms form, or the next free name in the folder. [The forms](#the-forms-1) gives its content. |
 | `fields/<fieldName>` | One field per Forms field, named as [The system names](#the-system-names) says, with `fmdbmix:importedField`. A form with several steps holds one `fmdb:step` per `fcnt:step` under `fields`, and the fields of that step under it. |
 | `<entry>` | The `fmdb:formResults` of the new form, as the engine creates it (`FormResultsStore`): named after the form, or the next free name, `parentForm` set to the form, `buildingLang` from Forms, the ACL inheritance broken. It carries `fmdbmix:importedResults`. From iteration 2, the entry of a Forms form imported with the results-only choice has no `parentForm` (see [Results only](#results-only)). |
@@ -642,7 +642,7 @@ run, except for what another import wrote in between.
 
 The report gives, per Forms form:
 
-- the form it creates, with its name in `imported-forms`, or the form it found from an earlier run;
+- the form it creates, with its name in the forms folder, or the form it found from an earlier run;
 - its fields, with the system name and the type each one takes, their titles and the distinct values the
   submissions hold (up to thirty, for the mapping of an attachment), and the fields, rules, actions and
   settings that are reported because Formidable has no equivalent;
@@ -667,7 +667,7 @@ What the run says of no form in particular is a list of notes of the report itse
 the JSON), said once however many forms it concerns: the dialog shows it above the rows, under **For the whole
 import**, and the downloadable report in a section of that name before the forms.
 
-The final report says, on a line above the rows, that the created forms are in `imported-forms`,
+The final report says, on a line above the rows, that the created forms are in the forms folder,
 unpublished; until a form is published, its entry shows as **Unpublished** on the Results page, with the
 labels of the form, read from edit, as columns; a contributor reviews each form, does what its row lists,
 then publishes it.
@@ -700,7 +700,7 @@ results node yet (Forms creates it at the first of the two, `FormSubmission`), a
 until it does.
 
 A later run finds forms and submissions wherever they live in the site: a form moved out of
-`imported-forms`, reworked or renamed is found, and left as it is, even when the export changed; a
+the forms folder, reworked or renamed is found, and left as it is, even when the export changed; a
 submission already imported is skipped. A found form therefore gets no field it lacks: a password field
 that an earlier version of the import did not create stays missing. The author adds it, or deletes the
 form and imports it again. The run adds the forms and the submissions that are missing, into
@@ -721,7 +721,7 @@ administrator the choice, in the review state of the dialog, per form of the exp
 | Choice | What the import writes |
 |---|---|
 | **Results only** | The results entry alone, without a form: see [Results only](#results-only). |
-| **Create the form** | What iteration 1 writes: the form in `imported-forms`, then its entry. |
+| **Create the form** | What iteration 1 writes: the form in the forms folder, then its entry. |
 | **Don't import** | Nothing: no form, no entry, no marker, so a later run of the same export proposes the form again. The report shows the form as **Not imported**, out of the totals. |
 | **Attach to an existing form** `F` | The submissions under the entry of `F`, their values named after the fields of `F` through [the mapping](#the-mapping); the entry of `F` takes the keys of the source in `sourceFormIds` and the mapping in `mappings`, so that a later run finds it and names the values the same way. `F` itself is not marked, since several sources can attach to one form and `fmdbmix:importedForm` holds the keys of one. Nothing is created but the entry of `F` when it has none. The start of the import refuses an attachment to a form that is not a form of the site, a mapping that names a field the dry run did not list, and a mapping that sends a field to the name another field of the source keeps. |
 
@@ -908,7 +908,7 @@ engine never declared them.
 - **A Cypress spec for iteration 1.** The **Import Jahia Forms results** button is absent, and the upload refused, while the
   module is not enabled on the site; the spec enables it there, as an administrator would. It drops the sample zip on the dialog, reads the dry-run
   report and checks that nothing is written yet, clicks **Import**, waits for the check and reads the final
-  report, which must end with the invitation to publish. It then checks `imported-forms` and its three
+  report, which must end with the invitation to publish. It then checks the forms folder and its three
   forms: the five fields of `contact-us`, their system names (`your-first-name`…) and types, "Your First
   name" and "Votre prénom" from the placeholder, "Your Enquiry" from the title, the save and the redirect to
   the home page. On the Results page, the entry of `contact-us` shows **Unpublished** with the labels of the form as

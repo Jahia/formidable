@@ -80,9 +80,11 @@ describe('Migrations - 83 Elements re-enabled on form-bearing sites', () => {
 			// main site's continued absence is a verdict, not a race.
 			deleteSite(WITNESS_KEY);
 			createSite(WITNESS_KEY, FORMIDABLE_TEST_SITE.config);
+			// The engine as on the main site: its import puts the forms folder there, the only place a form can be created.
 			enableModule('formidable-elements', WITNESS_KEY);
+			enableModule('formidable-engine', WITNESS_KEY);
 			addNode({
-				parentPathOrId: `${WITNESS_PATH}/contents`,
+				parentPathOrId: `${WITNESS_PATH}/formidable/forms`,
 				name: 'witness-form',
 				primaryNodeType: 'fmdb:form',
 				properties: [{name: 'jcr:title', value: 'Witness', language: 'en'}]

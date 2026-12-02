@@ -102,6 +102,7 @@ Examples:
 - `fmdb:forwardAction`
 - `fmdb:save2jcrAction`
 - `fmdb:redirectAction`
+- `fmdb:formidableFolder`, `fmdb:formsFolder` — the folders of the forms of a site, `/sites/<site>/formidable/forms`, which the engine's import (`src/main/import/repository.xml`) puts on each site that has the module; the forms folder takes any `fmdbmix:formRoot`, so the engine never names `fmdb:form`
 - `fmdb:resultsFolder`
 - `fmdb:formResults`
 - `fmdb:formSubmission`

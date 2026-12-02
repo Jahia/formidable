@@ -1,6 +1,6 @@
 import gql from 'graphql-tag';
 import {ContentEditor} from '@jahia/jcontent-cypress/dist/page-object';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_JCONTENT_PATH, FORMS_PATH} from '../../support/constants';
 import {FORMIDABLE_TEST_SITE, createFormNode, getInputTextNode, getPasswordNode} from '../../support/fixtures';
 import {useFormidableSite} from '../support/useFormidableSite';
 
@@ -58,7 +58,7 @@ describe('Actions - 87 The editor of a password has no sensitive control', () =>
 	useFormidableSite();
 
 	const formName = 'password-editor-form';
-	const passwordPath = `${CONTENT_PATH}/${formName}/fields/password`;
+	const passwordPath = `${FORMS_PATH}/${formName}/fields/password`;
 
 	before(() => {
 		createFormNode(formName, 'Password Editor', [
@@ -94,7 +94,7 @@ describe('Actions - 87 The editor of a password has no sensitive control', () =>
 	});
 
 	it('shows no sensitive control in the Content Editor', () => {
-		ContentEditor.visit(passwordPath, FORMIDABLE_TEST_SITE.key, 'en', 'content-folders/contents');
+		ContentEditor.visit(passwordPath, FORMIDABLE_TEST_SITE.key, 'en', FORMS_JCONTENT_PATH);
 		// The editor is drawn: its own fields are there, Required among them.
 		cy.get('[data-sel-content-editor-field]', {timeout: 15000}).should('have.length.greaterThan', 0);
 		cy.get('[data-sel-content-editor-field$="_required"]').should('exist');

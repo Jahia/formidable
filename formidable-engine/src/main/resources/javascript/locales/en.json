@@ -225,5 +225,14 @@
 		"days": "Days",
 		"months": "Months",
 		"years": "Years"
+	},
+	"formidable": {
+		"title": "Formidable",
+		"forms": {
+			"title": "Forms"
+		},
+		"results": {
+			"title": "Results"
+		}
 	}
 }

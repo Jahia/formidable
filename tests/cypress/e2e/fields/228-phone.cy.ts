@@ -1,5 +1,5 @@
 import {copyNode, getNodeByPath} from '@jahia/cypress';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {getLatestLiveFormSubmission, getPhoneNode} from '../../support/fixtures';
 import {createFormNode, createPublishedLiveFormPage, visitLiveForm} from '../../support/fixtures/forms';
 import {
@@ -212,8 +212,8 @@ describe('Form fields - 228 Phone (extended-inputs)', () => {
 		createFormNode('phone-unchecked-form', 'Phone Unchecked Form', [
 			getPhoneNode({name: 'phone', title: 'Phone or extension', checkFormat: false})
 		]).then(() => {
-			copyNode(`${CONTENT_PATH}/phone-unchecked-form`, CONTENT_PATH, 'phone-unchecked-form-copy');
-			getNodeByPath(`${CONTENT_PATH}/phone-unchecked-form-copy/fields/phone`, ['checkFormat', 'pattern'])
+			copyNode(`${FORMS_PATH}/phone-unchecked-form`, FORMS_PATH, 'phone-unchecked-form-copy');
+			getNodeByPath(`${FORMS_PATH}/phone-unchecked-form-copy/fields/phone`, ['checkFormat', 'pattern'])
 				.then((response: StoredValueResponse) => {
 					const properties = response.data?.jcr?.nodeByPath?.properties ?? [];
 					expect(properties.find(p => p.name === 'checkFormat')?.value, 'checkFormat of the copy').to.eq('false');
