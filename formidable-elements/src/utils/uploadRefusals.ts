@@ -11,7 +11,6 @@ export interface UploadRefusal {
 	fileName?: string;
 	maxBytes?: number;
 	maxFiles?: number;
-	maxParts?: number;
 }
 
 /** The sentences of the upload refusals, translated by the island. Each is text, never HTML. */
@@ -34,12 +33,6 @@ export interface UploadRefusalLabels {
 /** An i18next function bound to one key prefix. */
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
-const fileTypeLabel = (tFile: Translate) => (name: string, allowedFormats: string | undefined): string => {
-	if (allowedFormats === undefined) return tFile('fileTypeRefusedNoFormats', {name, interpolation: {escapeValue: false}});
-	if (allowedFormats === '') return tFile('noAcceptedType');
-	return tFile('fileTypeRefused', {name, allowedTypes: allowedFormats, interpolation: {escapeValue: false}});
-};
-
 /**
  * The sentences of the upload refusals from the form's messages (`tForm`, fmdb_form) and the file field's (`tFile`,
  * fmdb_inputFile). Interpolation is not escaped: the file name comes back from the request, and the form escapes it.
@@ -47,7 +40,11 @@ const fileTypeLabel = (tFile: Translate) => (name: string, allowedFormats: strin
 export const uploadRefusalLabels = (tForm: Translate, tFile: Translate): UploadRefusalLabels => ({
 	fileTooLarge: (name, limit) => tFile('fileTooLarge', {name, limit, interpolation: {escapeValue: false}}),
 	tooManyFiles: max => tForm('uploadTooManyFiles', {count: max}),
-	fileType: fileTypeLabel(tFile),
+	fileType: (name, allowedFormats) => {
+		if (allowedFormats === undefined) return tFile('fileTypeRefusedNoFormats', {name, interpolation: {escapeValue: false}});
+		if (allowedFormats === '') return tFile('noAcceptedType');
+		return tFile('fileTypeRefused', {name, allowedTypes: allowedFormats, interpolation: {escapeValue: false}});
+	},
 	requestTooLarge: tForm('uploadRequestTooLarge'),
 	tooMuchData: tForm('uploadTooManyParts'),
 });
@@ -67,13 +64,12 @@ const countOrNothing = (value: unknown): number | undefined =>
 export const parseUploadRefusal = (body: unknown): UploadRefusal | undefined => {
 	const upload = (body as {upload?: unknown} | null)?.upload;
 	if (typeof upload !== 'object' || upload === null) return undefined;
-	const {field, fileName, maxBytes, maxFiles, maxParts} = upload as Record<string, unknown>;
+	const {field, fileName, maxBytes, maxFiles} = upload as Record<string, unknown>;
 	return {
 		field: stringOrNothing(field),
 		fileName: stringOrNothing(fileName),
 		maxBytes: countOrNothing(maxBytes),
 		maxFiles: countOrNothing(maxFiles),
-		maxParts: countOrNothing(maxParts),
 	};
 };
 

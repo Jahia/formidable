@@ -51,10 +51,6 @@ export const selectFiles = (previous: File[], incoming: File[], limits: FieldLim
 	return selection;
 };
 
-/** The number of files a selection refused, for every limit. */
-export const refusedTotal = (selection: Selection): number =>
-	selection.refusedType.length + selection.refusedSize.length + selection.refusedCount.length;
-
 /** The last extension of a name, lower-cased, or the name itself when it has none. */
 export const extensionFromName = (fileName: string): string => {
 	const dotIndex = fileName.lastIndexOf('.');
@@ -65,7 +61,7 @@ export const extensionFromName = (fileName: string): string => {
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 /** The formats a field accepts, as the type messages show them: `".pdf", ".png"`. Empty when it restricts nothing or accepts none. */
-export const allowedFormatsLabel = (fileTypes: FileTypes): string =>
+const allowedFormatsLabel = (fileTypes: FileTypes): string =>
 	getDisplayFormats(fileTypes).map(format => `"${format}"`).join(', ');
 
 /** The formats a restricting field accepts, empty when it accepts none; nothing when the field restricts nothing. */
@@ -89,7 +85,7 @@ const typeMessageKey = (several: boolean, ignored: boolean): string => {
  * The type line reads "was ignored" when the selection kept files, and "is not allowed" when it kept none.
  */
 export const selectionMessage = (selection: Selection, t: Translate, locale: string): SelectionMessage | null => {
-	const refused = refusedTotal(selection);
+	const refused = selection.refusedType.length + selection.refusedSize.length + selection.refusedCount.length;
 	if (refused === 0) return null;
 	const {limits} = selection;
 	const lines: string[] = [];
