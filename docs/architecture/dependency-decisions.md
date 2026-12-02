@@ -11,7 +11,7 @@ This project uses two distinct dependency strategies in its Java modules:
 
 - `org.apache.tika:tika-core`
   - embedded intentionally in the OSGi bundle
-  - used for MIME detection during file upload validation — deliberately filename-aware (content plus declared filename), as the pom comment documents
+  - used for MIME detection during file upload validation: the type is detected from the content alone, and the last extension of the name is checked apart, as [the form submission flow](form-submission-flow.md) states. A field that accepts any file keeps the detection that reads the name too
   - its registry is also the module's one table of file types: an allowed extension's MIME type, a type's extensions and default label; the shipped `uploads.cfg` links the registry of this version, and a unit test fails when the link and the embedded version part
   - kept isolated from Jahia's platform-provided Tika line through OSGi bundle class loading
 

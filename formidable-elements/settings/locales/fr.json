@@ -39,7 +39,7 @@
 		"signInAuthoringDescription": "Seuls les visiteurs connectés peuvent envoyer ce formulaire : l’envoi d’un visiteur anonyme est refusé",
 		"captchaAuthoringUnconfigured": "Non configuré sur cette instance : les visiteurs ne peuvent pas envoyer ce formulaire. Prévenez votre administrateur.",
 		"maintenanceUnavailable": "Ce formulaire est temporairement indisponible pendant la maintenance de la plateforme. Veuillez réessayer plus tard.",
-		"errorCode": "Code d'erreur",
+		"errorCode": "Code d'erreur\u00a0: {{code}}",
 		"actionsProgress": "{{completed}}/{{total}} actions terminées",
 		"checking": "Vérification…"
 	},

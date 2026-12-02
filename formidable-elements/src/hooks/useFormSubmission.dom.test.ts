@@ -59,7 +59,7 @@ const requests: FakeXhr[] = [];
 
 const labels = {
 	captchaRequired: 'captcha',
-	errorCode: 'Code',
+	errorCode: (code: string) => `Code : ${code}`,
 	actionsProgress: (completed: number, total: number) => `${completed}/${total}`,
 	maintenanceUnavailable: 'maintenance',
 };
@@ -216,7 +216,8 @@ describe('useFormSubmission: a rejection that names a field', () => {
 
 		expect(form.querySelector('.fmdb-validation-error')!.textContent).toBe('Too many answers');
 		expect(setMessageType).toHaveBeenCalledWith('error');
-		expect(setMessage.mock.calls.at(-1)?.[0]).toContain('FMDB-017');
+		// the code line is the label's own, separator included: French puts a space before the colon
+		expect(setMessage.mock.calls.at(-1)?.[0]).toContain('Code : FMDB-017');
 	});
 
 	it('falls back on the global message when the refused field is not in the form', async () => {
