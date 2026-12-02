@@ -18,9 +18,22 @@ final class SubmissionException extends Exception {
     private final int httpStatusOverride;
     /** What the visitor is told, anchored on fields; empty for every rejection but a field action's. */
     private final transient List<FieldActionMessage> messages;
+    /** What an upload refusal names for the browser; null for every other rejection. */
+    private final transient UploadRefusal upload;
 
     SubmissionException(ErrorCode errorCode, String internalMessage) {
         this(errorCode, internalMessage, -1, -1, null);
+    }
+
+    /** A parse failure: the code, its cause, and what an upload refusal names for the browser, null for any other. */
+    SubmissionException(ErrorCode errorCode, String internalMessage, UploadRefusal upload, Throwable cause) {
+        super(internalMessage, cause);
+        this.errorCode = errorCode;
+        this.actionsCompleted = -1;
+        this.actionsTotal = -1;
+        this.httpStatusOverride = 0;
+        this.messages = List.of();
+        this.upload = upload;
     }
 
     /** A field action's refusal: FMDB-015 with the messages the browser anchors on the refused field. */
@@ -31,6 +44,7 @@ final class SubmissionException extends Exception {
         this.actionsTotal = -1;
         this.httpStatusOverride = 0;
         this.messages = messages == null ? List.of() : List.copyOf(messages);
+        this.upload = null;
     }
 
     SubmissionException(ErrorCode errorCode, String internalMessage, Throwable cause) {
@@ -70,6 +84,7 @@ final class SubmissionException extends Exception {
         this.actionsTotal = actionsTotal;
         this.httpStatusOverride = httpStatusOverride;
         this.messages = List.of();
+        this.upload = null;
     }
 
     int httpStatus() {
@@ -79,6 +94,11 @@ final class SubmissionException extends Exception {
     /** The messages the response carries; empty for every rejection but a field action's. */
     List<FieldActionMessage> messages() {
         return messages;
+    }
+
+    /** What an upload refusal names for the browser; null for every other rejection. */
+    UploadRefusal upload() {
+        return upload;
     }
 
     boolean hasActionProgress() {

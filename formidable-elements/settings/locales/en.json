@@ -39,7 +39,7 @@
 		"signInAuthoringDescription": "Only signed-in visitors can send this form: an anonymous visitor’s submission is refused",
 		"captchaAuthoringUnconfigured": "Not set up on this instance: visitors cannot send this form. Tell your administrator.",
 		"maintenanceUnavailable": "This form is temporarily unavailable while the platform is under maintenance. Please try again later.",
-		"errorCode": "Error code",
+		"errorCode": "Error code: {{code}}",
 		"actionsProgress": "{{completed}}/{{total}} actions completed",
 		"checking": "Checking…"
 	},
