@@ -78,28 +78,20 @@ public record FileFieldLimits(Double maxFileSizeMb, Long maxFiles, boolean multi
         ItemDefinition definitionOf(String propertyName) throws RepositoryException;
     }
 
-    /** {@link #of(JCRNodeWrapper)}, with the definitions of the field's type: the tests' seam. */
-    static FileFieldLimits of(JCRNodeWrapper field, DefinitionLookup definitions) throws RepositoryException {
-        if (field.hasProperty(MULTIPLE)) {
-            return of(field, true);
-        }
-        ItemDefinition definition = definitions.definitionOf(MULTIPLE);
-        return of(field, namesMultiple(definition != null ? definition.getName() : null));
-    }
-
     /**
-     * Whether the definition Jahia answers for {@code multiple} is that property's own. A type with a residual
-     * definition ({@code *}) gets that one for any name, and declares no setting of several files.
+     * {@link #of(JCRNodeWrapper)}, with the definitions of the field's type: the tests' seam. A type with a residual
+     * definition ({@code *}) gets that one for any name, so only a definition named {@code multiple} declares it.
      */
-    static boolean namesMultiple(String definitionName) {
-        return MULTIPLE.equals(definitionName);
-    }
-
-    /** {@link #of(JCRNodeWrapper)}, told whether the field's type declares {@code multiple}: the tests' seam. */
-    static FileFieldLimits of(JCRNodeWrapper field, boolean declaresMultiple) throws RepositoryException {
+    static FileFieldLimits of(JCRNodeWrapper field, DefinitionLookup definitions) throws RepositoryException {
         Double size = field.hasProperty(MAX_FILE_SIZE_MB) ? field.getProperty(MAX_FILE_SIZE_MB).getDouble() : null;
         Long count = field.hasProperty(MAX_FILES) ? field.getProperty(MAX_FILES).getLong() : null;
-        boolean multiple = field.hasProperty(MULTIPLE) ? field.getProperty(MULTIPLE).getBoolean() : !declaresMultiple;
+        boolean multiple;
+        if (field.hasProperty(MULTIPLE)) {
+            multiple = field.getProperty(MULTIPLE).getBoolean();
+        } else {
+            ItemDefinition definition = definitions.definitionOf(MULTIPLE);
+            multiple = definition == null || !MULTIPLE.equals(definition.getName());
+        }
         return new FileFieldLimits(size, count, multiple);
     }
 }

@@ -29,7 +29,7 @@ class FormDataParserFieldLimitsTest {
 
     private static FormDataParser.FieldMetadata form(FileFieldLimits limits) {
         return new FormDataParser.FieldMetadata(Map.of(
-                DOCUMENT, UploadBodies.fileField().withFileLimits(limits),
+                DOCUMENT, UploadBodies.fileField(limits),
                 "other", UploadBodies.fileField(),
                 "fullName", UploadBodies.textField()));
     }

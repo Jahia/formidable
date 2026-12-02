@@ -2,6 +2,7 @@ package org.jahia.modules.formidable.engine.servlet;
 
 import org.jahia.modules.formidable.engine.config.uploads.UploadsConfigService;
 import org.jahia.modules.formidable.engine.files.AllowedTypes;
+import org.jahia.modules.formidable.engine.files.FileFieldLimits;
 
 import javax.servlet.ReadListener;
 import javax.servlet.ServletInputStream;
@@ -180,9 +181,14 @@ final class UploadBodies {
 
     /** A file field with no accept values of its own: it takes the configuration's allowed types. */
     static FormDataParser.FieldInfo fileField() {
+        return fileField(FileFieldLimits.NONE);
+    }
+
+    /** A file field with the given upload limits of its own. */
+    static FormDataParser.FieldInfo fileField(FileFieldLimits limits) {
         return new FormDataParser.FieldInfo(
-                "fmdb:inputFile", false, false, true, false, false, false, false,
-                Set.of(), Set.of(), new FormDataParser.FieldConstraints(false, -1, -1, null, null, null)
+                "fmdb:inputFile", false, false, true, false, false, false, false, false, false,
+                Set.of(), false, Set.of(), new FormDataParser.FieldConstraints(false, -1, -1, null, null, null), limits
         );
     }
 

@@ -154,13 +154,6 @@ public class FormDataParser {
                     datetimeLocalField, colorField, false, false, allowedChoices, false, acceptTypes, constraints,
                     FileFieldLimits.NONE);
         }
-
-        /** This field with the given upload limits of its own. */
-        public FieldInfo withFileLimits(FileFieldLimits limits) {
-            return new FieldInfo(nodeType, nonSubmittable, choiceField, fileField, emailField, dateField,
-                    datetimeLocalField, colorField, numberField, booleanField, allowedChoices, choicesUnresolvable,
-                    acceptTypes, constraints, limits);
-        }
     }
 
     /**

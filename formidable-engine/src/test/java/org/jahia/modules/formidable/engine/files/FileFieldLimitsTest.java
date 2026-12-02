@@ -10,8 +10,6 @@ import javax.jcr.nodetype.ItemDefinition;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -65,14 +63,14 @@ class FileFieldLimitsTest {
         assertEquals(SERVER_FILES, FileFieldLimits.NONE.maxFiles(SERVER_FILES));
     }
 
-    @Test
-    void theLimitsAreReadFromTheFieldNode() throws Exception {
+    /** A field node that takes several files, with its own size and count. */
+    static JCRNodeWrapper fieldNode(double sizeMb, long files) throws Exception {
         JCRNodeWrapper field = mock(JCRNodeWrapper.class);
         JCRPropertyWrapper size = mock(JCRPropertyWrapper.class);
         JCRPropertyWrapper count = mock(JCRPropertyWrapper.class);
         JCRPropertyWrapper multiple = mock(JCRPropertyWrapper.class);
-        when(size.getDouble()).thenReturn(1.5);
-        when(count.getLong()).thenReturn(4L);
+        when(size.getDouble()).thenReturn(sizeMb);
+        when(count.getLong()).thenReturn(files);
         when(multiple.getBoolean()).thenReturn(true);
         when(field.hasProperty(FileFieldLimits.MAX_FILE_SIZE_MB)).thenReturn(true);
         when(field.hasProperty(FileFieldLimits.MAX_FILES)).thenReturn(true);
@@ -80,38 +78,26 @@ class FileFieldLimitsTest {
         when(field.getProperty(FileFieldLimits.MAX_FILE_SIZE_MB)).thenReturn(size);
         when(field.getProperty(FileFieldLimits.MAX_FILES)).thenReturn(count);
         when(field.getProperty(FileFieldLimits.MULTIPLE)).thenReturn(multiple);
-
-        assertEquals(new FileFieldLimits(1.5, 4L, true), FileFieldLimits.of(field));
+        return field;
     }
 
     @Test
-    void aFieldWithoutTheMultipleValueTakesOneFileWhenItsTypeDeclaresIt() throws Exception {
-        // Verifies the CND default of fmdb:inputFile, multiple off, for a field created without the property.
-        JCRNodeWrapper field = mock(JCRNodeWrapper.class);
-
-        assertEquals(new FileFieldLimits(null, null, false), FileFieldLimits.of(field, true));
-        assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field, false));
-        // a type with no definition of multiple, such as a third-party file field: several files, the server's count
-        assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field));
-    }
-
-    @Test
-    void onlyTheDefinitionOfMultipleItselfMakesAFieldSingle() {
-        // Verifies the definition Jahia answers for "multiple": fmdb:inputFile's own declares the setting; a residual
-        // definition (- * (string)) of a third-party type, answered for any name, and no definition do not.
-        assertTrue(FileFieldLimits.namesMultiple(FileFieldLimits.MULTIPLE));
-        assertFalse(FileFieldLimits.namesMultiple("*"));
-        assertFalse(FileFieldLimits.namesMultiple(null));
+    void theLimitsAreReadFromTheFieldNode() throws Exception {
+        assertEquals(new FileFieldLimits(1.5, 4L, true), FileFieldLimits.of(fieldNode(1.5, 4L)));
     }
 
     @Test
     void aFieldWithoutTheMultipleValueReadsTheDefinitionJahiaAnswers() throws Exception {
+        // Verifies the definition Jahia answers for "multiple": fmdb:inputFile's own declares the setting, off by
+        // default; a residual definition (- * (string)) of a third-party type, answered for any name, and no
+        // definition do not, so such a field takes several files.
         JCRNodeWrapper field = mock(JCRNodeWrapper.class);
 
         assertEquals(new FileFieldLimits(null, null, false),
                 FileFieldLimits.of(field, answering(FileFieldLimits.MULTIPLE)));
         assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field, answering("*")));
         assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field, name -> null));
+        assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field));
     }
 
     private static FileFieldLimits.DefinitionLookup answering(String definitionName) {

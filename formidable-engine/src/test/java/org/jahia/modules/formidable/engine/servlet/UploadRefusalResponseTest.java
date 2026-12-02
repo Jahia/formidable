@@ -50,8 +50,8 @@ class UploadRefusalResponseTest {
     private static final long REQUEST_LIMIT = 8192;
     private static final FormFieldMetadataCollector.Result FORM = new FormFieldMetadataCollector.Result(
             Map.of(DOCUMENT, UploadBodies.fileField(), ATTACHMENTS, UploadBodies.fileField(),
-                    LIMITED, UploadBodies.fileField().withFileLimits(new FileFieldLimits(0.0005, 2L, true)),
-                    SINGLE, UploadBodies.fileField().withFileLimits(new FileFieldLimits(null, null, false))),
+                    LIMITED, UploadBodies.fileField(new FileFieldLimits(0.0005, 2L, true)),
+                    SINGLE, UploadBodies.fileField(new FileFieldLimits(null, null, false))),
             Map.of(), Map.of(), Map.of());
 
     private record Answer(int status, JSONObject body) {
