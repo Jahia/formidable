@@ -53,8 +53,6 @@ describe('validateInputs and an error another client drew', () => {
 
 describe('validateInputs and a file field that kept no file', () => {
 	it('blocks the submission, keeps the field\'s own message and focuses the field', () => {
-		// What the file field does when a selection leaves no file: its validity holds the message, and the error is
-		// drawn without a live region, the field's region reading it.
 		const form = formOf('<div class="fmdb-form-group"><input type="file" name="document"/></div><input name="other" value="x"/>');
 		const input = form.querySelector<HTMLInputElement>('input[type="file"]')!;
 		const message = 'The file "<b>big</b>.pdf" is too large. The maximum size is 2 MB.';
@@ -69,6 +67,27 @@ describe('validateInputs and a file field that kept no file', () => {
 		expect(error.getAttribute('role')).toBeNull();
 		expect(input.getAttribute('aria-invalid')).toBe('true');
 		expect(document.activeElement).toBe(input);
+	});
+
+	it('keeps the field\'s own message on a required field, which is empty too', () => {
+		const form = formOf('<div class="fmdb-form-group"><input type="file" name="document" required data-fmdb-msg-value-missing="Please select a file"/></div>');
+		const input = form.querySelector<HTMLInputElement>('input[type="file"]')!;
+		const message = 'The file "big.pdf" is too large. The maximum size is 2 MB.';
+		input.setCustomValidity(message);
+		showFieldError(input, message, {live: false});
+
+		expect(validateInputs(form)).toBe(false);
+
+		expect(input.validity.valueMissing).toBe(true);
+		expect(form.querySelector('.fmdb-validation-error')!.textContent).toBe(message);
+	});
+
+	it('says the field is required once its own message is lifted', () => {
+		const form = formOf('<div class="fmdb-form-group"><input type="file" name="document" required data-fmdb-msg-value-missing="Please select a file"/></div>');
+
+		expect(validateInputs(form)).toBe(false);
+
+		expect(form.querySelector('.fmdb-validation-error')!.textContent).toBe('Please select a file');
 	});
 
 	it('lets the submission through once the field lifted its validity', () => {

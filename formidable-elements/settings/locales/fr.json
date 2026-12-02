@@ -10,6 +10,7 @@
 		"noAcceptedType": "Ce champ n'accepte aucun fichier.",
 		"fileTooLarge": "Le fichier «\u00a0{{name}}\u00a0» est trop volumineux. La taille maximale est de {{limit}}.",
 		"fileTypeRefused": "Le type du fichier «\u00a0{{name}}\u00a0» n’est pas autorisé. Formats autorisés\u00a0: {{allowedTypes}}.",
+		"fileTypeRefusedNoFormats": "Le type du fichier «\u00a0{{name}}\u00a0» n’est pas autorisé.",
 		"tooManyFiles_one": "Vous pouvez ajouter {{count}} fichier au maximum à ce champ.",
 		"tooManyFiles_other": "Vous pouvez ajouter {{count}} fichiers au maximum à ce champ.",
 		"notAdded_one": "{{count}} fichier n’a pas été ajouté\u00a0:",
@@ -50,7 +51,7 @@
 		"uploadTooManyFiles_one": "Trop de fichiers. Vous pouvez envoyer {{count}} fichier au maximum.",
 		"uploadTooManyFiles_other": "Trop de fichiers. Vous pouvez envoyer {{count}} fichiers au maximum.",
 		"uploadRequestTooLarge": "Les fichiers sont trop volumineux ensemble. Envoyez des fichiers plus petits ou moins nombreux.",
-		"uploadTooManyParts": "Le formulaire a envoyé trop de données. Envoyez moins de fichiers, puis réessayez.",
+		"uploadTooManyParts": "Le formulaire a envoyé trop de données. Retirez des fichiers ou raccourcissez vos réponses, puis renvoyez-le.",
 		"actionsProgress": "{{completed}}/{{total}} actions terminées",
 		"checking": "Vérification…"
 	},

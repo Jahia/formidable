@@ -139,9 +139,8 @@ export interface ShowFieldErrorOptions {
 	 */
 	html?: boolean;
 	/**
-	 * False when the caller announces the message itself: in a live region that stays in the page, or by moving the
-	 * focus to the control, whose aria-describedby reads it. A role=status inserted with its text is often not read,
-	 * and one read on top of the focus is read twice.
+	 * False when the caller announces the message itself, in a region that stays in the page or through the focus:
+	 * a role=status inserted with its text is often not read, and one read on top of the focus is read twice.
 	 */
 	live?: boolean;
 }

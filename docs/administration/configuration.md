@@ -49,7 +49,8 @@ timeout or bound is refused and the default applies, with a warning naming the s
 ## Upload limits
 
 Four settings of `org.jahia.modules.formidable.uploads` bound a submission. They apply to every form and every
-file field of the platform, and only the server enforces them.
+file field of the platform, and the server enforces them. The browser also checks the file size and the file count
+of each field at selection, as [the limits of a file field](#upload-limits-of-a-file-field) state.
 
 | Setting | Default | What it bounds | Refusal |
 |---|---|---|---|
@@ -124,7 +125,8 @@ What the visitor sees:
 
 - **At selection**, the browser checks the type, the size of each file and the number of files of the field. It
   does not keep a file that breaks one of them, and keeps the other files. Under the field, one line names each
-  problem, with the file name and the limit in KB or MB, in the number format of the page's language. When no file
+  problem: the refused extensions, each file too large with the limit in KB or MB in the number format of the
+  page's language, or the number of files the field takes. When no file
   is left, the field shows its error, and the form cannot be sent until the visitor chooses other files.
 - **When the server refuses**, the form shows a message of its own for each refusal: under the field for a file
   too large, too many files in the field or a type the field refuses, and above the form for the limits of the whole

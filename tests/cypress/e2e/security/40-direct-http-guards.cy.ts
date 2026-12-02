@@ -176,6 +176,9 @@ describe('Security - direct HTTP submission guards', () => {
 			// the one refusal of this spec that names a limit: the upload object says which, and nothing else
 			expect(response.body).to.deep.equal({success: false, errorCode: 'FMDB-003', upload: {maxBytes: requestLimit}});
 		});
+		// the next tests of the spec send requests: they get the default limits back
+		cy.login();
+		setUploadLimits(UPLOAD_LIMITS_DEFAULT);
 	});
 
 	it('shows a line while authoring saying the form takes the submissions of signed-in visitors only', () => {

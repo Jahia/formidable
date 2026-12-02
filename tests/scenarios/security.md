@@ -113,7 +113,7 @@ before the pipeline is reached.
 - JSON body is `{success: false, errorCode: "FMDB-003", upload: {maxBytes: <uploadMaxRequestSizeBytes>}}`
 
 Implemented in `security/40-direct-http-guards.cy.ts`, with the limit lowered
-to 4 KB for the test. The visitor's side of `FMDB-003`, and the other upload
+to 4 KB for the test and restored at its end. The visitor's side of `FMDB-003`, and the other upload
 refusals, are in `fields/230-file-upload-limits.cy.ts`.
 
 ### 2.6 Upload refusals name the field, the file and the limit

@@ -1,5 +1,6 @@
 import type {FileTypes} from '~/utils/fileTypes.server';
-import {accepts, getDisplayFormats} from './fileAccept';
+import {formatByteLimit} from '~/utils/fileUtils';
+import {accepts, getDisplayFormats, isRestricted} from './fileAccept';
 
 /**
  * What a file field checks as the visitor selects files, in the browser: the types, the size of each file and the
@@ -15,6 +16,8 @@ export interface FieldLimits {
 
 /** The files of one selection: the ones the field keeps, and the ones it refuses, by the first limit they break. */
 export interface Selection {
+	/** The limits the files were checked against, which the message names. */
+	limits: FieldLimits;
 	kept: File[];
 	refusedType: File[];
 	refusedSize: File[];
@@ -30,12 +33,11 @@ const isLimit = (limit: number | undefined): limit is number =>
 
 /**
  * Adds the new files to the ones the field keeps. Each new file is checked in order, type then size then count, and
- * refused for the first limit it breaks, so that a count message never names a file that is also too large. The
- * count holds the files already kept.
+ * refused for the first limit it breaks: a file too large takes no place in the count. The count holds the files kept.
  */
 export const selectFiles = (previous: File[], incoming: File[], limits: FieldLimits): Selection => {
 	const seen = new Set(previous.map(fileKey));
-	const selection: Selection = {kept: [...previous], refusedType: [], refusedSize: [], refusedCount: []};
+	const selection: Selection = {limits, kept: [...previous], refusedType: [], refusedSize: [], refusedCount: []};
 	for (const file of incoming) {
 		const key = fileKey(file);
 		if (seen.has(key)) continue;
@@ -53,35 +55,9 @@ export const selectFiles = (previous: File[], incoming: File[], limits: FieldLim
 	return selection;
 };
 
-/** The number of files a selection refused. */
-export const refusedCount = (selection: Selection): number =>
+/** The number of files a selection refused, for every limit. */
+export const refusedTotal = (selection: Selection): number =>
 	selection.refusedType.length + selection.refusedSize.length + selection.refusedCount.length;
-
-/** One MB, as the server counts it: uploadMaxFileSizeBytes=10485760 is 10 MB. */
-const BYTES_PER_MB = 1_048_576;
-const BYTES_PER_KB = 1024;
-
-/** A size in the largest unit it reaches, MB, KB or bytes, as Intl names the unit. */
-const unitOf = (bytes: number): [number, string] => {
-	if (bytes >= BYTES_PER_MB) return [bytes / BYTES_PER_MB, 'megabyte'];
-	if (bytes >= BYTES_PER_KB) return [bytes / BYTES_PER_KB, 'kilobyte'];
-	return [bytes, 'byte'];
-};
-
-/**
- * A size limit in the visitor's units: MB from one MB, KB under it, in the locale's number format (fr: "2,5 Mo").
- * Rounded down to two decimals, so the limit shown is never above the real one.
- */
-export const formatByteLimit = (bytes: number, locale: string): string => {
-	const [value, unit] = unitOf(bytes);
-	const floored = Math.floor(value * 100) / 100;
-	try {
-		return new Intl.NumberFormat(locale, {style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 2}).format(floored);
-	} catch {
-		// an unknown locale tag: the visitor's browser default
-		return new Intl.NumberFormat(undefined, {style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 2}).format(floored);
-	}
-};
 
 /** The last extension of a name, lower-cased, or the name itself when it has none. */
 export const extensionFromName = (fileName: string): string => {
@@ -92,11 +68,15 @@ export const extensionFromName = (fileName: string): string => {
 /** The i18next function of the file field, keys under fmdb_inputFile. Messages are text: nothing is escaped for HTML. */
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
 
-/** The formats a field accepts, as the type messages show them: `".pdf", ".png"`. Empty when the field restricts nothing. */
+/** The formats a field accepts, as the type messages show them: `".pdf", ".png"`. Empty when it restricts nothing or accepts none. */
 export const allowedFormatsLabel = (fileTypes: FileTypes): string =>
 	getDisplayFormats(fileTypes).map(format => `"${format}"`).join(', ');
 
-/** What a selection tells the visitor: a lead line, then one line per problem. Null when nothing was refused. */
+/** The formats a restricting field accepts, empty when it accepts none; nothing when the field restricts nothing. */
+export const allowedFormatsAttribute = (fileTypes: FileTypes): string | undefined =>
+	isRestricted(fileTypes) ? allowedFormatsLabel(fileTypes) : undefined;
+
+/** What a selection tells the visitor: a lead line, then one line per problem. */
 export interface SelectionMessage {
 	lead: string;
 	lines: string[];
@@ -109,13 +89,13 @@ const typeMessageKey = (several: boolean, ignored: boolean): string => {
 };
 
 /**
- * The message of a selection: one line for the refused types (the existing type message), one line per file too
- * large, one line for the count. `kept` says whether the field kept files: the type line reads "was ignored" then,
- * "is not allowed" otherwise, as the type check always said.
+ * The message of a selection: one line for the refused types, one line per file too large, one line for the count.
+ * The type line reads "was ignored" when the selection kept files, and "is not allowed" when it kept none.
  */
-export const selectionMessage = (selection: Selection, limits: FieldLimits, t: Translate, locale: string): SelectionMessage | null => {
-	const refused = refusedCount(selection);
+export const selectionMessage = (selection: Selection, t: Translate, locale: string): SelectionMessage | null => {
+	const refused = refusedTotal(selection);
 	if (refused === 0) return null;
+	const {limits} = selection;
 	const lines: string[] = [];
 	if (selection.refusedType.length > 0) {
 		const allowedTypes = allowedFormatsLabel(limits.fileTypes);
@@ -126,12 +106,12 @@ export const selectionMessage = (selection: Selection, limits: FieldLimits, t: T
 		// no type left: the field accepts no file, and there is no list of formats to give
 		lines.push(allowedTypes === '' ? t('noAcceptedType') : t(key, {invalidFormats, allowedTypes, interpolation: {escapeValue: false}}));
 	}
-	for (const file of selection.refusedSize) {
-		lines.push(t('fileTooLarge', {
-			name: file.name,
-			limit: formatByteLimit(limits.maxFileSizeBytes ?? 0, locale),
-			interpolation: {escapeValue: false},
-		}));
+	if (selection.refusedSize.length > 0) {
+		// refusedSize holds a file only under a size limit, so the limit is a number here
+		const limit = formatByteLimit(limits.maxFileSizeBytes ?? 0, locale);
+		for (const file of selection.refusedSize) {
+			lines.push(t('fileTooLarge', {name: file.name, limit, interpolation: {escapeValue: false}}));
+		}
 	}
 	if (selection.refusedCount.length > 0) {
 		lines.push(t('tooManyFiles', {count: limits.maxFiles}));

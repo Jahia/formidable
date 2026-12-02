@@ -1,5 +1,5 @@
-import {formatByteLimit} from '~/components/Input/File/fileSelection';
 import {fieldControlsOf, type FormControl} from './fieldActionMessages';
+import {formatByteLimit} from './fileUtils';
 import {showFieldError} from './validationUtils';
 
 /**
@@ -14,24 +14,43 @@ export interface UploadRefusal {
 	maxParts?: number;
 }
 
-/** The sentences of the upload refusals, translated by the island. Each returns text. */
+/** The sentences of the upload refusals, translated by the island. Each is text, never HTML. */
 export interface UploadRefusalLabels {
 	/** FMDB-019: one file over its limit. */
 	fileTooLarge: (name: string, limit: string) => string;
-	/** FMDB-020: more files than the field takes. */
-	fieldTooManyFiles: (max: number) => string;
+	/** FMDB-020 and FMDB-021: more files than the field or the request takes. */
+	tooManyFiles: (max: number) => string;
 	/**
 	 * FMDB-010 on a file: its type is refused, by its content or by its last extension, so the message names the file,
-	 * with the formats the field shows (empty when the field accepts none).
+	 * with the formats the field shows: empty when it accepts none, nothing when it restricts nothing in the browser.
 	 */
-	fileType: (name: string, allowedFormats: string) => string;
-	/** FMDB-021: more files than the request takes. */
-	requestTooManyFiles: (max: number) => string;
+	fileType: (name: string, allowedFormats: string | undefined) => string;
 	/** FMDB-003: the request over its size limit. */
 	requestTooLarge: string;
 	/** FMDB-022, and a text value over the size limit (FMDB-019 with no file name). */
 	tooMuchData: string;
 }
+
+/** An i18next function bound to one key prefix. */
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+const fileTypeLabel = (tFile: Translate) => (name: string, allowedFormats: string | undefined): string => {
+	if (allowedFormats === undefined) return tFile('fileTypeRefusedNoFormats', {name, interpolation: {escapeValue: false}});
+	if (allowedFormats === '') return tFile('noAcceptedType');
+	return tFile('fileTypeRefused', {name, allowedTypes: allowedFormats, interpolation: {escapeValue: false}});
+};
+
+/**
+ * The sentences of the upload refusals from the form's messages (`tForm`, fmdb_form) and the file field's (`tFile`,
+ * fmdb_inputFile). Interpolation is not escaped: the file name comes back from the request, and the form escapes it.
+ */
+export const uploadRefusalLabels = (tForm: Translate, tFile: Translate): UploadRefusalLabels => ({
+	fileTooLarge: (name, limit) => tFile('fileTooLarge', {name, limit, interpolation: {escapeValue: false}}),
+	tooManyFiles: max => tForm('uploadTooManyFiles', {count: max}),
+	fileType: fileTypeLabel(tFile),
+	requestTooLarge: tForm('uploadRequestTooLarge'),
+	tooMuchData: tForm('uploadTooManyParts'),
+});
 
 const FILE_TOO_LARGE = 'FMDB-019';
 const FIELD_TOO_MANY_FILES = 'FMDB-020';
@@ -89,7 +108,7 @@ export const uploadRefusalMessage = (
 		case TOO_MANY_PARTS:
 			return {text: labels.tooMuchData};
 		case REQUEST_TOO_MANY_FILES:
-			return upload?.maxFiles === undefined ? null : {text: labels.requestTooManyFiles(upload.maxFiles)};
+			return upload?.maxFiles === undefined ? null : {text: labels.tooManyFiles(upload.maxFiles)};
 		case FILE_TOO_LARGE: {
 			if (upload?.maxBytes === undefined) return null;
 			// no file name: a text value over the limit, which no file message fits
@@ -100,13 +119,12 @@ export const uploadRefusalMessage = (
 		case FIELD_TOO_MANY_FILES:
 			return upload?.maxFiles === undefined
 				? null
-				: {text: labels.fieldTooManyFiles(upload.maxFiles), control: fileControlOf(form, upload.field)};
+				: {text: labels.tooManyFiles(upload.maxFiles), control: fileControlOf(form, upload.field)};
 		case FILE_TYPE: {
 			// a text field's validation refusal carries no upload object; a file the form does not show gets the code
 			const control = fileControlOf(form, upload?.field);
 			if (!control || !upload?.fileName) return null;
-			const allowedFormats = control.dataset.fmdbAllowedFormats ?? '';
-			return {text: labels.fileType(upload.fileName, allowedFormats), control};
+			return {text: labels.fileType(upload.fileName, control.dataset.fmdbAllowedFormats), control};
 		}
 		default:
 			return null;
@@ -115,10 +133,16 @@ export const uploadRefusalMessage = (
 
 /**
  * Shows an upload refusal under its file field, as text: the field blocks the submission until the visitor changes its
- * files, and the focus, which the caller moves there, reads the message through aria-describedby.
+ * files, and the focus, which the caller moves there, reads the message through aria-describedby. The field keeps the
+ * name of the refused file, and lifts the refusal once that file is no longer selected.
  */
-export const showUploadRefusal = (control: FormControl, text: string): void => {
+export const showUploadRefusal = (control: FormControl, text: string, fileName?: string): void => {
 	control.setCustomValidity(text);
+	if (fileName) {
+		control.dataset.fmdbRefusedFile = fileName;
+	} else {
+		delete control.dataset.fmdbRefusedFile;
+	}
 	showFieldError(control, text, {live: false});
 };
 

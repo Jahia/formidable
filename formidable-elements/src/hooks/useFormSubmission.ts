@@ -446,15 +446,15 @@ export function useFormSubmission({
 	/** What the visitor sees of a rejection — or of a request that never got an answer. */
 	const showRejection = (form: HTMLFormElement, {errorCode, actionsProgress, messages, upload}: Rejection, error: unknown) => {
 		clearSecrets(form);
-		// An upload refusal gets its own sentence. On a file field the form shows, it goes under the field, which
-		// blocks the submission until its files change, and the focus goes there: no global box on top of it, which
-		// would compete with the focus. Otherwise the sentence replaces the form's error message.
+		// An upload refusal on a file field the form shows goes under that field, focused, with no box above to compete
+		// with the focus; otherwise its sentence replaces the form's error message.
 		const uploadMessage = uploadRefusalMessage(form, errorCode, upload, labels.upload, locale);
 		if (uploadMessage?.control) {
-			showUploadRefusal(uploadMessage.control, uploadMessage.text);
+			showUploadRefusal(uploadMessage.control, uploadMessage.text, upload?.fileName);
 			onRefused?.(uploadMessage.control);
 			captchaRef.current?.reset();
-			console.error("formidable submit error:", error);
+			// the code shows nowhere on this path: the console keeps it
+			console.error("formidable submit error:", errorCode, upload, error);
 			return;
 		}
 		if (errorCode === MAINTENANCE_ERROR_CODE) {
@@ -487,9 +487,8 @@ export function useFormSubmission({
 	};
 
 	/**
-	 * The form's own error message, interpolated, or the sentence of an upload refusal, which names a file as the
-	 * visitor sent it and is escaped here: the box renders HTML. The code and the actions' progress go under it when
-	 * the server said so.
+	 * The form's own error message, interpolated, or an upload refusal's sentence, escaped here: the box renders HTML.
+	 * The code and the actions' progress go under it when the server said so.
 	 */
 	const globalErrorMessage = (form: HTMLFormElement, errorCode?: string, actionsProgress?: Rejection['actionsProgress'], specific?: string): string => {
 		let base: string;

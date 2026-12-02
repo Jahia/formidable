@@ -3,7 +3,8 @@ import i18next, {type i18n} from 'i18next';
 import en from '../../../../settings/locales/en.json';
 import fr from '../../../../settings/locales/fr.json';
 import type {FileTypes} from '~/utils/fileTypes.server';
-import {type FieldLimits, formatByteLimit, selectFiles, selectionMessage, type Translate} from './fileSelection';
+import {formatByteLimit} from '~/utils/fileUtils';
+import {allowedFormatsAttribute, type FieldLimits, selectFiles, selectionMessage, type Translate} from './fileSelection';
 
 const NBSP = String.fromCodePoint(0xa0);
 // how Intl joins a number and its unit in some locales, by the ICU version
@@ -39,7 +40,7 @@ describe('selectFiles', () => {
 
 		expect(selection.kept.map(f => f.name)).toEqual(['a.pdf', 'b.pdf', 'c.pdf']);
 		expect(selection.refusedType.map(f => f.name)).toEqual(['run.exe']);
-		// a file too large is never counted, so the count names only valid files
+		// a file too large takes no place in the count
 		expect(selection.refusedSize.map(f => f.name)).toEqual(['big.pdf']);
 		expect(selection.refusedCount.map(f => f.name)).toEqual(['d.pdf']);
 	});
@@ -78,6 +79,17 @@ describe('selectFiles', () => {
 	});
 });
 
+describe('allowedFormatsAttribute', () => {
+	it.each([
+		['a field that restricts its types', pdfOnly, '".pdf"'],
+		['a restricting field with no type left', {...pdfOnly, tokens: []}, ''],
+		['a field that restricts nothing', anyType, undefined],
+		['a field whose types hold any file', {...pdfOnly, tokens: ['*/*']}, undefined],
+	])('tells %s apart', (_case, fileTypes: FileTypes, attribute) => {
+		expect(allowedFormatsAttribute(fileTypes)).toBe(attribute);
+	});
+});
+
 describe('formatByteLimit', () => {
 	it.each([
 		['en', 10 * MB, '10 MB'],
@@ -87,7 +99,9 @@ describe('formatByteLimit', () => {
 		['es', 2.5 * MB, '2,5 MB'],
 		['en', 512 * 1024, '512 kB'],
 		['fr', 512 * 1024, `512${NBSP}ko`],
-		['en', 500, '500 byte'],
+		['en', 500, '500 bytes'],
+		['fr', 500, `500${NBSP}octets`],
+		['en', 1, '1 byte'],
 	])('%s: %i bytes read %s', (locale, bytes, shown) => {
 		expect(formatByteLimit(bytes, locale).replaceAll(NARROW_NBSP, NBSP)).toBe(shown);
 	});
@@ -95,13 +109,27 @@ describe('formatByteLimit', () => {
 	it('rounds down, so the limit shown is never above the real one', () => {
 		expect(formatByteLimit(Math.floor(1.239 * MB), 'en')).toBe('1.23 MB');
 	});
+
+	it.each([
+		[1.2, '1.2 MB'],
+		[1.1, '1.1 MB'],
+		[2.3, '2.3 MB'],
+		[0.1, '102.4 kB'],
+	])('shows %s MB, which the engine floors to bytes, as the editor typed it: %s', (megabytes, shown) => {
+		expect(formatByteLimit(Math.floor(megabytes * MB), 'en')).toBe(shown);
+	});
+
+	it('reads a Jahia language tag, and falls back to the browser\'s format on a tag Intl refuses', () => {
+		expect(formatByteLimit(2.5 * MB, 'fr_CA')).toMatch(/^2,5\sMo$/);
+		expect(formatByteLimit(2.5 * MB, 'x-invalid_')).toMatch(/^2[.,]5\sMB$/);
+	});
 });
 
 describe('selectionMessage', () => {
 	const limits: FieldLimits = {fileTypes: pdfOnly, maxFileSizeBytes: 2.5 * MB, maxFiles: 2};
 
 	it('says nothing when every file is kept', () => {
-		expect(selectionMessage(selectFiles([], [file('a.pdf')], limits), limits, translate('en'), 'en')).toBeNull();
+		expect(selectionMessage(selectFiles([], [file('a.pdf')], limits), translate('en'), 'en')).toBeNull();
 	});
 
 	it('gives one line per problem, with the file name and the limit in the visitor\'s units', () => {
@@ -109,7 +137,7 @@ describe('selectionMessage', () => {
 			file('a.pdf', 1, '', 1), file('run.exe', 1, '', 2), file('big.pdf', 3 * MB, '', 3), file('b.pdf', 1, '', 4), file('c.pdf', 1, '', 5),
 		], limits);
 
-		expect(selectionMessage(selection, limits, translate('en'), 'en')).toEqual({
+		expect(selectionMessage(selection, translate('en'), 'en')).toEqual({
 			lead: '3 files were not added:',
 			lines: [
 				'File ".exe" was ignored. Allowed formats: ".pdf".',
@@ -121,7 +149,7 @@ describe('selectionMessage', () => {
 
 	it('speaks French, with its quotes, its no-break spaces and its decimal comma', () => {
 		const selection = selectFiles([], [file('a.pdf', 1, '', 1), file('gros.pdf', 3 * MB, '', 2)], limits);
-		const message = selectionMessage(selection, limits, translate('fr'), 'fr');
+		const message = selectionMessage(selection, translate('fr'), 'fr');
 
 		expect(message?.lead).toBe(`1 fichier n’a pas été ajouté${NBSP}:`);
 		// Intl joins the number and its unit with a no-break space, narrow or not by the ICU version
@@ -132,28 +160,28 @@ describe('selectionMessage', () => {
 	it('says "is not allowed" when no file is left, as the type check always did', () => {
 		const selection = selectFiles([], [file('run.exe')], limits);
 
-		expect(selectionMessage(selection, limits, translate('en'), 'en')?.lines).toEqual(['File ".exe" is not allowed. Allowed formats: ".pdf".']);
+		expect(selectionMessage(selection, translate('en'), 'en')?.lines).toEqual(['File ".exe" is not allowed. Allowed formats: ".pdf".']);
 	});
 
 	it('writes one file in the singular', () => {
 		const one: FieldLimits = {fileTypes: pdfOnly, maxFiles: 1};
 		const selection = selectFiles([file('a.pdf', 1, '', 1)], [file('b.pdf', 1, '', 2)], one);
 
-		expect(selectionMessage(selection, one, translate('en'), 'en')?.lines).toEqual(['You can add 1 file at most to this field.']);
-		expect(selectionMessage(selection, one, translate('fr'), 'fr')?.lines).toEqual(['Vous pouvez ajouter 1 fichier au maximum à ce champ.']);
+		expect(selectionMessage(selection, translate('en'), 'en')?.lines).toEqual(['You can add 1 file at most to this field.']);
+		expect(selectionMessage(selection, translate('fr'), 'fr')?.lines).toEqual(['Vous pouvez ajouter 1 fichier au maximum à ce champ.']);
 	});
 
 	it('keeps a file name as it is: the message is text, never escaped nor rendered as HTML', () => {
 		const name = '<img src=x onerror=alert(1)>.pdf';
 		const selection = selectFiles([], [file(name, 3 * MB)], limits);
 
-		expect(selectionMessage(selection, limits, translate('en'), 'en')?.lines).toEqual([`The file "${name}" is too large. The maximum size is 2.5 MB.`]);
+		expect(selectionMessage(selection, translate('en'), 'en')?.lines).toEqual([`The file "${name}" is too large. The maximum size is 2.5 MB.`]);
 	});
 
 	it('says one thing once: two files of one name over one limit', () => {
 		const selection = selectFiles([], [file('big.pdf', 3 * MB, '', 1), file('big.pdf', 4 * MB, '', 2)], limits);
 
-		expect(selectionMessage(selection, limits, translate('en'), 'en')).toEqual({
+		expect(selectionMessage(selection, translate('en'), 'en')).toEqual({
 			lead: '2 files were not added:',
 			lines: ['The file "big.pdf" is too large. The maximum size is 2.5 MB.'],
 		});
@@ -161,7 +189,7 @@ describe('selectionMessage', () => {
 });
 
 describe('the upload messages of each locale', () => {
-	const keys = ['fileTooLarge', 'fileTypeRefused', 'tooManyFiles_one', 'tooManyFiles_other', 'notAdded_one', 'notAdded_other', 'fileRemoved'] as const;
+	const keys = ['fileTooLarge', 'fileTypeRefused', 'fileTypeRefusedNoFormats', 'tooManyFiles_one', 'tooManyFiles_other', 'notAdded_one', 'notAdded_other', 'fileRemoved'] as const;
 
 	it.each(keys)('%s is in English and in French', key => {
 		expect(en.fmdb_inputFile[key]).toBeTruthy();
@@ -175,7 +203,7 @@ describe('the upload messages of each locale', () => {
 		expect(fr.fmdb_form[key]).toBeTruthy();
 	});
 
-	it.each([['fileTooLarge'], ['fileTypeRefused'], ['notAdded_one'], ['notAdded_other'], ['fileRemoved']] as const)(
+	it.each([['fileTooLarge'], ['fileTypeRefused'], ['fileTypeRefusedNoFormats'], ['notAdded_one'], ['notAdded_other'], ['fileRemoved']] as const)(
 		'the French %s puts no plain space before a colon nor inside its quotes',
 		key => {
 			expect(fr.fmdb_inputFile[key]).not.toMatch(/ :|« | »/);

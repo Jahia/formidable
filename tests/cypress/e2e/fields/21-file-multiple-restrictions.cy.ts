@@ -108,7 +108,8 @@ describe('Form fields - 21 File multiple and restrictions', () => {
 			fileInput.attachFileAndWaitForCount('cypress/fixtures/files/invalid.txt', 0);
 			fileInput.getInput().should(customError(true));
 			form.reset();
-			fileInput.getInput().should(customError(false));
+			fileInput.getInput().should(customError(false)).and('not.have.attr', 'aria-invalid');
+			form.get().find('.fmdb-validation-error').should('not.exist');
 		});
 	});
 });

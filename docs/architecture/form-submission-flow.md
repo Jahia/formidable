@@ -769,14 +769,14 @@ object, because the visitor can act on it:
 | Code | Where | What it says |
 |---|---|---|
 | `FMDB-019` | Under the file field, when the form shows it; else above the form | The file's name and the limit, in the visitor's units. Without a file name (a text value over the limit), the line of `FMDB-022` |
-| `FMDB-020` | Under the file field | The number of files the field takes |
-| `FMDB-010` with an `upload` object | Under the file field | The file's name and the formats of the field |
+| `FMDB-020` | Under the file field, when the form shows it; else above the form | The number of files the field takes, in the sentence of `FMDB-021` |
+| `FMDB-010` with an `upload` object | Under the file field, when the form shows it; else the form's error message | The file's name and the formats of the field, or the name alone when the field restricts no type in the browser |
 | `FMDB-021` | Above the form | The number of files the request takes |
 | `FMDB-003` | Above the form | That the files are too large together |
-| `FMDB-022` | Above the form | That the form sent too much data |
+| `FMDB-022` | Above the form | That the form sent too much data, and to remove some files or text |
 
 A refusal under a file field blocks the submission until the visitor changes the files of the field, as the
-browser's own check does. The file name comes back from the request, so the island shows it as text. The same
+browser's own check does. A refusal that names a file holds while that file is still selected. The file name comes back from the request, so the island shows it as text. The same
 sentences, and the ones of the browser's check, are in the locales of `formidable-elements`.
 
 ---

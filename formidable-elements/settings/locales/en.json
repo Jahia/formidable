@@ -10,6 +10,7 @@
 		"noAcceptedType": "This field accepts no file.",
 		"fileTooLarge": "The file \"{{name}}\" is too large. The maximum size is {{limit}}.",
 		"fileTypeRefused": "The type of the file \"{{name}}\" is not allowed. Allowed formats: {{allowedTypes}}.",
+		"fileTypeRefusedNoFormats": "The type of the file \"{{name}}\" is not allowed.",
 		"tooManyFiles_one": "You can add {{count}} file at most to this field.",
 		"tooManyFiles_other": "You can add {{count}} files at most to this field.",
 		"notAdded_one": "{{count}} file was not added:",
@@ -50,7 +51,7 @@
 		"uploadTooManyFiles_one": "Too many files. You can send {{count}} file at most.",
 		"uploadTooManyFiles_other": "Too many files. You can send {{count}} files at most.",
 		"uploadRequestTooLarge": "The files are too large together. Send smaller or fewer files.",
-		"uploadTooManyParts": "The form sent too much data. Send fewer files, then try again.",
+		"uploadTooManyParts": "The form sent too much data. Remove some files or shorten your answers, then send again.",
 		"actionsProgress": "{{completed}}/{{total}} actions completed",
 		"checking": "Checking…"
 	},

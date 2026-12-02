@@ -43,6 +43,15 @@ export function useCustomFormValidation({formRef}: UseCustomValidationOptions) {
 	}, [formRef]);
 }
 
+/**
+ * An error drawn under a control held invalid by its custom validity stays. A file field's custom validity says why
+ * its files were refused, which also leaves a required field empty: that reason wins over "required".
+ */
+const keepsDrawnError = (input: FormInputElement): boolean => {
+	if (!hasFieldError(input) || !input.validity.customError) return false;
+	return isCustomErrorOnly(input) || (input instanceof HTMLInputElement && input.type === 'file');
+};
+
 export function validateInputs(container: HTMLElement): boolean {
 	return reportInvalidInputs(container) === null;
 }
@@ -80,7 +89,7 @@ export function reportInvalidInputs(container: HTMLElement): HTMLElement | null 
 			// An error another client drew under a control it holds invalid through customValidity alone — a
 			// field action's refusal, the contributor's HTML — stays: redrawing it from validationMessage
 			// would turn it into its plain text at the moment the visitor most needs it.
-			if (!(isCustomErrorOnly(input) && hasFieldError(input))) {
+			if (!keepsDrawnError(input)) {
 				showFieldError(input, resolveValidationMessage(input));
 			}
 			if (!firstInvalid) firstInvalid = input;

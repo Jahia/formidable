@@ -7,12 +7,12 @@ import {
 } from '../../support/fixtures';
 import {createPublishedLiveFormPage, visitLiveForm} from '../../support/fixtures/forms';
 import type {Form} from '../../page-object';
+import {withSameOriginHeaders} from '../security/support';
 import {useFormidableSite} from './support';
 
 /**
- * The upload limits of a file field: what the browser checks at selection — the type, the size of each file and the
- * number of files — and what the visitor reads when the server refuses a request. The field limits are set on the field
- * node through GraphQL; the server limits through the provisioning API, restored after the spec.
+ * The upload limits of a file field: what the browser checks at selection, and what the visitor reads when the server
+ * refuses a request. Field limits are set through GraphQL, server limits through provisioning, restored after the spec.
  */
 
 const PDF_TYPE = 'application/pdf';
@@ -40,10 +40,13 @@ const SMALL = 2_000;
 const OVER = LIMIT_BYTES + 1;
 const FIELD_ERROR = '.fmdb-validation-error';
 const SUBMIT_ROUTE = '**/modules/formidable-engine/form-submit**';
+const SUBMITTED = 'Form submitted successfully!';
 // French puts one before a colon and inside its quotes
 const NBSP = String.fromCodePoint(0xa0);
+const ONE_NOT_ADDED = '1 file was not added:';
 const SIZE_MESSAGE = 'The file "big.pdf" is too large. The maximum size is 512 kB.';
 const COUNT_MESSAGE = 'You can add 2 files at most to this field.';
+const typeRefused = (fileName: string) => `The type of the file "${fileName}" is not allowed. Allowed formats: ".pdf".`;
 
 /** Bytes as Cypress hands them: its Buffer. */
 type Bytes = ReturnType<typeof Cypress.Buffer.from>;
@@ -88,8 +91,6 @@ const putFiles = ($input: JQuery, files: TestFile[]) => {
 	const transfer = new win.DataTransfer();
 	files.forEach(file => transfer.items.add(new win.File([new Uint8Array(file.contents)], file.fileName, {type: file.mimeType})));
 	input.files = transfer.files;
-	// the field holds an earlier refusal until its files change: what the change would lift, lifted here
-	input.setCustomValidity('');
 };
 
 /**
@@ -112,7 +113,13 @@ const sendFrom = ($form: JQuery, parts: Array<[string, TestFile]>) => new Cypres
 	const xhr = new win.XMLHttpRequest();
 	xhr.open('POST', formElement.getAttribute('action')!);
 	xhr.withCredentials = true;
-	xhr.onload = () => resolve({status: xhr.status, body: JSON.parse(xhr.responseText)});
+	xhr.onload = () => {
+		try {
+			resolve({status: xhr.status, body: JSON.parse(xhr.responseText)});
+		} catch {
+			reject(new Error(`the answer ${xhr.status} is not JSON: ${xhr.responseText.slice(0, 200)}`));
+		}
+	};
 	xhr.onerror = () => reject(new Error('the direct request failed'));
 	xhr.send(data);
 });
@@ -127,8 +134,13 @@ const postDirect = (form: Form, parts: Array<[string, TestFile]>, status: number
 		expect(answer.body).to.deep.equal(body);
 	});
 
+/** The server configuration applies a moment after the provisioning call returns: wait until it answers the status. */
+const waitForServerLimits = (form: Form, parts: Array<[string, TestFile]>, status: number) =>
+	form.get().then($form => cy.waitUntil(() => sendFrom($form, parts).then(answer => answer.status === status),
+		{timeout: 30000, interval: 1000, errorMsg: 'the new server limits never applied'}));
+
 /** A live form of the two file fields, published in English and French. */
-const openForm = (slug: string, lang = 'en'): Cypress.Chainable<Form> =>
+const createForm = (slug: string) =>
 	createPublishedLiveFormPage(
 		`upload-limits-${slug}`,
 		'Upload limits form',
@@ -140,7 +152,10 @@ const openForm = (slug: string, lang = 'en'): Cypress.Chainable<Form> =>
 			pageProperties: [{name: 'jcr:title', value: 'Formulaire des limites', language: 'fr'}],
 			publishLanguages: ['en', 'fr']
 		}
-	).then(({livePath}) => {
+	);
+
+const openForm = (slug: string, lang = 'en'): Cypress.Chainable<Form> =>
+	createForm(slug).then(({livePath}) => {
 		const form = visitLiveForm(livePath, lang);
 		form.waitUntilHydrated();
 		return cy.wrap(form, {log: false});
@@ -155,7 +170,10 @@ const expectFieldError = ($input: JQuery, text: string) => {
 	const input = $input[0] as HTMLInputElement;
 	expect(flat(input.validationMessage), 'the blocking validity').to.equal(text);
 	expect(input.getAttribute('aria-invalid')).to.equal('true');
-	expect(flat(errorOf(input)?.textContent ?? ''), 'the error under the field').to.equal(text);
+	const error = errorOf(input);
+	expect(flat(error?.textContent ?? ''), 'the error under the field').to.equal(text);
+	// the field's region or the focus reads the error: it is no live region of its own
+	expect(error?.getAttribute('role'), 'the role of the error').to.equal(null);
 };
 
 /** The field is in error: its validity blocks the submission, and the message shows under it. */
@@ -165,6 +183,11 @@ const shouldShowFieldError = (form: Form, field: string, text: string) =>
 const expectValidField = ($input: JQuery) => {
 	expect(($input[0] as HTMLInputElement).validity.valid).to.equal(true);
 	expect($input.attr('aria-invalid')).to.equal(undefined);
+};
+
+const shouldBeValid = (form: Form, field: string) => {
+	form.getFileInput(field).getInput().should(expectValidField);
+	form.get().find(FIELD_ERROR).should('not.exist');
 };
 
 const expectNotice = ($note: JQuery, lead: string, lines: string[]) => {
@@ -187,6 +210,20 @@ const shouldShowFormError = (form: Form, texts: string[]) => {
 	form.waitForSubmit();
 	form.getErrorMessage().should($message => expectMessage($message, texts));
 };
+
+/** The focused element is the remove button of one file. */
+const shouldFocusRemoveOf = (fileName: string) => cy.focused().should('have.class', 'fmdb-file-remove').and('have.attr', 'aria-label').and('contain', fileName);
+
+/** Saves one limit of a field node through GraphQL, and hands back the errors of the answer. */
+const saveFieldLimit = (fieldPath: string, name: string, value: string) => cy.request({
+	method: 'POST',
+	url: '/modules/graphql',
+	headers: withSameOriginHeaders(),
+	body: {
+		query: 'mutation Set($path: String!, $name: String!, $value: String!) { jcr { mutateNode(pathOrId: $path) { mutateProperty(name: $name) { setValue(value: $value) } } } }',
+		variables: {path: fieldPath, name, value}
+	}
+}).its('body.errors');
 
 describe('Form fields - 230 Upload limits of a file field', () => {
 	useFormidableSite();
@@ -227,7 +264,7 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 		});
 	});
 
-	it('counts the files the field already keeps, and takes one again after a removal', () => {
+	it('counts the files the field already keeps, takes one again after a removal, and keeps the focus', () => {
 		openForm('count').then(form => {
 			const field = form.getFileInput(LIMITED_NAME);
 			const [a, b, c] = pdfs(['a.pdf', 'b.pdf', 'c.pdf']);
@@ -235,15 +272,23 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 			field.shouldHaveSelectedFileCount(2);
 			select(form, LIMITED_NAME, [c]);
 			field.shouldHaveSelectedFileCount(2);
-			shouldShowNotice(form, LIMITED_NAME, '1 file was not added:', [COUNT_MESSAGE]);
+			shouldShowNotice(form, LIMITED_NAME, ONE_NOT_ADDED, [COUNT_MESSAGE]);
 
-			// the removal takes the focus to the next remove button, and says what it did
+			// the removal takes the focus to the next remove button, and says what it did once
 			field.removeSelectedFile(0);
 			field.shouldHaveSelectedFileCount(1);
-			cy.focused().should('have.class', 'fmdb-file-remove');
+			shouldFocusRemoveOf('b.pdf');
 			shouldShowNotice(form, LIMITED_NAME, 'The file "a.pdf" was removed.');
+			field.getInput().should($input => expect($input.attr('aria-describedby') ?? '').not.to.contain('selection-note'));
 			select(form, LIMITED_NAME, [c]);
 			field.shouldHaveSelectedFileCount(2).shouldHaveSelectedFile('c.pdf');
+
+			// the last chip gives the focus to the previous one, the only chip to the input
+			field.removeSelectedFile(1);
+			shouldFocusRemoveOf('b.pdf');
+			field.removeSelectedFile(0);
+			field.shouldHaveSelectedFileCount(0);
+			cy.focused().should('have.attr', 'name', LIMITED_NAME);
 		});
 	});
 
@@ -261,10 +306,34 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 			cy.get('@submit.all').should('have.length', 0);
 
 			select(form, LIMITED_NAME, [pdf('fine.pdf')]);
-			form.getFileInput(LIMITED_NAME).getInput().should(expectValidField);
-			form.get().find(FIELD_ERROR).should('not.exist');
+			shouldBeValid(form, LIMITED_NAME);
 			form.submit();
-			form.waitForSubmit().shouldHaveSubmissionMessage('Form submitted successfully!');
+			form.waitForSubmit().shouldHaveSubmissionMessage(SUBMITTED);
+		});
+	});
+
+	it('lifts the error of a field left with no file when the visitor dismisses the picker', () => {
+		openForm('cancel').then(form => {
+			select(form, LIMITED_NAME, [pdf('big.pdf', OVER)]);
+			shouldShowFieldError(form, LIMITED_NAME, SIZE_MESSAGE);
+
+			form.getFileInput(LIMITED_NAME).getInput().trigger('cancel');
+			shouldBeValid(form, LIMITED_NAME);
+		});
+	});
+
+	it('keeps working after a form reset while its region holds a notice', () => {
+		openForm('reset').then(form => {
+			select(form, LIMITED_NAME, [pdf('a.pdf'), pdf('big.pdf', OVER)]);
+			shouldShowNotice(form, LIMITED_NAME, ONE_NOT_ADDED, [SIZE_MESSAGE]);
+
+			form.get().then($form => ($form[0] as HTMLFormElement).reset());
+			form.getFileInput(LIMITED_NAME).shouldHaveSelectedFileCount(0);
+			form.getFileInput(LIMITED_NAME).getSelectionNotice().should('have.text', '');
+
+			select(form, LIMITED_NAME, [pdf('b.pdf'), pdf('big.pdf', OVER)]);
+			form.getFileInput(LIMITED_NAME).shouldHaveSelectedFile('b.pdf');
+			shouldShowNotice(form, LIMITED_NAME, ONE_NOT_ADDED, [SIZE_MESSAGE]);
 		});
 	});
 
@@ -284,6 +353,20 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 			form.getFileInput(LIMITED_NAME).getSelectionNotice()
 				.should('contain.text', `ajouté${NBSP}:`)
 				.and('contain.text', `«${NBSP}gros.pdf${NBSP}»`);
+		});
+	});
+
+	it('checks a field without limits of its own against the server limits at selection', () => {
+		withServerLimits({uploadMaxFileSizeBytes: 600_000, uploadMaxFileCount: 3});
+		openForm('server-limits-probe').then(probe => waitForServerLimits(probe, [[EXTRA_NAME, pdf('huge.pdf', 600_001)]], 413));
+		openForm('server-limits').then(form => {
+			select(form, EXTRA_NAME, [pdf('huge.pdf', 600_001), ...pdfs(['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf'])]);
+
+			form.getFileInput(EXTRA_NAME).shouldHaveSelectedFileCount(3);
+			shouldShowNotice(form, EXTRA_NAME, '2 files were not added:', [
+				'The file "huge.pdf" is too large. The maximum size is 585.93 kB.',
+				'You can add 3 files at most to this field.'
+			]);
 		});
 	});
 
@@ -313,11 +396,24 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 		});
 	});
 
+	it('lifts a server refusal once the visitor changes the files, then sends', () => {
+		openForm('recover-019').then(form => {
+			inject(form, LIMITED_NAME, [pdf('big.pdf', OVER)]);
+			form.submit();
+			shouldShowFieldError(form, LIMITED_NAME, SIZE_MESSAGE);
+
+			select(form, LIMITED_NAME, [pdf('fine.pdf')]);
+			shouldBeValid(form, LIMITED_NAME);
+			form.submit();
+			form.waitForSubmit().shouldHaveSubmissionMessage(SUBMITTED);
+		});
+	});
+
 	it('shows FMDB-020 under the field', () => {
 		openForm('shown-020').then(form => {
 			inject(form, LIMITED_NAME, pdfs(['a.pdf', 'b.pdf', 'c.pdf']));
 			form.submit();
-			shouldShowFieldError(form, LIMITED_NAME, COUNT_MESSAGE);
+			shouldShowFieldError(form, LIMITED_NAME, 'Too many files. You can send 2 files at most.');
 		});
 	});
 
@@ -325,20 +421,60 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 		openForm('shown-010').then(form => {
 			inject(form, LIMITED_NAME, [pdf(PDF_THEN_EXE)]);
 			form.submit();
-			shouldShowFieldError(form, LIMITED_NAME, 'The type of the file "test.pdf.exe" is not allowed. Allowed formats: ".pdf".');
+			shouldShowFieldError(form, LIMITED_NAME, typeRefused(PDF_THEN_EXE));
 
-			inject(form, LIMITED_NAME, [randomBytes(EXE_THEN_PDF, PDF_TYPE)]);
+			// the browser lets these bytes through by their extension: the change lifts the first refusal
+			select(form, LIMITED_NAME, [randomBytes(EXE_THEN_PDF, PDF_TYPE)]);
+			shouldBeValid(form, LIMITED_NAME);
 			form.submit();
-			shouldShowFieldError(form, LIMITED_NAME, 'The type of the file "test.exe.pdf" is not allowed. Allowed formats: ".pdf".');
+			shouldShowFieldError(form, LIMITED_NAME, typeRefused(EXE_THEN_PDF));
+		});
+	});
+
+	it('holds a server refusal while the refused file stays selected, and lifts it once removed', () => {
+		openForm('recover-010').then(form => {
+			const field = form.getFileInput(LIMITED_NAME);
+			select(form, LIMITED_NAME, [randomBytes(EXE_THEN_PDF, PDF_TYPE)]);
+			form.submit();
+			shouldShowFieldError(form, LIMITED_NAME, typeRefused(EXE_THEN_PDF));
+
+			select(form, LIMITED_NAME, [pdf('a.pdf')]);
+			field.shouldHaveSelectedFileCount(2);
+			shouldShowFieldError(form, LIMITED_NAME, typeRefused(EXE_THEN_PDF));
+
+			field.removeSelectedFile(0);
+			field.shouldHaveSelectedFileCount(1).shouldHaveSelectedFile('a.pdf');
+			shouldBeValid(form, LIMITED_NAME);
+			form.submit();
+			form.waitForSubmit().shouldHaveSubmissionMessage(SUBMITTED);
+		});
+	});
+
+	it('refuses to save a field limit above the server limit, naming it, and saves one at the limit', () => {
+		withServerLimits({uploadMaxFileSizeBytes: 2_097_152, uploadMaxFileCount: 4});
+		openForm('save-limits-probe').then(probe => waitForServerLimits(probe, [[EXTRA_NAME, pdf('huge.pdf', 2_097_153)]], 413));
+		createForm('save-limits').then(({formPath}) => {
+			const fieldPath = `${formPath}/fields/${LIMITED_NAME}`;
+			saveFieldLimit(fieldPath, 'maxFileSizeMb', '2.5').should(errors => {
+				expect(errors, 'the refusal of 2.5 MB').to.have.length.greaterThan(0);
+				expect(JSON.stringify(errors)).to.contain('up to 2 MB');
+			});
+			saveFieldLimit(fieldPath, 'maxFileSizeMb', '2').should('be.undefined');
+			saveFieldLimit(fieldPath, 'maxFiles', '5').should(errors => {
+				expect(errors, 'the refusal of 5 files').to.have.length.greaterThan(0);
+				expect(JSON.stringify(errors)).to.contain('from 1 to 4');
+			});
+			saveFieldLimit(fieldPath, 'maxFiles', '4').should('be.undefined');
 		});
 	});
 
 	it('answers FMDB-021 and shows the request limit above the form, in English and French', () => {
 		withServerLimits({uploadMaxFileCount: 3});
 		const [a, b, c, d] = pdfs(['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf']);
+		const parts: Array<[string, TestFile]> = [[LIMITED_NAME, a], [LIMITED_NAME, b], [EXTRA_NAME, c], [EXTRA_NAME, d]];
 		openForm('count-request').then(form => {
-			postDirect(form, [[LIMITED_NAME, a], [LIMITED_NAME, b], [EXTRA_NAME, c], [EXTRA_NAME, d]], 400,
-				{success: false, errorCode: 'FMDB-021', upload: {maxFiles: 3}});
+			waitForServerLimits(form, parts, 400);
+			postDirect(form, parts, 400, {success: false, errorCode: 'FMDB-021', upload: {maxFiles: 3}});
 			select(form, LIMITED_NAME, [a, b]);
 			select(form, EXTRA_NAME, [c, d]);
 			form.submit();
@@ -348,16 +484,18 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 			select(form, LIMITED_NAME, [a, b]);
 			select(form, EXTRA_NAME, [c, d]);
 			form.submit();
-			shouldShowFormError(form, ['Trop de fichiers. Vous pouvez envoyer 3 fichiers au maximum.', `Code d'erreur${NBSP}: FMDB-021`]);
+			shouldShowFormError(form, ['Trop de fichiers. Vous pouvez envoyer 3 fichiers au maximum.']);
+			form.getErrorMessage().invoke('text').should('contain', `Code d'erreur${NBSP}: FMDB-021`);
 		});
 	});
 
 	it('answers FMDB-003 and shows the request limit above the form', () => {
 		withServerLimits({uploadMaxRequestSizeBytes: 1_048_576});
 		const [a, b, c] = pdfs(['a.pdf', 'b.pdf', 'c.pdf'], 500_000);
+		const parts: Array<[string, TestFile]> = [[LIMITED_NAME, a], [LIMITED_NAME, b], [EXTRA_NAME, c]];
 		openForm('size-request').then(form => {
-			postDirect(form, [[LIMITED_NAME, a], [LIMITED_NAME, b], [EXTRA_NAME, c]], 413,
-				{success: false, errorCode: 'FMDB-003', upload: {maxBytes: 1_048_576}});
+			waitForServerLimits(form, parts, 413);
+			postDirect(form, parts, 413, {success: false, errorCode: 'FMDB-003', upload: {maxBytes: 1_048_576}});
 			select(form, LIMITED_NAME, [a, b]);
 			select(form, EXTRA_NAME, [c]);
 			form.submit();
@@ -368,13 +506,14 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 	it('answers FMDB-022 and shows a short line above the form', () => {
 		withServerLimits({uploadMaxPartCount: 2});
 		const [a, b, c] = pdfs(['a.pdf', 'b.pdf', 'c.pdf']);
+		const parts: Array<[string, TestFile]> = [[LIMITED_NAME, a], [LIMITED_NAME, b], [EXTRA_NAME, c]];
 		openForm('parts').then(form => {
-			postDirect(form, [[LIMITED_NAME, a], [LIMITED_NAME, b], [EXTRA_NAME, c]], 413,
-				{success: false, errorCode: 'FMDB-022', upload: {maxParts: 2}});
+			waitForServerLimits(form, parts, 413);
+			postDirect(form, parts, 413, {success: false, errorCode: 'FMDB-022', upload: {maxParts: 2}});
 			select(form, LIMITED_NAME, [a, b]);
 			select(form, EXTRA_NAME, [c]);
 			form.submit();
-			shouldShowFormError(form, ['The form sent too much data. Send fewer files, then try again.', 'FMDB-022']);
+			shouldShowFormError(form, ['The form sent too much data. Remove some files or shorten your answers, then send again.', 'FMDB-022']);
 		});
 	});
 });

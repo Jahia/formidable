@@ -5,7 +5,7 @@ import {useTranslation} from "react-i18next";
 import type {FileTypes} from '~/utils/fileTypes.server';
 import {clearFieldError, showFieldError, updateDescribedBy} from '~/utils/validationUtils';
 import {buildAcceptAttr} from './fileAccept';
-import {allowedFormatsLabel, fileKey, type FieldLimits, type SelectionMessage, selectFiles, selectionMessage} from './fileSelection';
+import {allowedFormatsAttribute, fileKey, type FieldLimits, type SelectionMessage, selectFiles, selectionMessage} from './fileSelection';
 
 interface FileInputProps {
 	inputId: string;
@@ -23,14 +23,27 @@ interface FileInputProps {
 }
 
 /**
- * What the region of the field says: the files a selection left out, or the file a removal took away. `spoken` when no
- * file is left: the field's error shows the message, and the region only reads it. `seq` renews the node, so that the
- * same message twice is read twice.
+ * What the region of the field says. `spoken` when no file is left: the field's error shows the message, and the
+ * region only reads it. `seq` renews the node, so that the same message twice is read twice.
  */
 interface Notice extends SelectionMessage {
 	spoken: boolean;
 	seq: number;
 }
+
+/** A refusal of the server that names a file holds while that file is still selected. */
+const holdsServerRefusal = (input: HTMLInputElement, files: File[]): boolean => {
+	const refused = input.dataset.fmdbRefusedFile;
+	return refused !== undefined && files.some(file => file.name === refused);
+};
+
+/** The validity this field set and the error drawn for it: the form's own change listener runs first, too early. */
+const liftError = (input: HTMLInputElement, files: File[]) => {
+	if (holdsServerRefusal(input, files)) return;
+	delete input.dataset.fmdbRefusedFile;
+	input.setCustomValidity("");
+	clearFieldError(input);
+};
 
 export default function FileInput(
 	{
@@ -47,6 +60,8 @@ export default function FileInput(
 ) {
 	const [selectedFiles, setSelectedFiles] = useState<FileList | null>(null);
 	const [notice, setNotice] = useState<Notice | null>(null);
+	// A form reset rewrites the children of an output: a new key gives React a new node instead.
+	const [resetCount, setResetCount] = useState(0);
 	const noticeSeqRef = useRef(0);
 	// After a removal, the rank of the chip whose remove button takes the focus: the removed button is gone.
 	const focusAfterRemovalRef = useRef<number | null>(null);
@@ -61,13 +76,6 @@ export default function FileInput(
 		setNotice(message ? {...message, spoken, seq: noticeSeqRef.current} : null);
 	};
 
-	// The validity this field set, and the error drawn for it, go together: the form's own change listener runs
-	// before this one, while the old validity still holds, so it cannot clear the error.
-	const liftError = (input: HTMLInputElement) => {
-		input.setCustomValidity("");
-		clearFieldError(input);
-	};
-
 	// The chip list is React state: a native form reset — the Reset button, or the form
 	// coming back after a successful submission — empties the input but not the list,
 	// and the visitor would believe the previous file is still attached (#288).
@@ -78,19 +86,38 @@ export default function FileInput(
 		}
 
 		const handleReset = () => {
-			fileInputRef.current?.setCustomValidity("");
+			if (fileInputRef.current) {
+				delete fileInputRef.current.dataset.fmdbRefusedFile;
+				fileInputRef.current.setCustomValidity("");
+			}
 			noticeSeqRef.current += 1;
 			setNotice(null);
+			setResetCount(count => count + 1);
 			setSelectedFiles(null);
 		};
 		formElement.addEventListener('reset', handleReset);
 		return () => formElement.removeEventListener('reset', handleReset);
 	}, []);
 
-	// A notice the field keeps is read again when the visitor comes back to it; a spoken one is the error's, which
-	// aria-describedby already holds. Written on the element: React never rewrites the attribute, which the
-	// validation also writes to.
-	const describesInput = notice !== null && !notice.spoken;
+	// Dismissing the picker fires cancel, not change: with no file selected, it lifts the field's error as an empty
+	// selection does, so that a field whose only file was refused does not stay blocked.
+	useEffect(() => {
+		const input = fileInputRef.current;
+		if (!input) return;
+
+		const handleCancel = () => {
+			if (input.files && input.files.length > 0) return;
+			liftError(input, []);
+			noticeSeqRef.current += 1;
+			setNotice(null);
+		};
+		input.addEventListener('cancel', handleCancel);
+		return () => input.removeEventListener('cancel', handleCancel);
+	}, []);
+
+	// A selection notice the field keeps is read again when the visitor comes back to it; a spoken one is the error's,
+	// and a removal is said once. Written on the element, which the validation also writes to.
+	const describesInput = notice !== null && !notice.spoken && notice.lines.length > 0;
 	useEffect(() => {
 		if (fileInputRef.current) {
 			updateDescribedBy(fileInputRef.current, noticeId, describesInput);
@@ -110,6 +137,7 @@ export default function FileInput(
 	const syncInputFiles = (files: File[]) => {
 		if (!fileInputRef.current) return;
 
+		// FileList is read-only: DataTransfer is the only standard DOM API that builds one.
 		const dt = new DataTransfer();
 		files.forEach(file => dt.items.add(file));
 		fileInputRef.current.files = dt.files;
@@ -122,7 +150,7 @@ export default function FileInput(
 
 		if (newFiles.length === 0) {
 			if (!multiple || !selectedFiles || selectedFiles.length === 0) {
-				liftError(input);
+				liftError(input, []);
 				announce(null);
 				setSelectedFiles(null);
 			}
@@ -132,27 +160,28 @@ export default function FileInput(
 
 		const previousFiles = multiple && selectedFiles ? Array.from(selectedFiles) : [];
 		const selection = selectFiles(previousFiles, newFiles, limits);
-		const message = selectionMessage(selection, limits, t, i18n.language);
+		const message = selectionMessage(selection, t, i18n.language);
 		syncInputFiles(selection.kept);
 
 		if (!message) {
-			liftError(input);
+			liftError(input, selection.kept);
 			announce(null);
 			return;
 		}
 
 		if (selection.kept.length === 0) {
-			// No file left: the field is in error and blocks the submission, as the type check always did. The error
-			// shows under the field; the region reads it.
+			// No file left: the field is in error and blocks the submission. The error shows under the field; the
+			// region reads it.
 			const blockingMessage = message.lines.join(" ");
+			delete input.dataset.fmdbRefusedFile;
 			input.setCustomValidity(blockingMessage);
 			showFieldError(input, blockingMessage, {live: false});
 			announce(message, true);
 			return;
 		}
 
-		// Some files kept: the field is valid, and the region says what was left out.
-		liftError(input);
+		// Some files kept: the region says what was left out.
+		liftError(input, selection.kept);
 		announce(message);
 	};
 
@@ -161,11 +190,10 @@ export default function FileInput(
 
 		const files = Array.from(selectedFiles);
 		const removed = files[index];
+		const remaining = files.filter((_, i) => i !== index);
 		focusAfterRemovalRef.current = index;
-		// DataTransfer is required because FileList is read-only and cannot be directly created or modified.
-		// It's the only standard DOM API that allows programmatic creation of FileList objects.
-		syncInputFiles(files.filter((_, i) => i !== index));
-		liftError(fileInputRef.current);
+		syncInputFiles(remaining);
+		liftError(fileInputRef.current, remaining);
 		announce({lead: t("fileRemoved", {name: removed.name, interpolation: {escapeValue: false}}), lines: []});
 	};
 
@@ -185,13 +213,14 @@ export default function FileInput(
 				aria-describedby={describedBy}
 				onChange={handleFileChange}
 				// read by the submission, to give a type refusal of the server (FMDB-010) the field's own message
-				data-fmdb-allowed-formats={allowedFormatsLabel(fileTypes)}
+				data-fmdb-allowed-formats={allowedFormatsAttribute(fileTypes)}
 				{...(validationAttributes ?? {})}
 			/>
 
-			{/* Always in the page: a live region inserted with its text is often not read. An output is a status
-			    region of its own, and holds phrasing content: the lines are spans, each on its own line. */}
+			{/* Always in the page: a live region inserted with its text is often not read. An output holds phrasing
+			    content only: the lines are spans, each on its own line. */}
 			<output
+				key={resetCount}
 				id={noticeId}
 				// the implicit status role of an output is not live in every screen reader: said once more
 				aria-live="polite"

@@ -45,7 +45,12 @@ submission flows involving the supported field types.
     files than the field takes, counting the files it already keeps;
   - the field kept no file: its error blocks the submission and takes the
     focus, and a right selection lifts it;
-  - a removal focuses the next remove button and says what it removed;
+  - a field left with no file loses its error when the visitor dismisses the
+    picker, and the field works again after a form reset;
+  - a removal focuses the next remove button, else the previous one, else the
+    input, and says what it removed;
+  - a field without limits of its own is checked at selection against the
+    server's limits;
   - the double extensions with real bytes: `test.pdf.exe` holding a PDF and
     `test.exe.pdf` holding bytes of no type;
   - French: units (`512 ko`), quotes and no-break spaces;
@@ -55,7 +60,11 @@ submission flows involving the supported field types.
   - what the visitor reads: `FMDB-019`, `FMDB-020` and `FMDB-010` under the
     field, the file name as text, for files put in the field without the
     browser's check; `FMDB-021` (in English and French), `FMDB-003` and
-    `FMDB-022` above the form, each with its own sentence and its code.
+    `FMDB-022` above the form, each with its own sentence and its code;
+  - a refusal under the field holds while the refused file stays selected,
+    lifts when the files change without it, and the form then sends;
+  - saving a field limit above the server's limit is refused with a message
+    that names the server's limit, and a limit at the server's is saved.
 
 ## Not covered here
 
