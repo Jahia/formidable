@@ -255,6 +255,22 @@ that carries a file, with [FMDB-018](error-codes.md). The form refuses it the sa
 The module `formidable-quarantine` is installed, but the site of the form does not have it, and no other hold
 ranks below it. Enable the module on the site.
 
+## The attachment limit of the e-mail action
+
+The action **Email Form Content** attaches the uploaded files when its option **Attach uploaded files** is on. Its
+setting **Max attachment size (MB)** limits the size of one attached file, and the default is 10 MB. The action
+uses the lower of this setting and `uploadMaxFileSizeBytes`, so the setting cannot raise the server file limit.
+
+The action leaves out a file over that limit, and still sends the e-mail with the other files:
+
+- The body of the e-mail gets one line for each file that the action left out. The line names the file and says
+  that the file was not attached because of its size. The line gives no link to the file.
+- The line is in the language of the submission, in English, French, German or Spanish. Another language gets the
+  English line.
+- The engine logs one warning for each such file. The warning gives the field, the size of the file, the limit
+  in bytes and the path of the action. The warning never gives the content of the file. It reads:
+  `File of field '<field>' left out of the e-mail of <action path>: <size> bytes, over the attachment limit of <limit> bytes.`
+
 ## The files of the quarantine module
 
 The module `formidable-quarantine` ships four configuration files of its own. The files exist once that module is

@@ -30,9 +30,18 @@ final class UploadBodies {
     static final int MAX_PARTS = 1000;
 
     /** A small PDF that Tika knows by its signature. */
-    static final byte[] PDF = ("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
-            + "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"
-            + "trailer\n<< /Root 1 0 R >>\n%%EOF\n").getBytes(StandardCharsets.US_ASCII);
+    static final byte[] PDF = """
+            %PDF-1.4
+            1 0 obj
+            << /Type /Catalog /Pages 2 0 R >>
+            endobj
+            2 0 obj
+            << /Type /Pages /Kids [] /Count 0 >>
+            endobj
+            trailer
+            << /Root 1 0 R >>
+            %%EOF
+            """.getBytes(StandardCharsets.US_ASCII);
     /** Bytes with no signature Tika knows: it answers application/octet-stream for them. */
     static final byte[] RANDOM = random();
     /** An OLE2 container header, the family of doc and xls. */
