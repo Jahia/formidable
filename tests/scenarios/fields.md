@@ -64,7 +64,10 @@ submission flows involving the supported field types.
   - a refusal under the field holds while the refused file stays selected,
     lifts when the files change without it, and the form then sends;
   - saving a field limit above the server's limit is refused with a message
-    that names the server's limit, and a limit at the server's is saved.
+    that names the server's limit, and a limit at the server's is saved;
+  - after the server limit is lowered below a stored field limit, saving that
+    same value again is refused, and so is a paste of the field, until the
+    field's limit is lowered.
 
 ## Not covered here
 

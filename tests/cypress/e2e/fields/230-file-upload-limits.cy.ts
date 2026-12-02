@@ -41,6 +41,8 @@ const OVER = LIMIT_BYTES + 1;
 const FIELD_ERROR = '.fmdb-validation-error';
 const SUBMIT_ROUTE = '**/modules/formidable-engine/form-submit**';
 const SUBMITTED = 'Form submitted successfully!';
+/** A GraphQL answer without errors: the save went through. */
+const SAVED = 'be.undefined';
 // French puts one before a colon and inside its quotes
 const NBSP = String.fromCodePoint(0xa0);
 const ONE_NOT_ADDED = '1 file was not added:';
@@ -214,16 +216,25 @@ const shouldShowFormError = (form: Form, texts: string[]) => {
 /** The focused element is the remove button of one file. */
 const shouldFocusRemoveOf = (fileName: string) => cy.focused().should('have.class', 'fmdb-file-remove').and('have.attr', 'aria-label').and('contain', fileName);
 
-/** Saves one limit of a field node through GraphQL, and hands back the errors of the answer. */
-const saveFieldLimit = (fieldPath: string, name: string, value: string) => cy.request({
+/** Runs a GraphQL mutation, and hands back the errors of the answer. */
+const mutate = (query: string, variables: Record<string, string>) => cy.request({
 	method: 'POST',
 	url: '/modules/graphql',
 	headers: withSameOriginHeaders(),
-	body: {
-		query: 'mutation Set($path: String!, $name: String!, $value: String!) { jcr { mutateNode(pathOrId: $path) { mutateProperty(name: $name) { setValue(value: $value) } } } }',
-		variables: {path: fieldPath, name, value}
-	}
+	body: {query, variables}
 }).its('body.errors');
+
+/** Saves one limit of a field node through GraphQL, and hands back the errors of the answer. */
+const saveFieldLimit = (fieldPath: string, name: string, value: string) => mutate(
+	'mutation Set($path: String!, $name: String!, $value: String!) { jcr { mutateNode(pathOrId: $path) { mutateProperty(name: $name) { setValue(value: $value) } } } }',
+	{path: fieldPath, name, value}
+);
+
+/** Pastes a copy of a field node beside it, as the editor's copy and paste does, and hands back the errors of the answer. */
+const pasteField = (fieldPath: string, parentPath: string, name: string) => mutate(
+	'mutation Paste($path: String!, $parent: String!, $name: String!) { jcr { copyNode(pathOrId: $path, destParentPathOrId: $parent, destName: $name) { uuid } } }',
+	{path: fieldPath, parent: parentPath, name}
+);
 
 describe('Form fields - 230 Upload limits of a file field', () => {
 	useFormidableSite();
@@ -470,12 +481,38 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 				expect(errors, 'the refusal of 2.5 MB').to.have.length.greaterThan(0);
 				expect(JSON.stringify(errors)).to.contain('up to 2 MB');
 			});
-			saveFieldLimit(fieldPath, 'maxFileSizeMb', '2').should('be.undefined');
+			saveFieldLimit(fieldPath, 'maxFileSizeMb', '2').should(SAVED);
 			saveFieldLimit(fieldPath, 'maxFiles', '5').should(errors => {
 				expect(errors, 'the refusal of 5 files').to.have.length.greaterThan(0);
 				expect(JSON.stringify(errors)).to.contain('from 1 to 4');
 			});
-			saveFieldLimit(fieldPath, 'maxFiles', '4').should('be.undefined');
+			saveFieldLimit(fieldPath, 'maxFiles', '4').should(SAVED);
+		});
+	});
+
+	it('refuses a re-save or a paste of a field limit above a lowered server limit', () => {
+		const fourFiles = pdfs(['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf']).map((file): [string, TestFile] => [EXTRA_NAME, file]);
+		const expectRefusal = (errors: unknown) => {
+			expect(errors, 'the refusal of 4 files').to.have.length.greaterThan(0);
+			expect(JSON.stringify(errors)).to.contain('from 1 to 3');
+		};
+		withServerLimits({uploadMaxFileCount: 4});
+		openForm('resave-probe-4').then(probe => waitForServerLimits(probe, fourFiles, 200));
+		createForm('resave-limits').then(({formPath}) => {
+			const fieldsPath = `${formPath}/fields`;
+			const fieldPath = `${fieldsPath}/${LIMITED_NAME}`;
+			const copyName = `${LIMITED_NAME}Copy`;
+			saveFieldLimit(fieldPath, 'maxFiles', '4').should(SAVED);
+
+			// an administrator lowers the server limit below the stored value
+			withServerLimits({uploadMaxFileCount: 3});
+			openForm('resave-probe-3').then(probe => waitForServerLimits(probe, fourFiles, 400));
+			// the same value saved again is set in that save: refused
+			saveFieldLimit(fieldPath, 'maxFiles', '4').should(expectRefusal);
+			// a paste creates the properties of the copy: refused until the source is lowered
+			pasteField(fieldPath, fieldsPath, copyName).should(expectRefusal);
+			saveFieldLimit(fieldPath, 'maxFiles', '3').should(SAVED);
+			pasteField(fieldPath, fieldsPath, copyName).should(SAVED);
 		});
 	});
 
