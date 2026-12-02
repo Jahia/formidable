@@ -1,6 +1,6 @@
-import {CONTENT_PATH, JCONTENT_SELECTORS, SITE_HOME_PATH} from "../constants";
+import gql from 'graphql-tag';
+import {FORMS_PATH, SITE_HOME_PATH} from "../constants";
 import {addNode, publishAndWaitJobEnding} from "@jahia/cypress";
-import {JContent} from '@jahia/jcontent-cypress/dist/page-object/jcontent';
 import {FORMIDABLE_TEST_SITE} from "./site";
 import {Form, FORM_HYDRATION_TIMEOUT_MS, isFormHydrated} from '../../page-object';
 import {JahiaNode, NodeProperty} from './types';
@@ -12,7 +12,7 @@ interface CreateFormNodeOptions {
 	/** Properties of the 'actions' list node; only created when actions are given. */
 	actionListProperties?: NodeProperty[];
 	mixins?: string[];
-	/** Parent of the form node; the site's contents folder by default. */
+	/** Parent of the form node; the site's forms folder by default. */
 	parentPath?: string;
 	properties?: NodeProperty[];
 	pageProperties?: NodeProperty[];
@@ -64,6 +64,44 @@ interface AddNodeResponse {
 	};
 }
 
+const GET_FORMS_FOLDERS = gql`
+	query formidableFormsFolders($sitePath: String!) {
+		jcr(workspace: EDIT) {
+			nodeByPath(path: $sitePath) {
+				formidable: descendant(relPath: "formidable") {
+					uuid
+				}
+				forms: descendant(relPath: "formidable/forms") {
+					uuid
+				}
+			}
+		}
+	}
+`;
+
+interface FormsFoldersResponse {
+	data?: {jcr?: {nodeByPath?: {formidable?: {uuid: string} | null; forms?: {uuid: string} | null}}};
+}
+
+/**
+ * Creates /sites/<site>/formidable/forms when missing, as the Forms entry of the Formidable accordion does on
+ * first use: forms is not autocreated, so each missing folder is added. Both publish themselves (jmix:autoPublish).
+ */
+export const createFormsFolders = (siteKey: string = FORMIDABLE_TEST_SITE.key): Cypress.Chainable => {
+	const sitePath = `/sites/${siteKey}`;
+
+	return cy.apollo({query: GET_FORMS_FOLDERS, variables: {sitePath}}).then((response: FormsFoldersResponse) => {
+		const site = response?.data?.jcr?.nodeByPath;
+		if (!site?.formidable) {
+			addNode({parentPathOrId: sitePath, name: 'formidable', primaryNodeType: 'fmdb:formidableFolder', properties: []});
+		}
+
+		if (!site?.forms) {
+			addNode({parentPathOrId: `${sitePath}/formidable`, name: 'forms', primaryNodeType: 'fmdb:formsFolder', properties: []});
+		}
+	});
+};
+
 const buildFormChildren = (
 	formElements: JahiaNode[],
 	actions: JahiaNode[] = [],
@@ -93,7 +131,7 @@ export const createFormNode = (
 	options: CreateFormNodeOptions = {}
 ) => {
 	return addNode({
-		parentPathOrId: options.parentPath ?? CONTENT_PATH,
+		parentPathOrId: options.parentPath ?? FORMS_PATH,
 		name: formName,
 		primaryNodeType: 'fmdb:form',
 		mixins: options.mixins || [],
@@ -113,7 +151,7 @@ export const createPublishedLiveFormPage = (
 	pageTitle: string = formTitle,
 	options: CreateFormNodeOptions = {}
 ): Cypress.Chainable<LiveFormPageInfo> => {
-	const formPath = `${options.parentPath ?? CONTENT_PATH}/${formName}`;
+	const formPath = `${options.parentPath ?? FORMS_PATH}/${formName}`;
 	const pagePath = `${SITE_HOME_PATH}/${pageName}`;
 	const livePath = `home/${pageName}.html`;
 	const referencePath = `${pagePath}/pagecontent/${formName}-reference`;
@@ -165,23 +203,6 @@ export const createPublishedLiveFormPage = (
 			return cy.wrap<LiveFormPageInfo>({formId, formName, formPath, pagePath, livePath, referencePath}, {log: false});
 		});
 };
-
-
-/**
- * Opens a form in preview mode and returns the Form page object
- */
-export function getFormPreview(formTitle: string): Form {
-	const jcontent = JContent.visit(FORMIDABLE_TEST_SITE.key, 'en', 'content-folders/contents').switchToListMode();
-	jcontent.getTable().getRowByLabel(formTitle).contextMenu().select('Preview');
-
-	return new Form(
-		cy.get(JCONTENT_SELECTORS.previewIframe)
-			.its('0.contentDocument.body')
-			.should('be.visible')
-			.then(cy.wrap)
-			.find('form')
-	);
-}
 
 /**
  * @param query optional query string (without the leading "?"), for logic rules whose

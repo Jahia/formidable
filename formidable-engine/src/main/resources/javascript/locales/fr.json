@@ -225,5 +225,29 @@
 		"days": "Jours",
 		"months": "Mois",
 		"years": "Années"
+	},
+	"formidable": {
+		"title": "Formidable",
+		"forms": {
+			"title": "Formulaires",
+			"new": "Nouveau formulaire",
+			"empty": "Aucun formulaire",
+			"emptyDescription": "Créez un formulaire avec Nouveau formulaire : il s’ouvre dans le Page Builder, où vous ajoutez ses étapes et ses champs. Placez-le sur une page avec une Référence de formulaire.",
+			"columns": {
+				"name": "Nom",
+				"status": "Statut",
+				"lastModified": "Dernière modification"
+			},
+			"status": {
+				"PUBLISHED": "Publié",
+				"MODIFIED": "Modifié",
+				"NOT_PUBLISHED": "Non publié",
+				"UNPUBLISHED": "Dépublié",
+				"MARKED_FOR_DELETION": "Marqué pour suppression"
+			}
+		},
+		"results": {
+			"title": "Résultats"
+		}
 	}
 }

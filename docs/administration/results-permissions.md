@@ -67,6 +67,18 @@ multiple times has no side effects.
 - **GraphQL respects ACLs.** The results dashboard only shows `formResults`
   nodes that the current user can read. No additional filtering is needed.
 
+## Opening the Results page
+
+The Results page is the **Results** entry of the Formidable accordion of jContent. The permission
+`formidableResultsAccess`, held on the site, shows it. The first install of the module grants it to
+every role that holds `jContentAccess`, and to the `editor`, `editor-in-chief` and `site-administrator`
+roles, so every user who opened the Results page before still opens it. What the page lists stays filtered by the ACL of each results entry, as above.
+
+The **Forms** entry, the forms of the site, needs `formidableFormsAccess`. The first install grants it
+to the `editor`, `editor-in-chief` and `site-administrator` roles. An administrator gives either
+permission to another role, or takes it back, in the Roles and permissions of the server
+administration.
+
 ## Deletion permissions
 
 The current permission model is intentionally read-only for delegated access:

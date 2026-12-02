@@ -8,11 +8,11 @@ import {
 	SELECT_SINGLE,
 	visitLiveForm
 } from '../../support/fixtures';
-import {CONTENT_PATH, localDay} from '../../support/constants';
+import {FORMS_PATH, localDay} from '../../support/constants';
 import {useFormidableSite} from '../support/useFormidableSite';
 
 const FORM_NAME = 'prefixed-properties-form';
-const FORM_PATH = `${CONTENT_PATH}/${FORM_NAME}`;
+const FORM_PATH = `${FORMS_PATH}/${FORM_NAME}`;
 const DATE_PATH = `${FORM_PATH}/fields/bookingDate`;
 const SELECT_PATH = `${FORM_PATH}/fields/${SELECT_SINGLE.name}`;
 

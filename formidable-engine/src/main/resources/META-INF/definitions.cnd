@@ -379,6 +379,17 @@ orderable
  extends = fmdb:redirectAction
  - url (string) i18n indexed=no < '[hH][tT][tT][pP][sS]?://.*'
 
+// The forms of a site: /sites/<site>/formidable/forms. The Forms entry of the Formidable accordion of jContent
+// lists them, and creates both folders on first use; the Forms import writes there too. forms is not autocreated:
+// each writer adds it, as Jahia does not add an autocreated child on addNode. Both folders publish themselves when
+// created (jmix:autoPublish), so a form publishes on its own. A form is a fmdbmix:formRoot, which keeps the type
+// of the form, declared by formidable-elements, out of the engine's CND.
+[fmdb:formsFolder] > jnt:content, jmix:publication, jmix:lastPublished, jmix:autoPublish
+ + * (fmdbmix:formRoot)
+
+[fmdb:formidableFolder] > jnt:content, jmix:publication, jmix:lastPublished, jmix:autoPublish
+ + forms (fmdb:formsFolder) = fmdb:formsFolder
+
 [fmdb:resultsFolder] > jnt:content, jmix:accessControlled
  + * (fmdb:formResults) = fmdb:formResults
 

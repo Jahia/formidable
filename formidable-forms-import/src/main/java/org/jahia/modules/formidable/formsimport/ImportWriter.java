@@ -33,7 +33,6 @@ import java.util.Calendar;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
@@ -42,7 +41,7 @@ import org.json.JSONObject;
 
 /**
  * Writes what an import produces into a site (docs/architecture/forms-import.md, "Target model"): the
- * forms in the {@code imported-forms} content folder, in the edit workspace, and their results in live, as
+ * forms in the forms folder of the site ({@code formidable/forms}), in the edit workspace, and their results in live, as
  * the engine would have written them ({@link FormResultsStore}). Source-agnostic: it reads the {@code model}
  * records and stamps the markers the engine CND declares.
  * <p>
@@ -51,10 +50,7 @@ import org.json.JSONObject;
 // Not final: the run is tested against a mock of it.
 public class ImportWriter {
 
-    public static final String FOLDER_NAME = "imported-forms";
-    public static final String CONTENTS_NODE = "contents";
     public static final String FIELDS_NODE = "fields";
-    private static final String CONTENT_FOLDER_TYPE = "jnt:contentFolder";
     private static final String FOLDER_TYPE = "jnt:folder";
     private static final String TITLE = "jcr:title";
     private static final String RENDERABLE_MIXIN = "jmix:renderable";
@@ -96,20 +92,17 @@ public class ImportWriter {
     private final JCRSessionWrapper edit;
     private final JCRSessionWrapper live;
     private final String siteKey;
-    private final String folderTitle;
     private final FormResultsStore store;
 
     /**
      * @param edit a system session on the edit workspace, where the forms are written
      * @param live a system session on the live workspace, where the results are written
-     * @param folderTitle the title of the {@code imported-forms} folder when the import creates it
      * @param store       the results of the site as the engine keeps them, which the entries are written through
      */
-    public ImportWriter(JCRSessionWrapper edit, JCRSessionWrapper live, String siteKey, String folderTitle, FormResultsStore store) {
+    public ImportWriter(JCRSessionWrapper edit, JCRSessionWrapper live, String siteKey, FormResultsStore store) {
         this.edit = edit;
         this.live = live;
         this.siteKey = siteKey;
-        this.folderTitle = folderTitle;
         this.store = store;
     }
 
@@ -179,9 +172,9 @@ public class ImportWriter {
         return ofSite && node.isNodeType(FORM_TYPE) ? node : null;
     }
 
-    /** The {@code imported-forms} folder of the site, or its path when it does not exist yet. */
+    /** The folder of the forms of the site, where the import creates its forms, or its path when it does not exist yet. */
     public String importedFormsPath() {
-        return ImportJcr.site(siteKey) + "/" + CONTENTS_NODE + "/" + FOLDER_NAME;
+        return ImportJcr.site(siteKey) + "/" + FmdbNodeName.FORMIDABLE + "/" + FmdbNodeName.FORMS;
     }
 
     public FormHandle findOrCreateForm(ImportedForm form) throws RepositoryException {
@@ -223,16 +216,10 @@ public class ImportWriter {
         return node;
     }
 
+    /** The forms folder of the site, which the Forms entry of the Formidable accordion lists, created when missing. */
     private JCRNodeWrapper importedFormsFolder() throws RepositoryException {
-        JCRNodeWrapper contents = edit.getNode(ImportJcr.site(siteKey) + "/" + CONTENTS_NODE);
-        if (contents.hasNode(FOLDER_NAME)) {
-            return contents.getNode(FOLDER_NAME);
-        }
-        JCRNodeWrapper folder = contents.addNode(FOLDER_NAME, CONTENT_FOLDER_TYPE);
-        for (Locale locale : siteLocales()) {
-            folder.getOrCreateI18N(locale).setProperty(TITLE, folderTitle);
-        }
-        return folder;
+        JCRNodeWrapper formidable = childOrCreate(edit.getNode(ImportJcr.site(siteKey)), FmdbNodeName.FORMIDABLE, FmdbNodeType.FORMIDABLE_FOLDER);
+        return childOrCreate(formidable, FmdbNodeName.FORMS, FmdbNodeType.FORMS_FOLDER);
     }
 
     private void writeElement(JCRNodeWrapper parent, ImportedElement element) throws RepositoryException {
@@ -542,23 +529,9 @@ public class ImportWriter {
         return SYSTEM_AUTHOR;
     }
 
-    /** An autocreated child, which Jahia does not create on addNode: taken when there, added otherwise. */
+    /** A child of a fixed name, autocreated or not, which Jahia does not create on addNode: taken when there, added otherwise. */
     private static JCRNodeWrapper childOrCreate(JCRNodeWrapper node, String name, String type) throws RepositoryException {
         return node.hasNode(name) ? node.getNode(name) : node.addNode(name, type);
-    }
-
-    private List<Locale> siteLocales() throws RepositoryException {
-        List<Locale> locales = new ArrayList<>();
-        JCRNodeWrapper site = edit.getNode(ImportJcr.site(siteKey));
-        if (site.hasProperty("j:languages")) {
-            for (javax.jcr.Value language : site.getProperty("j:languages").getValues()) {
-                locales.add(LanguageCodeConverters.languageCodeToLocale(language.getString()));
-            }
-        }
-        if (locales.isEmpty()) {
-            locales.add(Locale.ENGLISH);
-        }
-        return locales;
     }
 
     private static void i18n(JCRNodeWrapper node, String property, Map<String, String> byLanguage) throws RepositoryException {

@@ -225,5 +225,29 @@
 		"days": "Days",
 		"months": "Months",
 		"years": "Years"
+	},
+	"formidable": {
+		"title": "Formidable",
+		"forms": {
+			"title": "Forms",
+			"new": "New form",
+			"empty": "No form yet",
+			"emptyDescription": "Create a form with New form: it opens in the Page Builder, where you add its steps and fields. Place it on a page with a Form reference.",
+			"columns": {
+				"name": "Name",
+				"status": "Status",
+				"lastModified": "Last modified"
+			},
+			"status": {
+				"PUBLISHED": "Published",
+				"MODIFIED": "Modified",
+				"NOT_PUBLISHED": "Not published",
+				"UNPUBLISHED": "Unpublished",
+				"MARKED_FOR_DELETION": "Marked for deletion"
+			}
+		},
+		"results": {
+			"title": "Results"
+		}
 	}
 }

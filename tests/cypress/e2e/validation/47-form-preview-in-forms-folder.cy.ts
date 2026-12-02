@@ -1,5 +1,5 @@
 import {getStartedModuleVersion} from '@jahia/cypress';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {createFormNode, FORMIDABLE_TEST_SITE, getInputTextNode, INPUT_TEXT_SIMPLE} from '../../support/fixtures';
 import {useFormidableSite} from './support';
 
@@ -14,7 +14,7 @@ const isAtLeast = (version: string, minimum: number[]) => {
 };
 
 const contentTemplateUrl = (mode: 'render' | 'editframe', formName: string) =>
-	`/cms/${mode}/default/en/sites/${FORMIDABLE_TEST_SITE.key}/contents/${formName}.content-template.html`;
+	`/cms/${mode}/default/en/sites/${FORMIDABLE_TEST_SITE.key}/formidable/forms/${formName}.content-template.html`;
 
 // The opening tag of every Page Builder box of the frame on one path.
 const moduleBoxesOn = (body: string, path: string) => {
@@ -22,16 +22,17 @@ const moduleBoxesOn = (body: string, path: string) => {
 	return tags.filter(tag => tag.includes(`path="${path}"`));
 };
 
-// The preview of a node that is not a page (a form under /contents) goes through the platform's
-// content template. Until #293 the JSP test template set the test site sits on shipped a clone of
-// that template naming a view it did not have: the preview came back as an empty 200 — no
-// exception, one WARN in jahia.log, nothing in the suite noticed. A non-empty body is the guard.
-describe('Validation - 47 Form preview under /contents', () => {
+// The preview of a node that is not a page (a form of the forms folder) goes through the platform's
+// content template, which the Page Builder of the Formidable accordion also uses in the edit frame.
+// Until #293 the JSP test template set the test site sits on shipped a clone of that template naming
+// a view it did not have: the preview came back as an empty 200 — no exception, one WARN in
+// jahia.log, nothing in the suite noticed. A non-empty body is the guard.
+describe('Validation - 47 Form preview in the forms folder', () => {
 	useFormidableSite();
 
 	it('renders the form through the platform content template', () => {
-		const formName = 'preview-under-contents';
-		createFormNode(formName, 'Preview under contents', [getInputTextNode(INPUT_TEXT_SIMPLE)]);
+		const formName = 'preview-in-forms-folder';
+		createFormNode(formName, 'Preview in forms folder', [getInputTextNode(INPUT_TEXT_SIMPLE)]);
 
 		cy.request({
 			url: contentTemplateUrl('render', formName),
@@ -69,7 +70,7 @@ describe('Validation - 47 Form preview under /contents', () => {
 		});
 
 		const formName = 'visual-edit-frame';
-		const formPath = `${CONTENT_PATH}/${formName}`;
+		const formPath = `${FORMS_PATH}/${formName}`;
 		createFormNode(formName, 'Visual edit frame', [getInputTextNode(INPUT_TEXT_SIMPLE)]);
 
 		cy.request({

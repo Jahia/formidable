@@ -63,7 +63,7 @@ query {
 
 ### 1.3 Dashboard shows no forms
 
-Log in as `test-reader`, navigate to the formResults admin route.
+Log in as `test-reader`, open Results in the Formidable accordion of jContent.
 
 **Expected:** the form list is empty. The "no forms" message is shown.
 
@@ -98,7 +98,7 @@ Execute `GET_SUBMISSIONS` as `test-reader`.
 
 ### 2.3 Dashboard shows the form and submissions
 
-Log in as `test-reader`, navigate to the formResults admin route.
+Log in as `test-reader`, open Results in the Formidable accordion of jContent.
 
 **Expected:** the form appears in the left panel. Selecting it shows the
 submissions table with data.
@@ -131,7 +131,7 @@ are deleted.
 
 ### 3.2 Delete button hidden in dashboard
 
-Log in as `test-reader`, navigate to the formResults admin route, select the form.
+Log in as `test-reader`, open Results in the Formidable accordion of jContent, select the form.
 
 **Expected:** the "Delete" button is NOT visible in the toolbar. Only "Export"
 and "Refresh" are shown.

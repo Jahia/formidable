@@ -1,4 +1,5 @@
 import {ContentEditor} from '@jahia/jcontent-cypress/dist/page-object';
+import {FORMS_JCONTENT_PATH} from '../support/constants';
 import {FORMIDABLE_TEST_SITE} from '../support/fixtures/site';
 import {ConditionalLogicField} from './ConditionalLogicField';
 
@@ -6,7 +7,7 @@ export class ConditionalLogicEditor {
 	constructor(private readonly contentEditor: ContentEditor) {}
 
 	static visit(targetPath: string): ConditionalLogicEditor {
-		const contentEditor = ContentEditor.visit(targetPath, FORMIDABLE_TEST_SITE.key, 'en', 'content-folders/contents');
+		const contentEditor = ContentEditor.visit(targetPath, FORMIDABLE_TEST_SITE.key, 'en', FORMS_JCONTENT_PATH);
 		contentEditor.openSection('logic');
 
 		return new ConditionalLogicEditor(contentEditor);

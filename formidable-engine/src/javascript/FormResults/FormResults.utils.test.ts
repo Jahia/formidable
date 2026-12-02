@@ -162,6 +162,11 @@ describe('siteKeyFromRoute', () => {
         expect(siteKeyFromRoute('/jahia/jcontent/my-site/fr/apps/formidableResults/extra')).toEqual('my-site');
     });
 
+    it('reads the site of a route of the Formidable accordion', () => {
+        expect(siteKeyFromRoute('/jahia/jcontent/my-site/en/formidable/formidable-results')).toEqual('my-site');
+        expect(siteKeyFromRoute('/dx/jahia/jcontent/my-site/en/formidable/formidable-results', '/dx')).toEqual('my-site');
+    });
+
     it('reads it behind the servlet context path, and only there', () => {
         expect(siteKeyFromRoute('/dx/jahia/jcontent/my-site/en/apps/formidableResults', '/dx')).toEqual('my-site');
         expect(siteKeyFromRoute('/dx/jahia/jcontent/my-site/en/apps/formidableResults')).toBeUndefined();

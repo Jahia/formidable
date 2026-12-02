@@ -1,4 +1,5 @@
 import {JContent} from '@jahia/jcontent-cypress/dist/page-object/jcontent';
+import {FORMS_JCONTENT_PATH, FORMS_PATH} from '../../support/constants';
 import {createFormNode, FORMIDABLE_TEST_SITE, getInputTextNode} from '../../support/fixtures';
 import {withSameOriginHeaders} from '../security/support';
 import {useFormidableSite} from '../support/useFormidableSite';
@@ -9,6 +10,11 @@ const FORM_TITLE = 'Lists protected form';
 const LIST_TYPES = ['fmdb:fieldList', 'fmdb:actionList', 'fmdb:fieldActionList'];
 /** The platform switch jContent reads: Delete and Cut hidden, no drag in the Page Builder. */
 const HIDE_DELETE_MIXIN = 'jmix:hideDeleteAction';
+/**
+ * The view jContent opens an item of the Page Builder in, such as a form, as the editor last chose it: the list
+ * view shows the lists of the form as rows.
+ */
+const ITEM_VIEW_MODE_KEY = 'jcontent-pageBuilderContent-viewMode';
 
 const supertypesOf = (type: string): Cypress.Chainable<string[]> =>
 	cy.request({
@@ -47,12 +53,15 @@ describe('Validation - 50 The lists of a form cannot be deleted by hand', () => 
 	});
 
 	it('offers neither Delete nor Cut on the Fields and Actions lists, and still Delete on the form and on a field', () => {
-		const contents = JContent.visit(FORMIDABLE_TEST_SITE.key, 'en', 'content-folders/contents').switchToListMode();
-		const formMenu = contents.getTable().getRowByLabel(FORM_TITLE).contextMenu();
-		formMenu.shouldHaveItem('Delete');
-		formMenu.close();
+		// The Forms list of the Formidable accordion offers jContent's Delete on each form.
+		cy.visit(`/jahia/jcontent/${FORMIDABLE_TEST_SITE.key}/en/${FORMS_JCONTENT_PATH}`);
+		cy.get(`[data-sel-role="formidable-form-row"][data-form-path="${FORMS_PATH}/${FORM_NAME}"]`, {timeout: 60000})
+			.find('button[aria-label="Delete"]')
+			.should('exist');
 
-		const form = JContent.visit(FORMIDABLE_TEST_SITE.key, 'en', `content-folders/contents/${FORM_NAME}`).switchToListMode();
+		const form = JContent.visit(FORMIDABLE_TEST_SITE.key, 'en', `${FORMS_JCONTENT_PATH}/${FORM_NAME}`, {
+			onBeforeLoad: win => win.localStorage.setItem(ITEM_VIEW_MODE_KEY, 'flatList')
+		});
 		['Form fields', 'Form actions'].forEach(label => {
 			const menu = form.getTable().getRowByLabel(label).contextMenu();
 			menu.shouldHaveItem('Edit');
@@ -61,7 +70,7 @@ describe('Validation - 50 The lists of a form cannot be deleted by hand', () => 
 			menu.close();
 		});
 
-		const fields = JContent.visit(FORMIDABLE_TEST_SITE.key, 'en', `content-folders/contents/${FORM_NAME}/fields`).switchToListMode();
+		const fields = JContent.visit(FORMIDABLE_TEST_SITE.key, 'en', `${FORMS_JCONTENT_PATH}/${FORM_NAME}/fields`);
 		const fieldMenu = fields.getTable().getRowByLabel('Full name').contextMenu();
 		fieldMenu.shouldHaveItem('Delete');
 		fieldMenu.close();

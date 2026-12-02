@@ -5,7 +5,8 @@
  * forms, so the whole UI and submission process can be exercised by hand on a
  * stable model. Run it with: yarn playground (from the tests/ folder).
  *
- * The forms live under /sites/<site>/contents/forms/playground, each on a page of its own
+ * The forms live in the forms folder of the site, /sites/<site>/formidable/forms (the Forms entry of
+ * the Formidable accordion of jContent), each on a page of its own
  * under /sites/<site>/home (<form name>-page), all with a save-to-JCR action so the results
  * screens can be exercised. Every form comes in TWO looks, told apart by the prefix of its
  * name and of its title:
@@ -42,7 +43,7 @@
  * next to the newsletter one — the case a page with one form never shows (two results sets,
  * two mappings, one tracking script).
  *
- * jContent's trees (pages, content folders) list nodes in creation order, so the set is created
+ * jContent's pages tree and the Forms list list nodes in creation order, so the set is created
  * in the order a reader expects to find it: the looks by label, and within a look the forms by
  * title — CSS before Plain, Complete form first, Two forms on one page last.
  *
@@ -121,8 +122,8 @@ import {
 	withFieldActions,
 	TEXTAREA_COMPLETE
 } from '../support/fixtures';
-import {createFormNode, createPublishedLiveFormPage, visitLiveForm} from '../support/fixtures/forms';
-import {CONTENT_PATH, FORMIDABLE_MODULE_IDS, PLAYGROUND_FORMS_PATH, SITE_HOME_PATH} from '../support/constants';
+import {createFormNode, createFormsFolders, createPublishedLiveFormPage, visitLiveForm} from '../support/fixtures/forms';
+import {CONTENT_PATH, FORMIDABLE_MODULE_IDS, FORMS_PATH, SITE_HOME_PATH} from '../support/constants';
 import type {JahiaNode, NodeProperty} from '../support/fixtures/types';
 
 // Sample theme written into the CSS forms' css property; lives with the
@@ -130,9 +131,6 @@ import type {JahiaNode, NodeProperty} from '../support/fixtures/types';
 const SAMPLE_THEME_PATH = '../jahia-test-module/sample-form-css/registration-yellow-theme.css';
 // Read once, before the first form is built (see the before hook).
 let themeCss = '';
-
-// The folder holding the forms (contents/forms/playground) and its parent, created and published with the site.
-const FORMS_FOLDER_PATH = `${CONTENT_PATH}/forms`;
 
 const AGENCIES_ROOT_PATH = `${CONTENT_PATH}/agencies`;
 const SERVICES_ROOT_PATH = `${CONTENT_PATH}/services`;
@@ -204,7 +202,6 @@ const provisionForm = (look: Look, base: string, title: string, frTitle: string,
 		undefined,
 		undefined,
 		{
-			parentPath: PLAYGROUND_FORMS_PATH,
 			actions: [saveToJcrAction(), ...actions],
 			...LIST_TITLES,
 			properties: [{name: 'jcr:title', value: frTitleOf(look, frTitle), language: 'fr'}, ...cssOf(look), ...formProperties],
@@ -817,10 +814,8 @@ describe('Playground - provision manual-testing forms', () => {
 		// and publishing a page does not cascade up to its home: publish the
 		// home in every site language now, while it is still empty.
 		publishAndWaitJobEnding(SITE_HOME_PATH, ['en', 'fr']);
-		// The forms' folder, published while still empty so that every form finds its parent in live.
-		addNode({parentPathOrId: CONTENT_PATH, name: 'forms', primaryNodeType: 'jnt:contentFolder', properties: []});
-		addNode({parentPathOrId: FORMS_FOLDER_PATH, name: 'playground', primaryNodeType: 'jnt:contentFolder', properties: []});
-		publishAndWaitJobEnding(FORMS_FOLDER_PATH, ['en', 'fr']);
+		// The forms folder: it publishes itself, so every form finds its parent in live.
+		createFormsFolders();
 	});
 
 	it('declares the options sources in the module configuration', () => {
@@ -934,13 +929,12 @@ describe('Playground - provision manual-testing forms', () => {
 					titleOf(look, title),
 					newsletterNodes(),
 					{
-						parentPath: PLAYGROUND_FORMS_PATH,
 						actions: [saveToJcrAction()],
 						...LIST_TITLES,
 						properties: [{name: 'jcr:title', value: frTitleOf(look, frTitle), language: 'fr'}, ...cssOf(look)]
 					}
 				);
-				publishAndWaitJobEnding(`${PLAYGROUND_FORMS_PATH}/${nameOf(look, 'newsletter')}`, ['en', 'fr']);
+				publishAndWaitJobEnding(`${FORMS_PATH}/${nameOf(look, 'newsletter')}`, ['en', 'fr']);
 			}
 		},
 		{
@@ -993,9 +987,9 @@ describe('Playground - provision manual-testing forms', () => {
 				const simpleName = nameOf(look, 'simple');
 				const newsletterName = nameOf(look, 'newsletter');
 				const pageName = `${look.key}-two-forms-page`;
-				getNodeByPath(`${PLAYGROUND_FORMS_PATH}/${simpleName}`).then(simpleResponse => {
+				getNodeByPath(`${FORMS_PATH}/${simpleName}`).then(simpleResponse => {
 					const simpleId: string = simpleResponse.data.jcr.nodeByPath.uuid;
-					getNodeByPath(`${PLAYGROUND_FORMS_PATH}/${newsletterName}`).then(newsletterResponse => {
+					getNodeByPath(`${FORMS_PATH}/${newsletterName}`).then(newsletterResponse => {
 						const newsletterId: string = newsletterResponse.data.jcr.nodeByPath.uuid;
 
 						addNode({
