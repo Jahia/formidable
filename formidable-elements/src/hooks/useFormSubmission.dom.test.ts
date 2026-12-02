@@ -2,6 +2,8 @@
 import {type FormEvent} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import '~/utils/testSupport/cssEscape';
+import {fileKey} from '~/utils/fileUtils';
+import {refusedFileKeys} from '~/utils/uploadRefusals';
 import {SUBMITTED_EVENT, useFormSubmission} from './useFormSubmission';
 
 /**
@@ -65,7 +67,10 @@ const labels = {
 	upload: {
 		fileTooLarge: (name: string, limit: string) => `The file "${name}" is too large. The maximum size is ${limit}.`,
 		tooManyFiles: (max: number) => `Too many files. You can send ${max} files at most.`,
-		fileType: (name: string, allowedTypes: string | undefined) => `The type of the file "${name}" is not allowed. Allowed formats: ${allowedTypes}.`,
+		fileType: (name: string, allowedTypes: string | undefined) => {
+			const refused = `The type of the file "${name}" is not allowed.`;
+			return allowedTypes === undefined ? refused : `${refused} Allowed formats: ${allowedTypes}.`;
+		},
 		requestTooLarge: 'The files are too large together. Send smaller or fewer files.',
 		tooMuchData: 'The form sent too much data.',
 	},
@@ -636,10 +641,17 @@ describe('useFormSubmission: an upload refusal', () => {
 		expect(setMessageType.mock.calls).toEqual([[null]]);
 	});
 
-	it('keeps the name of the refused file on the field, and logs the code the visitor does not see', async () => {
-		const {input} = await refuse(413, refusal('FMDB-019', {field: 'document', fileName: REPORT, maxBytes: 1024}));
+	it('keeps the key of the refused file on the field, and logs the code the visitor does not see', async () => {
+		const submitted = submitForm(FILE_FIELD);
+		const input = submitted.form.querySelector<HTMLInputElement>('input[type="file"]')!;
+		const refused = new File(['big'], REPORT, {lastModified: 1});
+		Object.defineProperty(input, 'files', {value: [refused, new File(['small'], 'other.pdf', {lastModified: 1})]});
+		await settled();
+		requests.at(-1)!.answer(413, refusal('FMDB-019', {field: 'document', fileName: REPORT, maxBytes: 1024}));
+		await submitted.done;
 
-		expect(input.dataset.fmdbRefusedFile).toBe(REPORT);
+		// the same name with other bytes is another file: selecting it lifts the refusal
+		expect(refusedFileKeys(input)).toEqual([fileKey(refused)]);
 		expect(console.error).toHaveBeenCalledWith('formidable submit error:', 'FMDB-019', expect.objectContaining({fileName: REPORT}), expect.anything());
 	});
 
@@ -661,6 +673,7 @@ describe('useFormSubmission: an upload refusal', () => {
 		// a field the form does not show: the sentence goes above the form
 		['FMDB-019', 413, {field: 'other', fileName: REPORT, maxBytes: 1024}, `The file "${REPORT}" is too large. The maximum size is 1 kB.`],
 		['FMDB-020', 400, {field: 'other', maxFiles: 2}, 'Too many files. You can send 2 files at most.'],
+		['FMDB-010', 400, {field: 'other', fileName: 'x.exe'}, 'The type of the file "x.exe" is not allowed.'],
 		// a text value over the limit has no file name: no file message fits it
 		['FMDB-019', 413, {field: 'email', maxBytes: 1024}, 'The form sent too much data.'],
 	])('shows %s above the form, with its own sentence and the code', async (code, status, upload, text) => {
@@ -680,8 +693,6 @@ describe('useFormSubmission: an upload refusal', () => {
 		['FMDB-099', 400, {field: 'document', fileName: REPORT, maxBytes: 1}],
 		// a validation refusal of a text field carries no upload object
 		['FMDB-010', 400, undefined],
-		// a file field the form does not show
-		['FMDB-010', 400, {field: 'other', fileName: 'x.exe'}],
 		// an answer without the limit its sentence needs
 		['FMDB-020', 400, {field: 'document'}],
 	])('keeps the form\'s error message and the code for %s', async (code, status, upload) => {

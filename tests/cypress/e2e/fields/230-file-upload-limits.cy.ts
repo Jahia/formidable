@@ -396,13 +396,14 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 		});
 	});
 
-	it('lifts a server refusal once the visitor changes the files, then sends', () => {
+	it('lifts a server refusal once the visitor selects a smaller file of the same name, then sends', () => {
 		openForm('recover-019').then(form => {
 			inject(form, LIMITED_NAME, [pdf('big.pdf', OVER)]);
 			form.submit();
 			shouldShowFieldError(form, LIMITED_NAME, SIZE_MESSAGE);
 
-			select(form, LIMITED_NAME, [pdf('fine.pdf')]);
+			// the visitor compressed the file and kept its name: it is another file
+			select(form, LIMITED_NAME, [pdf('big.pdf')]);
 			shouldBeValid(form, LIMITED_NAME);
 			form.submit();
 			form.waitForSubmit().shouldHaveSubmissionMessage(SUBMITTED);
@@ -436,6 +437,9 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 			const field = form.getFileInput(LIMITED_NAME);
 			select(form, LIMITED_NAME, [randomBytes(EXE_THEN_PDF, PDF_TYPE)]);
 			form.submit();
+			shouldShowFieldError(form, LIMITED_NAME, typeRefused(EXE_THEN_PDF));
+			// the picker dismissed while the refused file stays selected: the refusal holds
+			field.getInput().trigger('cancel');
 			shouldShowFieldError(form, LIMITED_NAME, typeRefused(EXE_THEN_PDF));
 
 			select(form, LIMITED_NAME, [pdf('a.pdf')]);

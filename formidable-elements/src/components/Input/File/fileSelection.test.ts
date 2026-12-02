@@ -108,6 +108,8 @@ describe('formatByteLimit', () => {
 
 	it('rounds down, so the limit shown is never above the real one', () => {
 		expect(formatByteLimit(Math.floor(1.239 * MB), 'en')).toBe('1.23 MB');
+		expect(formatByteLimit(2 * MB - 1, 'en')).toBe('1.99 MB');
+		expect(formatByteLimit(MB - 1, 'en')).toBe('1,023.99 kB');
 	});
 
 	it.each([
@@ -121,7 +123,8 @@ describe('formatByteLimit', () => {
 
 	it('reads a Jahia language tag, and falls back to the browser\'s format on a tag Intl refuses', () => {
 		expect(formatByteLimit(2.5 * MB, 'fr_CA')).toMatch(/^2,5\sMo$/);
-		expect(formatByteLimit(2.5 * MB, 'x-invalid_')).toMatch(/^2[.,]5\sMB$/);
+		const browserFormat = new Intl.NumberFormat(undefined, {style: 'unit', unit: 'megabyte', unitDisplay: 'short', maximumFractionDigits: 2});
+		expect(formatByteLimit(2.5 * MB, 'x-invalid_')).toBe(browserFormat.format(2.5));
 	});
 });
 

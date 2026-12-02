@@ -26,13 +26,26 @@ const formatUnit = (value: number, unit: string, locale: string | undefined): st
 	new Intl.NumberFormat(locale, {style: 'unit', unit, unitDisplay: unit === 'byte' ? 'long' : 'short', maximumFractionDigits: 2})
 		.format(value);
 
+/** One file, as the field tells two files apart: a file selected twice is kept once. */
+export const fileKey = (file: Pick<File, 'name' | 'size' | 'lastModified'>): string =>
+	`${file.name}-${file.size}-${file.lastModified}`;
+
+/**
+ * The largest value of two decimals whose bytes, floored as the engine floors a limit typed in MB, stay within the
+ * limit: 1.2 MB reads as typed, and one byte under 2 MB reads 1.99 MB.
+ */
+const hundredthsWithin = (bytes: number, unitBytes: number): number => {
+	const hundredths = Math.floor(((bytes + 1) * 100) / unitBytes);
+	return Math.floor((hundredths * unitBytes) / 100) > bytes ? hundredths - 1 : hundredths;
+};
+
 /**
  * A size limit in the visitor's units: MB from one MB, KB from one KB, bytes under it, in the locale's number format
- * (fr: "2,5 Mo"). Rounded down to two decimals from one byte more, because the engine floors a limit typed in MB.
+ * (fr: "2,5 Mo"). Never above the real limit.
  */
 export const formatByteLimit = (bytes: number, locale: string): string => {
 	const [unitBytes, unit] = unitOf(bytes);
-	const value = unitBytes === 1 ? bytes : Math.floor(((bytes + 1) / unitBytes) * 100) / 100;
+	const value = unitBytes === 1 ? bytes : hundredthsWithin(bytes, unitBytes) / 100;
 	try {
 		// Jahia writes fr_CA, Intl reads fr-CA
 		return formatUnit(value, unit, locale.replaceAll('_', '-'));

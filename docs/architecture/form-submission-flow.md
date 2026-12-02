@@ -770,7 +770,7 @@ object, because the visitor can act on it:
 |---|---|---|
 | `FMDB-019` | Under the file field, when the form shows it; else above the form | The file's name and the limit, in the visitor's units. Without a file name (a text value over the limit), the line of `FMDB-022` |
 | `FMDB-020` | Under the file field, when the form shows it; else above the form | The number of files the field takes, in the sentence of `FMDB-021` |
-| `FMDB-010` with an `upload` object | Under the file field, when the form shows it; else the form's error message | The file's name and the formats of the field, or the name alone when the field restricts no type in the browser |
+| `FMDB-010` with an `upload` object | Under the file field, when the form shows it; else above the form | The file's name and the formats of the field, or the name alone when the field restricts no type in the browser or the form does not show it |
 | `FMDB-021` | Above the form | The number of files the request takes |
 | `FMDB-003` | Above the form | That the files are too large together |
 | `FMDB-022` | Above the form | That the form sent too much data, and to remove some files or text |

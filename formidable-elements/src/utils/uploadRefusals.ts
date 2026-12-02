@@ -1,5 +1,5 @@
 import {fieldControlsOf, type FormControl} from './fieldActionMessages';
-import {formatByteLimit} from './fileUtils';
+import {fileKey, formatByteLimit} from './fileUtils';
 import {showFieldError} from './validationUtils';
 
 /**
@@ -121,10 +121,10 @@ export const uploadRefusalMessage = (
 				? null
 				: {text: labels.tooManyFiles(upload.maxFiles), control: fileControlOf(form, upload.field)};
 		case FILE_TYPE: {
-			// a text field's validation refusal carries no upload object; a file the form does not show gets the code
-			const control = fileControlOf(form, upload?.field);
-			if (!control || !upload?.fileName) return null;
-			return {text: labels.fileType(upload.fileName, control.dataset.fmdbAllowedFormats), control};
+			// a text field's validation refusal carries no upload object; a file the form does not show goes above the form
+			if (!upload?.fileName) return null;
+			const control = fileControlOf(form, upload.field);
+			return {text: labels.fileType(upload.fileName, control?.dataset.fmdbAllowedFormats), control};
 		}
 		default:
 			return null;
@@ -134,17 +134,23 @@ export const uploadRefusalMessage = (
 /**
  * Shows an upload refusal under its file field, as text: the field blocks the submission until the visitor changes its
  * files, and the focus, which the caller moves there, reads the message through aria-describedby. The field keeps the
- * name of the refused file, and lifts the refusal once that file is no longer selected.
+ * key of the refused file, and lifts the refusal once that file is no longer selected.
  */
 export const showUploadRefusal = (control: FormControl, text: string, fileName?: string): void => {
 	control.setCustomValidity(text);
-	if (fileName) {
-		control.dataset.fmdbRefusedFile = fileName;
+	const sent = fileName && control instanceof HTMLInputElement && control.files ? Array.from(control.files) : [];
+	const keys = sent.filter(file => file.name === fileName).map(fileKey);
+	if (keys.length > 0) {
+		// a file name holds no slash
+		control.dataset.fmdbRefusedFiles = keys.join('/');
 	} else {
-		delete control.dataset.fmdbRefusedFile;
+		delete control.dataset.fmdbRefusedFiles;
 	}
 	showFieldError(control, text, {live: false});
 };
+
+/** The keys of the files of a field that the server refused, as `fileKey` gives them. */
+export const refusedFileKeys = (control: FormControl): string[] => control.dataset.fmdbRefusedFiles?.split('/') ?? [];
 
 const HTML_ESCAPES: Record<string, string> = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
 

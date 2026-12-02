@@ -127,7 +127,8 @@ What the visitor sees:
   does not keep a file that breaks one of them, and keeps the other files. Under the field, one line names each
   problem: the refused extensions, each file too large with the limit in KB or MB in the number format of the
   page's language, or the number of files the field takes. When no file
-  is left, the field shows its error, and the form cannot be sent until the visitor chooses other files.
+  is left, the field shows its error, and the form cannot be sent until the visitor chooses other files. On a field
+  that is not required, closing the file picker without a file lifts the error too.
 - **When the server refuses**, the form shows a message of its own for each refusal: under the field for a file
   too large, too many files in the field or a type the field refuses, and above the form for the limits of the whole
   request. [What the visitor reads](../architecture/form-submission-flow.md#what-the-visitor-reads) lists them.

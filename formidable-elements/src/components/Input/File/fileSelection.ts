@@ -1,5 +1,5 @@
 import type {FileTypes} from '~/utils/fileTypes.server';
-import {formatByteLimit} from '~/utils/fileUtils';
+import {fileKey, formatByteLimit} from '~/utils/fileUtils';
 import {accepts, getDisplayFormats, isRestricted} from './fileAccept';
 
 /**
@@ -23,10 +23,6 @@ export interface Selection {
 	refusedSize: File[];
 	refusedCount: File[];
 }
-
-/** One file, as the field tells two files apart: a file selected twice is kept once. */
-export const fileKey = (file: Pick<File, 'name' | 'size' | 'lastModified'>): string =>
-	`${file.name}-${file.size}-${file.lastModified}`;
 
 const isLimit = (limit: number | undefined): limit is number =>
 	typeof limit === 'number' && Number.isFinite(limit) && limit > 0;

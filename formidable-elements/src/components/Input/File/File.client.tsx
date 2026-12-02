@@ -1,11 +1,12 @@
 import {type ChangeEvent, useEffect, useRef, useState} from 'react';
 import clsx from 'clsx';
-import {formatFileSize} from '~/utils/fileUtils';
+import {fileKey, formatFileSize} from '~/utils/fileUtils';
 import {useTranslation} from "react-i18next";
 import type {FileTypes} from '~/utils/fileTypes.server';
 import {clearFieldError, showFieldError, updateDescribedBy} from '~/utils/validationUtils';
+import {refusedFileKeys} from '~/utils/uploadRefusals';
 import {buildAcceptAttr} from './fileAccept';
-import {allowedFormatsAttribute, fileKey, type FieldLimits, type SelectionMessage, selectFiles, selectionMessage} from './fileSelection';
+import {allowedFormatsAttribute, type FieldLimits, type SelectionMessage, selectFiles, selectionMessage} from './fileSelection';
 
 interface FileInputProps {
 	inputId: string;
@@ -31,16 +32,19 @@ interface Notice extends SelectionMessage {
 	seq: number;
 }
 
-/** A refusal of the server that names a file holds while that file is still selected. */
+/** A refusal of the server that names a file holds while that very file is still selected: a new file of that name lifts it. */
 const holdsServerRefusal = (input: HTMLInputElement, files: File[]): boolean => {
-	const refused = input.dataset.fmdbRefusedFile;
-	return refused !== undefined && files.some(file => file.name === refused);
+	const refused = refusedFileKeys(input);
+	return files.some(file => refused.includes(fileKey(file)));
 };
 
-/** The validity this field set and the error drawn for it: the form's own change listener runs first, too early. */
+/**
+ * Lifts the validity this field set and the error drawn for it, unless the server refused a file still selected. The
+ * form's own change listener runs first, too early to do it.
+ */
 const liftError = (input: HTMLInputElement, files: File[]) => {
 	if (holdsServerRefusal(input, files)) return;
-	delete input.dataset.fmdbRefusedFile;
+	delete input.dataset.fmdbRefusedFiles;
 	input.setCustomValidity("");
 	clearFieldError(input);
 };
@@ -87,7 +91,7 @@ export default function FileInput(
 
 		const handleReset = () => {
 			if (fileInputRef.current) {
-				delete fileInputRef.current.dataset.fmdbRefusedFile;
+				delete fileInputRef.current.dataset.fmdbRefusedFiles;
 				fileInputRef.current.setCustomValidity("");
 			}
 			noticeSeqRef.current += 1;
@@ -173,7 +177,7 @@ export default function FileInput(
 			// No file left: the field is in error and blocks the submission. The error shows under the field; the
 			// region reads it.
 			const blockingMessage = message.lines.join(" ");
-			delete input.dataset.fmdbRefusedFile;
+			delete input.dataset.fmdbRefusedFiles;
 			input.setCustomValidity(blockingMessage);
 			showFieldError(input, blockingMessage, {live: false});
 			announce(message, true);
