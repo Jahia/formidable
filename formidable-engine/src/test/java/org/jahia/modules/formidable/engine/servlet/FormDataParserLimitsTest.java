@@ -1,6 +1,7 @@
 package org.jahia.modules.formidable.engine.servlet;
 
 import org.apache.commons.io.FilenameUtils;
+import org.apache.tika.Tika;
 import org.jahia.modules.formidable.engine.config.uploads.UploadsConfigService;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -126,6 +128,19 @@ class FormDataParserLimitsTest {
     }
 
     @Test
+    void aPartWithNoNamePastTheCountIsRefusedAtItsFirstByte() throws Exception {
+        // Verifies that such a part is counted before the server buffers it: read whole, it would be too large.
+        UploadsConfigService config = UploadBodies.limits(FILE_LIMIT, REQUEST_LIMIT, 1, "*/*");
+        byte[] body = UploadBodies.body()
+                .file(DOCUMENT, "a.txt", UploadBodies.text(10))
+                .file(DOCUMENT, "", UploadBodies.text((int) FILE_LIMIT + 1)).end();
+
+        FormDataParser.ParseException error = refusal(UploadBodies.declared(body), config);
+
+        assertEquals(FormDataParser.ParseException.FailureType.TOO_MANY_FILES_IN_REQUEST, error.failureType());
+    }
+
+    @Test
     void anUndeclaredPartOverTheFileLimitNamesNoField() throws Exception {
         // Verifies that a part the form does not declare, refused by commons-fileupload on its own Content-Length
         // before the whitelist runs, puts the name the client chose neither in the log line nor in the answer.
@@ -160,6 +175,27 @@ class FormDataParserLimitsTest {
 
         assertEquals(FormDataParser.ParseException.FailureType.FILE_TOO_LARGE, error.failureType());
         assertEquals(UploadRefusal.fileTooLarge("fullName", null, FILE_LIMIT), error.upload());
+    }
+
+    @Test
+    void aStreamedFileNameWithANulCharacterIsABrokenStream() throws Exception {
+        byte[] body = UploadBodies.body().file(DOCUMENT, "a\0.pdf", UploadBodies.text(10)).end();
+
+        FormDataParser.ParseException error = refusal(UploadBodies.declared(body), textLimits(10));
+
+        assertEquals(FormDataParser.ParseException.FailureType.TECHNICAL, error.failureType());
+        assertNull(error.upload());
+    }
+
+    @Test
+    void aNestedMultipartPartWithNoBoundaryIsABrokenStream() throws Exception {
+        // Verifies that a runtime failure of commons-fileupload on what the client sent stays a broken stream: a
+        // client could otherwise trigger an internal error and its stack trace at will.
+        byte[] body = UploadBodies.body().partOfType("anything", "multipart/mixed").end();
+
+        FormDataParser.ParseException error = refusal(UploadBodies.declared(body), textLimits(10));
+
+        assertEquals(FormDataParser.ParseException.FailureType.TECHNICAL, error.failureType());
     }
 
     @Test
@@ -221,6 +257,19 @@ class FormDataParserLimitsTest {
     private record TypeCase(String name, byte[] data, String allowed, String storedAs) {
     }
 
+    @Test
+    void theContainerRowsReachTheFamilyRule() {
+        // Verifies that the container bodies of the table below are read as their family, not as the kind they are
+        // stored as: each row then goes through the family rule.
+        Tika tika = new Tika();
+        assertAll(
+                () -> assertEquals("application/x-tika-ooxml", tika.detect(UploadBodies.XLSX)),
+                () -> assertEquals("application/x-tika-msoffice", tika.detect(UploadBodies.OLE2)),
+                () -> assertEquals("application/x-matroska", tika.detect(UploadBodies.WEBM)),
+                () -> assertEquals("application/x-matroska", tika.detect(UploadBodies.MKV)),
+                () -> assertEquals("video/quicktime", tika.detect(UploadBodies.MP4_ISOM)));
+    }
+
     @TestFactory
     Stream<DynamicTest> theContentAndTheLastExtensionMustBothMatch() {
         // Verifies on real bytes that the content, detected with no name as a hint, and the last extension must both be
@@ -244,7 +293,7 @@ class FormDataParserLimitsTest {
                 new TypeCase("book.xls", UploadBodies.OLE2, "xls", "application/vnd.ms-excel"),
                 new TypeCase("clip.webm", UploadBodies.WEBM, "webm", "video/webm"),
                 new TypeCase("clip.mkv", UploadBodies.MKV, "mkv", "video/x-matroska"),
-                new TypeCase("clip.mp4", UploadBodies.MP4_ISOM, "mp4", "video/mp4"),
+                new TypeCase("clip-isom.mp4", UploadBodies.MP4_ISOM, "mp4", "video/mp4"),
                 new TypeCase("clip.ogv", UploadBodies.OGG_THEORA, "ogv", "video/theora"),
                 new TypeCase("clip.mp4", UploadBodies.MP4, "mp4", "video/mp4")
         ).map(each -> dynamicTest(each.name() + " on a " + each.allowed() + " field", () -> {

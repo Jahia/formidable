@@ -43,7 +43,8 @@ Browser
                                           min/maxDate, min/maxNumber) — plus the logic
                                           rules and the container hierarchy               — 0 byte read
          Step 9   parseMultipart          FIRST AND ONLY read of the request stream
-                   ├─ undeclared fields skipped inline (not read, not stored)
+                   ├─ undeclared fields skipped inline (not read, not stored), unless
+                   │   the part declares a size over uploadMaxFileSizeBytes → FMDB-019
                    ├─ text fields  → validated → Map<String, List<String>>
                    │    ├─ choice fields (select, radio, checkbox): value checked against
                    │    │   allowed options declared in JCR
@@ -52,7 +53,8 @@ Browser
                    │        minDate, maxDate)
                    ├─ request size counted while read (chunked body)  → FMDB-003
                    └─ file parts   → List<FormFile>
-                        ├─ file counted before its content is read      → FMDB-021 past uploadMaxFileCount
+                        ├─ file counted before its content is read,     → FMDB-021 past uploadMaxFileCount
+                        │   a part with no name at its first byte
                         ├─ part size while read                         → FMDB-019 past uploadMaxFileSizeBytes
                         ├─ Tika detection from the content alone
                         └─ content and last extension both among the allowed types
@@ -511,9 +513,10 @@ object of the answer ([Formidable Error Codes](../administration/error-codes.md)
 and the limit, never the file name. A part that declares its own size over the limit is refused before the field
 whitelist runs, so the refusal names its field only when the form declares it.
 
-A failure of the server itself while it reads a part, such as a runtime error of a library, is no parse failure:
-the servlet answers `FMDB-500` and logs its stack trace. A file name that commons-fileupload refuses, such as one
-that holds a NUL character, stays a broken stream (`FMDB-007`).
+A failure of the server itself while it handles a part, such as a runtime error of the type detection, is no parse
+failure: the servlet answers `FMDB-500` and logs its stack trace. What the client sent stays a broken stream
+(`FMDB-007`): a runtime error of commons-fileupload while it reads the headers of a part, such as a nested
+multipart part with no boundary, and a file name that it refuses, such as one that holds a NUL character.
 
 ---
 
@@ -554,8 +557,8 @@ All file parts pass through `FormDataParser` which enforces the following contro
 | # | Control | Implementation |
 |---|---|---|
 | 1 | Total request size limit | `upload.setSizeMax()`, read while the body streams; `FMDB-003` |
-| 2 | Field whitelist | Undeclared fields skipped before any read |
-| 3 | File count limit (CVE-2023-24998) | Each file part with a name in a declared file field is counted before its content is read, in total and per field; a part with no name counts once read, when it holds a byte; past `uploadMaxFileCount`, `FMDB-021`. `upload.setFileCountMax()` is not used: commons-fileupload 1.6.0 reads it in `parseRequest` only, never in the streaming API |
+| 2 | Field whitelist | Undeclared fields skipped before any read, unless the part declares its own size over `uploadMaxFileSizeBytes`, which step 4 refuses first with no field named |
+| 3 | File count limit (CVE-2023-24998) | Each file part with a name in a declared file field is counted before its content is read, in total and per field; a part with no name counts at its first byte, and is no file without one; past `uploadMaxFileCount`, `FMDB-021`. `upload.setFileCountMax()` is not used: commons-fileupload 1.6.0 reads it in `parseRequest` only, never in the streaming API |
 | 4 | Per-part size limit | `upload.setFileSizeMax()`, read while the part streams; `FMDB-019` |
 | 5 | Filename sanitisation | Filename normalized with Jahia's standard JCR node-name escaping rules; blank results fall back to `upload` |
 | 6 | MIME type detection | Apache Tika content-only detection, `Tika.detect(byte[])`: the client-supplied `Content-Type` and the file name give no hint. A field whose types hold `*/*` skips the check of step 7, and its file is stored with the type that Tika reads from the content and the name together |

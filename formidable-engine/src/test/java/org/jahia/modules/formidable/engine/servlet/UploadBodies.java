@@ -79,6 +79,13 @@ final class UploadBodies {
             return this;
         }
 
+        /** A part of the given type with no boundary of its own: a multipart/mixed part the library cannot split. */
+        Body partOfType(String field, String contentType) {
+            write("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + field + "\"\r\nContent-Type: "
+                    + contentType + "\r\n\r\nx\r\n");
+            return this;
+        }
+
         /** The body with its closing boundary. */
         byte[] end() {
             write("--" + BOUNDARY + "--\r\n");

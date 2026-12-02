@@ -147,7 +147,8 @@
           - the upload validator detects the type from the content alone (detect(data)) and reads
             the last extension apart: a format that content-only detection reports as its family
             (CSV as plain text, WebM as Matroska, docx as an OOXML zip) takes its kind from the
-            extension, within the families that Tika's registry declares
+            extension, within the families that Tika's registry declares; a field that accepts any
+            file keeps the detection that reads the name too (detect(data, name))
           - this module was validated against Tika 3.x detection behavior for that use case
           - OSGi isolates the embedded Tika jar from the platform-provided Tika packages
           Platform-provided libraries that Tika can reuse must stay explicit in this pom.

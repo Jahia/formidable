@@ -35,7 +35,8 @@ import java.util.function.UnaryOperator;
  *   1. Content-Type validation (must be multipart/form-data)
  *   2. Request and per-file size limits (from config), each refused with its own failure type; the files of the
  *      declared file fields counted as they come, the request refused past the file count limit
- *   3. Field whitelist — undeclared fields skipped before any read
+ *   3. Field whitelist — undeclared fields skipped before any read, unless a part declares a size over the file
+ *      limit, which commons-fileupload refuses first
  *   4. Text field validation — choice match, format (email/date/color), constraints (required/min/max/length/pattern)
  *   5. Filename sanitization (path components removed; JCR-reserved characters normalized)
  *   6. MIME type detection via Apache Tika, from the content alone; a field that accepts any file keeps Tika's
@@ -301,8 +302,9 @@ public class FormDataParser {
     }
 
     /**
-     * The files of a request, counted while the stream is read: in all, and per field. A file is a file part with a
-     * name, counted before its content is read, so that the file past a limit is never read.
+     * The files of a request, counted while the stream is read: in all, and per field. A file part with a name is
+     * counted before its content is read, so that the file past a limit is never read; a part with no name is counted
+     * at its first byte, and is no file when it has none.
      */
     static final class FileCounts {
         private final Map<String, Integer> perField = new HashMap<>();
@@ -366,9 +368,9 @@ public class FormDataParser {
             ServletFileUpload upload = new ServletFileUpload();
             upload.setFileSizeMax(config.getUploadMaxFileSizeBytes());
             upload.setSizeMax(config.getUploadMaxRequestSizeBytes());
-            FileItemIterator iterator = upload.getItemIterator(req);
-            while (iterator.hasNext()) {
-                parsePart(iterator.next(), context, parameters, files);
+            FileItemIterator iterator = fromStream(() -> upload.getItemIterator(req));
+            while (Boolean.TRUE.equals(fromStream(iterator::hasNext))) {
+                parsePart(fromStream(iterator::next), context, parameters, files);
             }
         } catch (FileUploadException | IOException e) {
             throw readFailure(e, null, fieldMetadata, config);
@@ -377,6 +379,24 @@ public class FormDataParser {
         }
 
         return new ParseResult(parameters, files);
+    }
+
+    /** A call to the iterator of commons-fileupload, which reads the headers of the next part. */
+    @FunctionalInterface
+    private interface StreamStep<T> {
+        T run() throws FileUploadException, IOException;
+    }
+
+    /**
+     * A call to the iterator, which fails with a runtime exception on some bodies a client can send, such as a nested
+     * multipart part with no boundary: that is a broken stream, never a fault of the server.
+     */
+    private static <T> T fromStream(StreamStep<T> step) throws FileUploadException, IOException, ParseException {
+        try {
+            return step.run();
+        } catch (RuntimeException e) {
+            throw new ParseException(BROKEN_STREAM, ParseException.FailureType.TECHNICAL, e);
+        }
     }
 
     /** What one part is read against: the form's fields, the limits, the files counted so far, the name sanitiser. */
@@ -510,8 +530,8 @@ public class FormDataParser {
 
     /**
      * Counts a file part of a declared file field, before its content is read, so that the file past the limit is
-     * never read. A part with a blank name is the empty input of a field the visitor left empty: it is counted only
-     * once read, if it holds a byte ({@link #parseFilePart}).
+     * never read. A part with a blank name is counted only at its first byte ({@link #parseFilePart}): a field left
+     * empty sends no byte, and a client can send content under a blank name.
      */
     private static void count(FileItemStream item, PartContext context) throws ParseException {
         if (!hasNoName(item)) {
@@ -545,22 +565,21 @@ public class FormDataParser {
         String sanitizedName = context.nameSanitizer().apply(item.getName());
 
         byte[] data;
-        try {
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            try (InputStream in = item.openStream()) {
-                in.transferTo(buf);
+        try (InputStream in = item.openStream()) {
+            int first = in.read();
+            if (first < 0) {
+                log.debug("[FormDataParser] Skipping empty uploaded file part");
+                return null;
             }
+            if (hasNoName(item)) {
+                countFile(fieldName, context);
+            }
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            buf.write(first);
+            in.transferTo(buf);
             data = buf.toByteArray();
         } catch (IOException e) {
             throw readFailure(e, fieldName, context.fieldMetadata(), config);
-        }
-
-        if (data.length == 0) {
-            log.debug("[FormDataParser] Skipping empty uploaded file part");
-            return null;
-        }
-        if (hasNoName(item)) {
-            countFile(fieldName, context);
         }
 
         String detectedMime = checkAllowedType(data, baseName(item.getName()), fieldAllowedTypes,

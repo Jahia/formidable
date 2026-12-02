@@ -71,7 +71,7 @@ The server checks the limits in this order:
 3. The server counts the files of the declared file fields as they arrive. A file is a file part with a name: a
    file field left empty sends a part with no name and no content, which does not count. The file after the
    limit is refused with `FMDB-021` before the server reads its content. A part with no name but with content
-   counts too, once the server has read it.
+   counts too, at its first byte.
 4. The server stops a part that passes `uploadMaxFileSizeBytes` while it reads it, with `FMDB-019`. A part can also
    declare its own size in a `Content-Length` header. The server then refuses it before it reads the part, even
    when the form does not declare its field.
