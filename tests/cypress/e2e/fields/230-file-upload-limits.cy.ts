@@ -327,7 +327,14 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 			select(form, LIMITED_NAME, [pdf('a.pdf'), pdf('big.pdf', OVER)]);
 			shouldShowNotice(form, LIMITED_NAME, ONE_NOT_ADDED, [SIZE_MESSAGE]);
 
-			form.get().then($form => ($form[0] as HTMLFormElement).reset());
+			form.get().then($form => {
+				const formElement = $form[0] as HTMLFormElement;
+				formElement.reset();
+				// Firefox's reset of an output replaces its children before React renders; Chrome leaves them
+				formElement.querySelectorAll('output').forEach(output => {
+					output.textContent = output.defaultValue;
+				});
+			});
 			form.getFileInput(LIMITED_NAME).shouldHaveSelectedFileCount(0);
 			form.getFileInput(LIMITED_NAME).getSelectionNotice().should('have.text', '');
 

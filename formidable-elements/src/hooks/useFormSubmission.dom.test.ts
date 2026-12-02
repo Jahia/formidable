@@ -59,6 +59,8 @@ class FakeXhr {
 /** The requests sent, in order; the test answers the last one. Cleared before each test. */
 const requests: FakeXhr[] = [];
 
+const TOO_MUCH_DATA = 'The form sent too much data.';
+
 const labels = {
 	captchaRequired: 'captcha',
 	errorCode: (code: string) => `Code : ${code}`,
@@ -72,7 +74,7 @@ const labels = {
 			return allowedTypes === undefined ? refused : `${refused} Allowed formats: ${allowedTypes}.`;
 		},
 		requestTooLarge: 'The files are too large together. Send smaller or fewer files.',
-		tooMuchData: 'The form sent too much data.',
+		tooMuchData: TOO_MUCH_DATA,
 	},
 };
 
@@ -686,13 +688,13 @@ describe('useFormSubmission: an upload refusal', () => {
 	it.each([
 		['FMDB-021', 400, {maxFiles: 10}, 'Too many files. You can send 10 files at most.'],
 		['FMDB-003', 413, {maxBytes: 52_428_800}, 'The files are too large together. Send smaller or fewer files.'],
-		['FMDB-022', 413, {maxParts: 1000}, 'The form sent too much data.'],
+		['FMDB-022', 413, {maxParts: 1000}, TOO_MUCH_DATA],
 		// a field the form does not show: the sentence goes above the form
 		['FMDB-019', 413, {field: 'other', fileName: REPORT, maxBytes: 1024}, `The file "${REPORT}" is too large. The maximum size is 1 kB.`],
 		['FMDB-020', 400, {field: 'other', maxFiles: 2}, 'Too many files. You can send 2 files at most.'],
 		['FMDB-010', 400, {field: 'other', fileName: 'x.exe'}, 'The type of the file "x.exe" is not allowed.'],
 		// a text value over the limit has no file name: no file message fits it
-		['FMDB-019', 413, {field: 'email', maxBytes: 1024}, 'The form sent too much data.'],
+		['FMDB-019', 413, {field: 'email', maxBytes: 1024}, TOO_MUCH_DATA],
 	])('shows %s above the form, with its own sentence and the code', async (code, status, upload, text) => {
 		const {fieldError, globalMessage, setMessageType, onRefused} = await refuse(status, refusal(code, upload));
 

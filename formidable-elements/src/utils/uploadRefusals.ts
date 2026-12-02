@@ -20,8 +20,9 @@ export interface UploadRefusalLabels {
 	/** FMDB-020 and FMDB-021: more files than the field or the request takes. */
 	tooManyFiles: (max: number) => string;
 	/**
-	 * FMDB-010 on a file: its type is refused, by its content or by its last extension, so the message names the file,
-	 * with the formats the field shows: empty when it accepts none, nothing when it restricts nothing in the browser.
+	 * FMDB-010 on a file: its type is refused, by its content or by its last extension. The message names the file, with
+	 * the formats the field shows, or alone when it restricts nothing in the browser; empty formats, a field that accepts
+	 * none, give the sentence of that field without the name.
 	 */
 	fileType: (name: string, allowedFormats: string | undefined) => string;
 	/** FMDB-003: the request over its size limit. */
