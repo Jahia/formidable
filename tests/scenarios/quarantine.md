@@ -34,8 +34,8 @@ Specs:
   Q28: which hold owns a form.
 - `tests/cypress/e2e/quarantine/95-uploads-hold.cy.ts` covers Q07, Q08, Q14,
   Q15, Q25 and Q26.
-- `tests/cypress/e2e/quarantine/96-uploads-hold-email.cy.ts` covers Q06, and
-  the mail of Q14 and of Q15.
+- `tests/cypress/e2e/quarantine/96-uploads-hold-email.cy.ts` covers Q06, Q63,
+  and the mail of Q14 and of Q15.
 - `tests/cypress/e2e/quarantine/97-quarantine-intake.cy.ts` covers Q01, Q10,
   Q11 and Q16, with the module hold.
 - `tests/cypress/e2e/quarantine/98-quarantine-checks.cy.ts` covers Q02, Q03,
@@ -270,6 +270,27 @@ platform, and it is `false` by default: Q14 runs with the default.
 - HTTP 200
 - The submission is stored with its values and no file
 - The mail carries no attachment
+
+### Q63 — A file over the attachment limit is left out of the e-mail
+
+The e-mail content action attaches a file only when the file is at or under its
+attachment limit: the lower of its setting `maxAttachmentSizeMb` and the server
+file limit `uploadMaxFileSizeBytes`.
+
+**Steps:**
+1. Use a form with the switch off and an e-mail content action that attaches
+   the files, with `maxAttachmentSizeMb` set to 1.
+2. As a guest, submit the form with a text file of 2 MiB, in English.
+3. Do step 2 again in French.
+
+**Expected:**
+- HTTP 200
+- The mail carries no attachment
+- The text part and the HTML part each hold one line, in the language of the
+  submission, that names the file and says that the file was not attached
+  because of its size
+- The HTML part gives no link to the file
+- `jahia.log` holds one WARN line with the field, the size and the limit
 
 ### Q25 — The switch is on, and the submission has no file
 
@@ -1280,3 +1301,4 @@ test, and back to `none` at the end.
 | Q60 | a site or a form cannot open more than the platform allows |
 | Q61 | a page of another site cannot make a reviewer download a file |
 | Q62 | a reviewer is warned before a held file reaches the computer |
+| Q63 | the recipient of an e-mail learns that a file was left out of it, and the log says why |

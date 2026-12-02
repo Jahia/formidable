@@ -28,15 +28,21 @@ export function getEmailNotificationActionNode(data: EmailNotificationActionData
 	};
 }
 
-/** The e-mail content action (fmdb:emailContentAction): the values of the submission, and its files when asked. */
-export function getEmailContentActionNode(data: {name?: string; to: string; attachFiles?: boolean}): JahiaNode {
+/**
+ * The e-mail content action (fmdb:emailContentAction): the values of the submission, and its files when asked.
+ * `maxAttachmentSizeMb` is the action's attachment limit; left out, the node takes its default.
+ */
+export function getEmailContentActionNode(data: {name?: string; to: string; attachFiles?: boolean; maxAttachmentSizeMb?: number}): JahiaNode {
+	const properties: NodeProperty[] = [
+		{name: 'to', value: data.to},
+		{name: 'attachFiles', value: String(data.attachFiles ?? false), type: 'BOOLEAN'}
+	];
+	if (data.maxAttachmentSizeMb !== undefined) properties.push({name: 'maxAttachmentSizeMb', value: String(data.maxAttachmentSizeMb), type: 'LONG'});
+
 	return {
 		name: data.name || 'emailContent',
 		primaryNodeType: 'fmdb:emailContentAction',
-		properties: [
-			{name: 'to', value: data.to},
-			{name: 'attachFiles', value: String(data.attachFiles ?? false), type: 'BOOLEAN'}
-		]
+		properties
 	};
 }
 
