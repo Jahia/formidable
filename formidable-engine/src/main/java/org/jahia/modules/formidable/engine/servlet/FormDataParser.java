@@ -274,9 +274,7 @@ public class FormDataParser {
         }
 
         public ParseException(String message, FailureType failureType, Throwable cause) {
-            super(message, cause);
-            this.failureType = failureType;
-            this.upload = null;
+            this(message, failureType, null, cause);
         }
 
         /** An upload refusal, with what the response names for the browser. */
@@ -506,7 +504,10 @@ public class FormDataParser {
                         ParseException.FailureType.VALIDATION);
             }
 
-            count(item, context);
+            // a part with no name is counted at its first byte (parseFilePart): a field left empty sends none
+            if (!hasNoName(item)) {
+                countFile(item.getFieldName(), context);
+            }
             FormFile file = parseFilePart(item, fieldMetadata.acceptTypes(item.getFieldName()), context);
             if (file != null) {
                 files.add(file);
@@ -526,17 +527,6 @@ public class FormDataParser {
         }
         validateTextField(item.getFieldName(), value, fieldMetadata);
         parameters.computeIfAbsent(item.getFieldName(), k -> new ArrayList<>()).add(value);
-    }
-
-    /**
-     * Counts a file part of a declared file field, before its content is read, so that the file past the limit is
-     * never read. A part with a blank name is counted only at its first byte ({@link #parseFilePart}): a field left
-     * empty sends no byte, and a client can send content under a blank name.
-     */
-    private static void count(FileItemStream item, PartContext context) throws ParseException {
-        if (!hasNoName(item)) {
-            countFile(item.getFieldName(), context);
-        }
     }
 
     private static boolean hasNoName(FileItemStream item) {
