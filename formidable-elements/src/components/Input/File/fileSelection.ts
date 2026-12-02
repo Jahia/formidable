@@ -61,14 +61,19 @@ export const refusedCount = (selection: Selection): number =>
 const BYTES_PER_MB = 1_048_576;
 const BYTES_PER_KB = 1024;
 
+/** A size in the largest unit it reaches, MB, KB or bytes, as Intl names the unit. */
+const unitOf = (bytes: number): [number, string] => {
+	if (bytes >= BYTES_PER_MB) return [bytes / BYTES_PER_MB, 'megabyte'];
+	if (bytes >= BYTES_PER_KB) return [bytes / BYTES_PER_KB, 'kilobyte'];
+	return [bytes, 'byte'];
+};
+
 /**
  * A size limit in the visitor's units: MB from one MB, KB under it, in the locale's number format (fr: "2,5 Mo").
  * Rounded down to two decimals, so the limit shown is never above the real one.
  */
 export const formatByteLimit = (bytes: number, locale: string): string => {
-	const [value, unit] = bytes >= BYTES_PER_MB
-		? [bytes / BYTES_PER_MB, 'megabyte']
-		: bytes >= BYTES_PER_KB ? [bytes / BYTES_PER_KB, 'kilobyte'] : [bytes, 'byte'];
+	const [value, unit] = unitOf(bytes);
 	const floored = Math.floor(value * 100) / 100;
 	try {
 		return new Intl.NumberFormat(locale, {style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 2}).format(floored);
@@ -97,6 +102,12 @@ export interface SelectionMessage {
 	lines: string[];
 }
 
+/** The key of the type message: one file or several, ignored next to kept files or refused with none kept. */
+const typeMessageKey = (several: boolean, ignored: boolean): string => {
+	if (ignored) return several ? 'ignoredMultipleInvalidFiles' : 'ignoredSingleInvalidFile';
+	return several ? 'multipleInvalidFiles' : 'singleInvalidFile';
+};
+
 /**
  * The message of a selection: one line for the refused types (the existing type message), one line per file too
  * large, one line for the count. `kept` says whether the field kept files: the type line reads "was ignored" then,
@@ -111,11 +122,7 @@ export const selectionMessage = (selection: Selection, limits: FieldLimits, t: T
 		const invalidFormats = Array.from(new Set(selection.refusedType.map(file => extensionFromName(file.name))))
 			.map(format => `"${format}"`)
 			.join(', ');
-		const several = selection.refusedType.length > 1;
-		const ignored = selection.kept.length > 0;
-		const key = ignored
-			? (several ? 'ignoredMultipleInvalidFiles' : 'ignoredSingleInvalidFile')
-			: (several ? 'multipleInvalidFiles' : 'singleInvalidFile');
+		const key = typeMessageKey(selection.refusedType.length > 1, selection.kept.length > 0);
 		// no type left: the field accepts no file, and there is no list of formats to give
 		lines.push(allowedTypes === '' ? t('noAcceptedType') : t(key, {invalidFormats, allowedTypes, interpolation: {escapeValue: false}}));
 	}

@@ -102,7 +102,7 @@ export const uploadRefusalMessage = (
 			// a text field's validation refusal carries no upload object; a file the form does not show gets the code
 			const control = fileControlOf(form, upload?.field);
 			if (!control || !upload?.fileName) return null;
-			const allowedFormats = control.getAttribute('data-fmdb-allowed-formats') ?? '';
+			const allowedFormats = control.dataset.fmdbAllowedFormats ?? '';
 			return {text: labels.fileType(`"${extensionFromName(upload.fileName)}"`, allowedFormats), control};
 		}
 		default:

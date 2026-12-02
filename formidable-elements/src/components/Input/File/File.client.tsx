@@ -189,23 +189,21 @@ export default function FileInput(
 				{...(validationAttributes ?? {})}
 			/>
 
-			{/* Always in the page: a live region inserted with its text is often not read. */}
-			<div
+			{/* Always in the page: a live region inserted with its text is often not read. An output is a status
+			    region of its own, and holds phrasing content: the lines are spans, each on its own line. */}
+			<output
 				id={noticeId}
+				// the implicit status role of an output is not live in every screen reader: said once more
+				aria-live="polite"
 				className={clsx("fmdb-file-selection-note", notice?.spoken && "fmdb-file-selection-note-spoken")}
-				role="status"
 			>
 				{notice && (
-					<div key={notice.seq}>
-						<p className="fmdb-file-selection-lead">{notice.lead}</p>
-						{notice.lines.length > 0 && (
-							<ul className="fmdb-file-selection-problems">
-								{notice.lines.map(line => <li key={line}>{line}</li>)}
-							</ul>
-						)}
-					</div>
+					<span key={notice.seq}>
+						<span className="fmdb-file-selection-lead">{notice.lead}</span>
+						{notice.lines.map(line => <span key={line} className="fmdb-file-selection-problem">{line}</span>)}
+					</span>
 				)}
-			</div>
+			</output>
 
 			{selectedFiles && selectedFiles.length > 0 && (
 				<div className="fmdb-selected-files" ref={selectedFilesRef}>

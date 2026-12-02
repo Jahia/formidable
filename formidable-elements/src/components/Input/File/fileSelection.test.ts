@@ -5,9 +5,9 @@ import fr from '../../../../settings/locales/fr.json';
 import type {FileTypes} from '~/utils/fileTypes.server';
 import {type FieldLimits, formatByteLimit, selectFiles, selectionMessage, type Translate} from './fileSelection';
 
-const NBSP = String.fromCharCode(0xa0);
+const NBSP = String.fromCodePoint(0xa0);
 // how Intl joins a number and its unit in some locales, by the ICU version
-const NARROW_NBSP = String.fromCharCode(0x202f);
+const NARROW_NBSP = String.fromCodePoint(0x202f);
 const MB = 1_048_576;
 
 /** A file as the browser hands it: only what the checks read. */
