@@ -2,6 +2,8 @@ package org.jahia.modules.formidable.engine.actions.form.email;
 
 import org.jahia.modules.formidable.engine.actions.form.ContentDispositionUtils;
 import org.jahia.modules.formidable.engine.actions.common.FieldEscaper;
+import org.jahia.modules.formidable.engine.actions.common.TemplateInterpolator;
+import org.jahia.modules.formidable.engine.actions.field.FieldActionDispatcher;
 import org.jahia.modules.formidable.engine.api.FormAction;
 import org.jahia.modules.formidable.engine.api.FormActionException;
 import org.jahia.modules.formidable.engine.api.SubmittedFile;
@@ -23,10 +25,13 @@ import javax.activation.DataHandler;
 import javax.jcr.RepositoryException;
 import javax.mail.util.ByteArrayDataSource;
 import javax.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -36,7 +41,9 @@ import java.util.stream.Collectors;
  *   - {@code to}                  – recipient address
  *   - {@code from}                – optional sender override
  *   - {@code attachFiles}         – whether validated uploaded files should be attached
- *   - {@code maxAttachmentSizeMb} – per-attachment size cap for this email action
+ *   - {@code maxAttachmentSizeMb} – per-attachment size cap for this email action, never above the server file limit
+ *
+ * A file over the cap is left out: a WARN line names its field, and the body names the file.
  *
  * The email subject is derived from the submitted form title.
  */
@@ -46,6 +53,10 @@ public class SendEmailContentFormAction implements FormAction {
     private static final Logger log = LoggerFactory.getLogger(SendEmailContentFormAction.class);
 
     private static final String DEFAULT_SUBJECT = "Form submission";
+
+    static final String NOT_ATTACHED_KEY = "fmdb_emailContentAction.fileNotAttached";
+    static final String NOT_ATTACHED_PLACEHOLDER = "name";
+    static final String NOT_ATTACHED_TEXT = "The file \"${name}\" was not attached to this e-mail because of its size.";
 
     private MailService mailService;
     private UploadsConfigService configService;
@@ -103,12 +114,16 @@ public class SendEmailContentFormAction implements FormAction {
         message.setTo(sentTo);
         message.setFrom(from);
         message.setSubject(subject.isBlank() ? DEFAULT_SUBJECT : subject);
-        message.setTextBody(buildTextBody(subject, parameters));
-        message.setHtmlBody(buildHtmlBody(subject, parameters));
 
+        List<String> notAttached = List.of();
         if (JcrProps.bool(actionNode, "attachFiles", false)) {
-            message.setAttachments(buildAttachments(actionNode, files));
+            Attachments attachments = buildAttachments(actionNode, files);
+            message.setAttachments(attachments.attached());
+            notAttached = attachments.leftOutNames();
         }
+        Locale locale = session == null ? null : session.getLocale();
+        message.setTextBody(buildTextBody(subject, parameters, notAttachedLines(notAttached, locale, FieldEscaper::plainText)));
+        message.setHtmlBody(buildHtmlBody(subject, parameters, notAttachedLines(notAttached, locale, FieldEscaper::html)));
 
         try {
             // Note: Jahia's MailService.sendMessage() queues the message through a Camel route.
@@ -151,7 +166,7 @@ public class SendEmailContentFormAction implements FormAction {
         return DEFAULT_SUBJECT;
     }
 
-    private static String buildTextBody(String subject, Map<String, List<String>> parameters) {
+    private static String buildTextBody(String subject, Map<String, List<String>> parameters, List<String> notAttached) {
         StringBuilder body = new StringBuilder();
         if (subject != null && !subject.isBlank()) {
             body.append(subject).append("\n\n");
@@ -163,10 +178,14 @@ public class SendEmailContentFormAction implements FormAction {
                     .append(joinValues(entry.getValue()))
                     .append("\n");
         }
+        if (!notAttached.isEmpty()) {
+            body.append("\n");
+            notAttached.forEach(line -> body.append(line).append("\n"));
+        }
         return body.toString();
     }
 
-    private static String buildHtmlBody(String subject, Map<String, List<String>> parameters) {
+    private static String buildHtmlBody(String subject, Map<String, List<String>> parameters, List<String> notAttached) {
         StringBuilder body = new StringBuilder();
         body.append("<html><body>");
         body.append("<h2>").append(FieldEscaper.html(subject)).append("</h2>");
@@ -180,28 +199,49 @@ public class SendEmailContentFormAction implements FormAction {
                     .append("</td></tr>");
         }
 
-        body.append("</table></body></html>");
+        body.append("</table>");
+        notAttached.forEach(line -> body.append("<p>").append(line).append("</p>"));
+        body.append("</body></html>");
         return body.toString();
     }
 
-    private Map<String, DataHandler> buildAttachments(
+    /**
+     * One line per file left out of the e-mail, in the submission's language, each escaped whole for its body:
+     * the sentence names the file and gives no link to it.
+     */
+    static List<String> notAttachedLines(List<String> fileNames, Locale locale, UnaryOperator<String> escaper) {
+        if (fileNames.isEmpty()) {
+            return List.of();
+        }
+        String template = FieldActionDispatcher.bundleText(NOT_ATTACHED_KEY, locale, NOT_ATTACHED_TEXT);
+        return fileNames.stream()
+                .map(name -> escaper.apply(TemplateInterpolator.interpolate(
+                        template, Map.of(NOT_ATTACHED_PLACEHOLDER, List.of(name)), FieldEscaper::plainText)))
+                .toList();
+    }
+
+    /** The files attached to the e-mail, by name, and the names of those the attachment limit left out. */
+    record Attachments(Map<String, DataHandler> attached, List<String> leftOutNames) {
+    }
+
+    private Attachments buildAttachments(
             JCRNodeWrapper actionNode,
             List<SubmittedFile> files
     ) {
         long configuredBytes = readMaxAttachmentSizeBytes(actionNode);
         long effectiveMaxBytes = Math.min(configuredBytes, configService.getUploadMaxFileSizeBytes());
         Map<String, DataHandler> attachments = new LinkedHashMap<>();
+        List<String> leftOut = new ArrayList<>();
 
         for (SubmittedFile file : files) {
             // size() reads the stored length; data() clones the whole array, so it is
             // called once per kept attachment, never for a mere size check.
             if (file.size() > effectiveMaxBytes) {
-                log.info(
-                        "Skipping attachment '{}' ({} bytes) for fmdb:emailContentAction: exceeds effective limit {} bytes.",
-                        file.originalName(),
-                        file.size(),
-                        effectiveMaxBytes
-                );
+                if (log.isWarnEnabled()) {
+                    log.warn("File of field '{}' left out of the e-mail of {}: {} bytes, over the attachment limit of {} bytes.",
+                            file.fieldName(), actionNode.getPath(), file.size(), effectiveMaxBytes);
+                }
+                leftOut.add(file.originalName());
                 continue;
             }
             try {
@@ -214,7 +254,7 @@ public class SendEmailContentFormAction implements FormAction {
             }
         }
 
-        return attachments;
+        return new Attachments(attachments, leftOut);
     }
 
     private static String joinValues(List<String> values) {
