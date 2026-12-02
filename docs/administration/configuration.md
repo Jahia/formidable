@@ -92,7 +92,8 @@ and the field when the form declares it. It never names a file or a value.
 
 ### Upload limits of a file field
 
-An editor can lower two limits on each file field, in the **Content** tab of the field:
+An editor can lower two limits on each file field, in the **Constraints** group of the **Field settings** section
+of the field:
 
 | Setting | Property | What it bounds | Empty |
 |---|---|---|---|
@@ -101,25 +102,29 @@ An editor can lower two limits on each file field, in the **Content** tab of the
 
 A field limit can only lower a server limit:
 
-- **On save**, when the editor sets or changes a limit, the editor refuses a value of zero or less, and a value
-  above the server limit. The message names the current server limit, in MB or in files. The tooltip of each setting
-  names the server setting, because the editor cannot show the current value there.
+- **On save**, when the editor sets or changes a limit, the editor refuses a size under one byte, a number of files
+  under one, and a value above the server limit. The message names the current server limit, in MB or in files. The
+  tooltip of each setting names the server setting, because the editor cannot show the current value there.
 - **At each submission**, the server takes the lower of the field value and the server limit. A value saved before
   an administrator lowered the server limit is therefore lowered too, and the field keeps working. The editor can
   still save the other settings of the field: the save checks only a limit that it sets or changes. An import and a
-  publication do not run the save check.
+  publication do not run the save check. A copy does: the pasted field sets its limits again, so the paste of a
+  field whose limit is above the server limit is refused until an editor lowers that limit on the source field.
 
 The engine computes these effective limits in one place (`FileFieldLimits`). The server checks them while it reads
 the request, and the field's view gives them to the browser as `maxFileSizeBytes` and `maxFiles`, next to the
-accepted types. With the default server limits, an empty field takes files of up to 10 MB, and up to 10 files.
+accepted types. A page already rendered keeps the limits it was rendered with until the site's cache is flushed,
+and the server still checks each file against the current limits. With the default server limits, an empty field
+takes files of up to 10 MB. It takes up to 10 files when **Multiple files** is on, and one file otherwise.
 
-The order of the checks adds two steps to the list above:
+The order of the checks extends two steps of the list above:
 
-- Step 3 also counts the files per field. Once the request is within `uploadMaxFileCount`, a field that carries more
+- Step 4 also counts the files per field. Once the request is within `uploadMaxFileCount`, a field that carries more
   files than its effective limit gets `FMDB-020`, before the server reads the file after the limit. The request
-  limit comes first: a field without a lower limit of its own is never refused with `FMDB-020`.
-- Step 4 stops a file at the effective limit of its field, with `FMDB-019`. The `maxBytes` of the answer is that
-  limit.
+  limit comes first: a field whose effective count is `uploadMaxFileCount` is never refused with `FMDB-020`.
+- Step 5 stops a file at the effective limit of its field, with `FMDB-019`, and so does the refusal of a part that
+  declares its size. The `maxBytes` of the answer is that limit. The server holds a file in memory, so it also
+  stops a file at 2,147,483,638 bytes, about 2 GiB, whatever `uploadMaxFileSizeBytes` says.
 
 What the visitor sees:
 
@@ -265,6 +270,22 @@ A form with the option on needs a module that holds the uploads. Without one, th
 that carries a file, with [FMDB-018](error-codes.md). The form refuses it the same way in one other case.
 The module `formidable-quarantine` is installed, but the site of the form does not have it, and no other hold
 ranks below it. Enable the module on the site.
+
+## The attachment limit of the e-mail action
+
+The action **Email Form Content** attaches the uploaded files when its option **Attach uploaded files** is on. Its
+setting **Max attachment size (MB)** limits the size of one attached file, and the default is 10 MB. The action
+uses the lower of this setting and `uploadMaxFileSizeBytes`, so the setting cannot raise the server file limit.
+
+The action leaves out a file over that limit, and still sends the e-mail with the other files:
+
+- The body of the e-mail gets one line for each file that the action left out. The line names the file and says
+  that the file was not attached because of its size. The line gives no link to the file.
+- The line is in the language of the submission, in English, French, German or Spanish. Another language gets the
+  English line.
+- The engine logs one warning for each such file. The warning gives the field, the size of the file, the limit
+  in bytes and the path of the action. The warning never gives the content of the file. It reads:
+  `File of field '<field>' left out of the e-mail of <action path>: <size> bytes, over the attachment limit of <limit> bytes.`
 
 ## The files of the quarantine module
 

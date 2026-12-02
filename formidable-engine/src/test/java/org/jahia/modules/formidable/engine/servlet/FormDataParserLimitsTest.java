@@ -10,6 +10,7 @@ import org.junit.jupiter.api.TestFactory;
 import javax.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -235,10 +236,12 @@ class FormDataParserLimitsTest {
         // names a broken body: it reaches the servlet as an internal error, with its stack trace.
         byte[] body = UploadBodies.body().file(DOCUMENT, "a.txt", UploadBodies.text(10)).end();
         HttpServletRequest req = UploadBodies.declared(body);
-
-        assertThrows(IllegalStateException.class, () -> FormDataParser.parseAll(req, textLimits(10), FORM, name -> {
+        UploadsConfigService config = textLimits(10);
+        UnaryOperator<String> faultySanitizer = name -> {
             throw new IllegalStateException("a server fault");
-        }));
+        };
+
+        assertThrows(IllegalStateException.class, () -> FormDataParser.parseAll(req, config, FORM, faultySanitizer));
     }
 
     @Test

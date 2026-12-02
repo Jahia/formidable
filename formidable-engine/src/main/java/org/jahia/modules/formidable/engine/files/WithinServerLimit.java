@@ -8,7 +8,8 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * A file field's limit must be above zero and at most the server's: the save check of {@link FileFieldLimitsNodeValidator}.
+ * A file field's limit must be at least one byte or one file, and at most the server's: the save check of
+ * {@link FileFieldLimitsNodeValidator}.
  * The message names the server limit, read when the field is saved ({@link WithinServerLimitValidator}).
  */
 @Target(ElementType.METHOD)

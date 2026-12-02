@@ -1,4 +1,4 @@
-import {Island, jahiaComponent} from "@jahia/javascript-modules-library";
+import {Island, jahiaComponent, server} from "@jahia/javascript-modules-library";
 import FileInput from "./File.client";
 import {type BaseValidationMessageProps, validationDataAttributes} from "@jahia/formidable-library";
 import {HelpText, helpTextId} from "@jahia/formidable-library";
@@ -46,8 +46,7 @@ jahiaComponent(
 						inputName,
 						// what the server lets through: the field's types restricted to the allowed ones, or all of them
 						fileTypes: fileTypesOf(currentNode),
-						// the effective limits: the lower of the field's settings and the server's, from the engine
-						...fileLimitsOf(currentNode),
+						...fileLimitsOf(currentNode, (name) => server.osgi.getService(name)),
 						multiple,
 						required,
 						describedBy: helpId,

@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import en from '../../settings/locales/en.json';
 import fr from '../../settings/locales/fr.json';
 
-const NO_BREAK_SPACE = String.fromCharCode(0xa0);
+const NO_BREAK_SPACE = String.fromCodePoint(0xa0);
 
 describe('the error code line of each locale', () => {
 	it.each([

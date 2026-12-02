@@ -1,34 +1,34 @@
-import {server} from "@jahia/javascript-modules-library";
-
-/**
- * The effective upload limits of a file field, from the engine's UploadLimitsService: the lower of the field's settings
- * and the server's, computed on the server in one place. The browser checks them, and the server checks them again.
- */
+/** The effective upload limits of a file field, computed by the engine: the lower of the field's settings and the server's. */
 export interface FileLimits {
-	/** The size of one file, in bytes. Undefined: the engine could not tell, the browser checks no size. */
+	/** In bytes. Absent when the engine could not tell. */
 	maxFileSizeBytes?: number;
-	/** The number of files in the field. Undefined: the engine could not tell, the browser checks no count. */
+	/** Absent when the engine could not tell. */
 	maxFiles?: number;
 }
 
-const UPLOAD_LIMITS_SERVICE = "org.jahia.modules.formidable.engine.files.UploadLimitsService";
+export const UPLOAD_LIMITS_SERVICE = "org.jahia.modules.formidable.engine.files.UploadLimitsService";
 
-// The engine's service, reached over OSGi. The field goes as its node, which the service reads its limits from.
-interface UploadLimitsServiceLike {
+export interface UploadLimitsServiceLike {
 	maxFileSizeBytes(field: unknown): number;
 	maxFiles(field: unknown): number;
 }
 
-/**
- * The effective upload limits of a file field. Without the engine's service — not deployed, or failing — the field
- * checks no limit in the browser: the server checks every file anyway.
- *
- * @param field the file field's node — the engine reads its limits from it
- */
-export const fileLimitsOf = (field: unknown): FileLimits => {
+const pathOf = (field: unknown): string => {
 	try {
-		const service = server.osgi.getService(UPLOAD_LIMITS_SERVICE) as UploadLimitsServiceLike | null;
+		return String((field as {getPath: () => string}).getPath());
+	} catch {
+		return "(unknown path)";
+	}
+};
+
+/**
+ * @param getService the modules library's `server.osgi.getService`, passed in so that this module stays free of it
+ */
+export const fileLimitsOf = (field: unknown, getService: (name: string) => unknown): FileLimits => {
+	try {
+		const service = getService(UPLOAD_LIMITS_SERVICE) as UploadLimitsServiceLike | null | undefined;
 		if (!service) {
+			console.warn(`[Formidable] The engine's UploadLimitsService is not available: the file field ${pathOf(field)} gets no limits`);
 			return {};
 		}
 		return {
@@ -36,7 +36,7 @@ export const fileLimitsOf = (field: unknown): FileLimits => {
 			maxFiles: Number(service.maxFiles(field))
 		};
 	} catch (error) {
-		console.error("[Formidable] Could not read the upload limits of a file field", error);
+		console.error(`[Formidable] Could not read the upload limits of the file field ${pathOf(field)}`, error);
 		return {};
 	}
 };

@@ -45,7 +45,9 @@ upload refusal are `FMDB-003`, `FMDB-019`, `FMDB-020`, `FMDB-021`, `FMDB-022`, a
   part of an undeclared field, and for a name that holds a character that a file name cannot hold, such as NUL. The
   browser must show the name as text, never as HTML.
 - `maxBytes`: the size limit in bytes, for `FMDB-003` and `FMDB-019`. For a file of a file field (`FMDB-019`), it is
-  the limit of the field, the lower of its own and the server's.
+  the limit of the field, the lower of its own and the server's. For a file that the server reads, it is at most
+  2,147,483,638 bytes, the size the server can hold in memory:
+  [Upload limits of a file field](configuration.md#upload-limits-of-a-file-field).
 - `maxFiles`: the file count limit, for `FMDB-020` (the limit of the field) and `FMDB-021` (the limit of the request).
 - `maxParts`: the part count limit, for `FMDB-022`.
 
@@ -75,7 +77,7 @@ Detailed reasons are written to server logs only and are never exposed to the ca
 | `FMDB-016` | 429 | The field-action pre-check endpoint (`/modules/formidable-engine/field-action`) refused the call: this client address exceeded `fieldActionRateLimitPerMinute` |
 | `FMDB-017` | 422 | One field carrying blocking field actions holds more answers to judge than `fieldActionMaxValuesPerField` — repeats of one answer count once. Each answer may cost a provider call, so the submission is refused before any action runs. The body carries a `messages` array naming the field, as `FMDB-015` does; the form island anchors it under the field and keeps the form's global error message with the code |
 | `FMDB-018` | 503 | The form holds its uploads in quarantine, the submission carries a file, and the platform cannot hold it. Either no module that holds the uploads is installed, and no action ran; or the module `formidable-quarantine` is installed, the site of the form does not have it, and no other hold ranks below it, and no action ran (enable the module on the site); or that module failed to store the submission, and the actions on submission ran. The server log names which. The client shows the error message of the form |
-| `FMDB-019` | 413 | One part of the request, usually a file, is larger than its limit: the maximum file size of its file field when the field has a lower one, else `uploadMaxFileSizeBytes`. The server stops reading it at the limit. The `upload` object gives `maxBytes`, the limit that applied, and `field` and `fileName` when they apply (see above): [Upload limits of a file field](configuration.md#upload-limits-of-a-file-field) |
+| `FMDB-019` | 413 | One part of the request, usually a file, is larger than its limit: the maximum file size of its file field when the field has a lower one, else `uploadMaxFileSizeBytes`. The server stops reading it at the limit. The `upload` object gives `maxBytes`, the limit that applied (at most 2,147,483,638 bytes for a file that the server reads), and `field` and `fileName` when they apply (see above): [Upload limits of a file field](configuration.md#upload-limits-of-a-file-field) |
 | `FMDB-020` | 400 | One file field carries more files than its own limit: its maximum number of files when it is lower than `uploadMaxFileCount`, or one file for a field whose **Multiple files** is off. The server refuses the file after the limit before it reads its content. The `upload` object gives `field` and `maxFiles`: [Upload limits of a file field](configuration.md#upload-limits-of-a-file-field) |
 | `FMDB-021` | 400 | The request carries more files than `uploadMaxFileCount`, all file fields together, counted as [Upload limits](configuration.md#upload-limits) states. The `upload` object gives `maxFiles` |
 | `FMDB-022` | 413 | The request carries more parts than `uploadMaxPartCount`: one part per value of a field, one per file, declared or not. The server refuses the part after the limit at its header, before it reads it. The `upload` object gives `maxParts` |

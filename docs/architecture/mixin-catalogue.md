@@ -78,7 +78,7 @@ jExperience mapping offers. A third-party field type opts in from its own CND
 | `fmdbmix:choiceField` | the value is one of the field's options, re-resolved from the source when they come from one; a source that fails rejects every non-empty value | yes: is one of, is not one of; the checkbox: checked, unchecked, contains any, contains all | `fmdb:select`, `fmdb:radio`, `fmdb:checkbox`, `fmdbext:card` |
 | `fmdbmix:fileField` | the type against `accept`; the size of each file and the number of files against `maxFileSizeMb` and `maxFiles`, each lowered to the server limit (a type that declares `multiple` takes one file when it is off) | no | `fmdb:inputFile` |
 
-The checks are `FieldValidator`'s, on the metadata `FormFieldMetadataCollector` reads from these
+The checks are `FieldValidator`'s, and `FormDataParser`'s for a file field, on the metadata `FormFieldMetadataCollector` reads from these
 mixins; the rules editor's source query and `FieldShapes` (jExperience) read the same set.
 `fmdbmix:choiceField` takes `fmdbmix:optionsSource` as a supertype: a choice field gets the
 options contract of the next family with its kind.

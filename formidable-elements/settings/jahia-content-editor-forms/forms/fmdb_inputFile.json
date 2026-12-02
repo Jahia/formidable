@@ -17,12 +17,6 @@
 						},
 						{
 							"name": "multiple"
-						},
-						{
-							"name": "maxFileSizeMb"
-						},
-						{
-							"name": "maxFiles"
 						}
 					]
 				}
@@ -41,6 +35,21 @@
 						{
 							"name": "helpText",
 							"rank": 1
+						}
+					]
+				},
+				{
+					"name": "constraints",
+					"labelKey": "fmdb.fieldset.constraints",
+					"rank": 3,
+					"fields": [
+						{
+							"name": "maxFileSizeMb",
+							"rank": 1
+						},
+						{
+							"name": "maxFiles",
+							"rank": 2
 						}
 					]
 				}
