@@ -3,6 +3,7 @@ import FileInput from "./File.client";
 import {type BaseValidationMessageProps, validationDataAttributes} from "@jahia/formidable-library";
 import {HelpText, helpTextId} from "@jahia/formidable-library";
 import {fileTypesOf} from "~/utils/fileTypes.server";
+import {fileLimitsOf} from "~/utils/fileLimits.server";
 
 interface InputFileProps extends BaseValidationMessageProps {
 	"jcr:title"?: string;
@@ -45,6 +46,8 @@ jahiaComponent(
 						inputName,
 						// what the server lets through: the field's types restricted to the allowed ones, or all of them
 						fileTypes: fileTypesOf(currentNode),
+						// the effective limits: the lower of the field's settings and the server's, from the engine
+						...fileLimitsOf(currentNode),
 						multiple,
 						required,
 						describedBy: helpId,

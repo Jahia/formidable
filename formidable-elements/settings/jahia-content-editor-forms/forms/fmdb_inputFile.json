@@ -17,6 +17,12 @@
 						},
 						{
 							"name": "multiple"
+						},
+						{
+							"name": "maxFileSizeMb"
+						},
+						{
+							"name": "maxFiles"
 						}
 					]
 				}

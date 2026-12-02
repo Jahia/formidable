@@ -4,4 +4,8 @@
  - accept (string, choicelist[formidableMimeTypes]) multiple indexed=no
  - multiple (boolean) = false
  - required (boolean) = false
+ // Upload limits: they can only lower the server's (org.jahia.modules.formidable.uploads), and the engine refuses on
+ // save a value above it. Empty means the server limit. maxFiles applies when multiple is on.
+ - maxFileSizeMb (double) indexed=no
+ - maxFiles (long) indexed=no
  // - capture (string) indexed=no // Uncomment if capture attribute is needed

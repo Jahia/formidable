@@ -9,6 +9,10 @@ interface FileInputProps {
 	inputName: string;
 	/** What the field accepts, from the engine: the types the server lets through and their extensions (Tika's). */
 	fileTypes?: FileTypes;
+	/** The effective size limit of one file, in bytes, from the engine: the lower of the field's and the server's. */
+	maxFileSizeBytes?: number;
+	/** The effective number of files of the field, from the engine: one when multiple is off. */
+	maxFiles?: number;
 	multiple?: boolean;
 	required?: boolean;
 	describedBy?: string;

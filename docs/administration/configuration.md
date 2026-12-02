@@ -76,6 +76,36 @@ The answer of each refusal names what the browser needs to explain it, in an `up
 [Formidable Error Codes](error-codes.md). The server log has one warning per refusal. The warning names the field
 and the limit, and never a file name or a value.
 
+### Upload limits of a file field
+
+An editor can lower two limits on each file field, in the **Content** tab of the field:
+
+| Setting | Property | What it bounds | Empty |
+|---|---|---|---|
+| **Maximum file size (MB)** | `maxFileSizeMb` (double) | The size of one file of the field, in MB with decimals. One MB is 1,048,576 bytes, as in `uploadMaxFileSizeBytes`. | `uploadMaxFileSizeBytes` applies. |
+| **Maximum number of files** | `maxFiles` (long) | The number of files of the field. It applies when **Multiple files** is on. A field whose **Multiple files** is off takes one file, whatever this value. | `uploadMaxFileCount` applies. |
+
+A field limit can only lower a server limit:
+
+- **On save**, the editor refuses a value of zero or less, and a value above the server limit. The message names
+  the current server limit, in MB or in files. The tooltip of each setting names the server setting, because the
+  editor cannot show the current value there.
+- **At each submission**, the server takes the lower of the field value and the server limit. A value saved before
+  an administrator lowered the server limit is therefore lowered too, and the field keeps working. An import and a
+  publication do not run the save check, for the same reason.
+
+The engine computes these effective limits in one place (`FileFieldLimits`). The server checks them while it reads
+the request, and the field's view gives them to the browser as `maxFileSizeBytes` and `maxFiles`, next to the
+accepted types. With the default server limits, an empty field takes files of up to 10 MB, and up to 10 files.
+
+The order of the checks adds two steps to the list above:
+
+- Step 3 also counts the files per field. Once the request is within `uploadMaxFileCount`, a field that carries more
+  files than its effective limit gets `FMDB-020`, before the server reads the file after the limit. The request
+  limit comes first: a field without a lower limit of its own is never refused with `FMDB-020`.
+- Step 4 stops a file at the effective limit of its field, with `FMDB-019`. The `maxBytes` of the answer is that
+  limit.
+
 ## Allowed file types
 
 `uploadAllowedTypes` lists the file types a file field may accept, comma-separated. Each entry is an
