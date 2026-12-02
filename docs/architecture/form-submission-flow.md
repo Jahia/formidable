@@ -43,6 +43,7 @@ Browser
                                           min/maxDate, min/maxNumber) — plus the logic
                                           rules and the container hierarchy               — 0 byte read
          Step 9   parseMultipart          FIRST AND ONLY read of the request stream
+                   ├─ every part counted at its header                → FMDB-022 past uploadMaxPartCount
                    ├─ undeclared fields skipped inline (not read, not stored), unless
                    │   the part declares a size over uploadMaxFileSizeBytes → FMDB-019
                    ├─ text fields  → validated → Map<String, List<String>>
@@ -505,6 +506,7 @@ code:
 | `REQUEST_TOO_LARGE` | A streamed body over `uploadMaxRequestSizeBytes` | `FMDB-003` |
 | `TOO_MANY_FILES_IN_FIELD` | Declared for the limit per field; no step raises it yet | `FMDB-020` |
 | `TOO_MANY_FILES_IN_REQUEST` | More files than `uploadMaxFileCount` | `FMDB-021` |
+| `TOO_MANY_PARTS` | More parts than `uploadMaxPartCount` | `FMDB-022` |
 
 commons-fileupload reports a size limit as the cause of an `IOException` that the stream of a part throws, or as
 the exception itself when the iterator moves to the next part. The parser reads the cause in both places. An
@@ -558,7 +560,7 @@ All file parts pass through `FormDataParser` which enforces the following contro
 |---|---|---|
 | 1 | Total request size limit | `upload.setSizeMax()`, read while the body streams; `FMDB-003` |
 | 2 | Field whitelist | Undeclared fields skipped before any read, unless the part declares its own size over `uploadMaxFileSizeBytes`, which step 4 refuses first with no field named |
-| 3 | File count limit (CVE-2023-24998) | Each file part with a name in a declared file field is counted before its content is read, in total and per field; a part with no name counts at its first byte, and is no file without one; past `uploadMaxFileCount`, `FMDB-021`. `upload.setFileCountMax()` is not used: commons-fileupload 1.6.0 reads it in `parseRequest` only, never in the streaming API |
+| 3 | Part and file count limits (CVE-2023-24998) | Every part, of any field, declared or not, is counted at its header before any read; past `uploadMaxPartCount`, `FMDB-022`. Each file part with a name in a declared file field is counted before its content is read, in total and per field; a part with no name counts at its first byte, and is no file without one; past `uploadMaxFileCount`, `FMDB-021`. `upload.setFileCountMax()` is not used: commons-fileupload 1.6.0 reads it in `parseRequest` only, never in the streaming API |
 | 4 | Per-part size limit | `upload.setFileSizeMax()`, read while the part streams; `FMDB-019` |
 | 5 | Filename sanitisation | Filename normalized with Jahia's standard JCR node-name escaping rules; blank results fall back to `upload` |
 | 6 | MIME type detection | Apache Tika content-only detection, `Tika.detect(byte[])`: the client-supplied `Content-Type` and the file name give no hint. A field whose types hold `*/*` skips the check of step 7, and its file is stored with the type that Tika reads from the content and the name together |

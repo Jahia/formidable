@@ -25,6 +25,8 @@ import static org.mockito.Mockito.when;
 final class UploadBodies {
 
     static final String BOUNDARY = "----formidableUploadBoundary";
+    /** The part limit of {@link #limits}, the shipped default: the tests that bound it set their own. */
+    static final int MAX_PARTS = 1000;
 
     /** A small PDF that Tika knows by its signature. */
     static final byte[] PDF = ("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
@@ -171,6 +173,7 @@ final class UploadBodies {
         when(config.getUploadMaxFileSizeBytes()).thenReturn(maxFileBytes);
         when(config.getUploadMaxRequestSizeBytes()).thenReturn(maxRequestBytes);
         when(config.getUploadMaxFileCount()).thenReturn(maxFiles);
+        when(config.getUploadMaxPartCount()).thenReturn(MAX_PARTS);
         when(config.getUploadAllowedTypes()).thenReturn(allowed);
         return config;
     }

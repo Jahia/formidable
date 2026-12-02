@@ -38,8 +38,8 @@ public class UploadsConfigService {
     @RemovedIn("0.6")
     static final String FORMER_ALLOWED_TYPES = "uploadAllowedMimeTypes";
 
-    private record Snapshot(long maxFileSizeBytes, long maxRequestSizeBytes, int maxFileCount, Set<String> allowedTypes,
-                            boolean requireQuarantine) {}
+    private record Snapshot(long maxFileSizeBytes, long maxRequestSizeBytes, int maxFileCount, int maxPartCount,
+                            Set<String> allowedTypes, boolean requireQuarantine) {}
 
     private static final Logger log = LoggerFactory.getLogger(UploadsConfigService.class);
 
@@ -82,16 +82,18 @@ public class UploadsConfigService {
                 ConfigurationValues.positiveLong("uploadMaxFileSizeBytes", config.uploadMaxFileSizeBytes(), UploadsConfig.DEFAULT_UPLOAD_MAX_FILE_SIZE_BYTES),
                 ConfigurationValues.positiveLong("uploadMaxRequestSizeBytes", config.uploadMaxRequestSizeBytes(), UploadsConfig.DEFAULT_UPLOAD_MAX_REQUEST_SIZE_BYTES),
                 (int) ConfigurationValues.positiveLong("uploadMaxFileCount", config.uploadMaxFileCount(), UploadsConfig.DEFAULT_UPLOAD_MAX_FILE_COUNT),
+                (int) ConfigurationValues.positiveLong("uploadMaxPartCount", config.uploadMaxPartCount(), UploadsConfig.DEFAULT_UPLOAD_MAX_PART_COUNT),
                 allowedTypes(config.uploadAllowedTypes()),
                 config.uploadsRequireQuarantine()
         );
         // in bytes, as the keys are set
         if (log.isInfoEnabled()) {
             log.info("UploadsConfigService configured: uploadMaxFileSizeBytes={}, uploadMaxRequestSizeBytes={}, "
-                            + "uploadMaxFileCount={}, allowedTypes={}, requireQuarantine={}",
+                            + "uploadMaxFileCount={}, uploadMaxPartCount={}, allowedTypes={}, requireQuarantine={}",
                     snapshot.maxFileSizeBytes(),
                     snapshot.maxRequestSizeBytes(),
                     snapshot.maxFileCount(),
+                    snapshot.maxPartCount(),
                     snapshot.allowedTypes().size(),
                     snapshot.requireQuarantine());
         }
@@ -101,6 +103,7 @@ public class UploadsConfigService {
     public long getUploadMaxFileSizeBytes()    { return lifecycle.current().maxFileSizeBytes(); }
     public long getUploadMaxRequestSizeBytes() { return lifecycle.current().maxRequestSizeBytes(); }
     public int  getUploadMaxFileCount()        { return lifecycle.current().maxFileCount(); }
+    public int  getUploadMaxPartCount()        { return lifecycle.current().maxPartCount(); }
     /** The MIME types and wildcards a file field may accept; empty means no file is accepted. */
     public Set<String> getUploadAllowedTypes() { return lifecycle.current().allowedTypes(); }
     /** Whether a form whose quarantine switch is off hands its uploads to no action. */

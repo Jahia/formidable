@@ -82,6 +82,7 @@ class FormDataParserAllowlistTest {
         when(config.getUploadMaxFileSizeBytes()).thenReturn(1024L * 1024);
         when(config.getUploadMaxRequestSizeBytes()).thenReturn(1024L * 1024);
         when(config.getUploadMaxFileCount()).thenReturn(10);
+        when(config.getUploadMaxPartCount()).thenReturn(UploadBodies.MAX_PARTS);
         return config;
     }
 

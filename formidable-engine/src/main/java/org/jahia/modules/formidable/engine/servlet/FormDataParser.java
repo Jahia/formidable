@@ -33,8 +33,9 @@ import java.util.function.UnaryOperator;
  * Parses multipart/form-data from an HttpServletRequest, applying security controls:
  *
  *   1. Content-Type validation (must be multipart/form-data)
- *   2. Request and per-file size limits (from config), each refused with its own failure type; the files of the
- *      declared file fields counted as they come, the request refused past the file count limit
+ *   2. Request and per-file size limits (from config), each refused with its own failure type; every part counted at
+ *      its header, the request refused past the part count limit; the files of the declared file fields counted as
+ *      they come, the request refused past the file count limit
  *   3. Field whitelist — undeclared fields skipped before any read, unless a part declares a size over the file
  *      limit, which commons-fileupload refuses first
  *   4. Text field validation — choice match, format (email/date/color), constraints (required/min/max/length/pattern)
@@ -263,7 +264,8 @@ public class FormDataParser {
             FILE_TOO_LARGE,
             REQUEST_TOO_LARGE,
             TOO_MANY_FILES_IN_FIELD,
-            TOO_MANY_FILES_IN_REQUEST
+            TOO_MANY_FILES_IN_REQUEST,
+            TOO_MANY_PARTS
         }
 
         private final FailureType failureType;
@@ -300,17 +302,27 @@ public class FormDataParser {
     }
 
     /**
-     * The files of a request, counted while the stream is read: in all, and per field. A file part with a name is
+     * The parts of a request, each at its header, and its files, counted while the stream is read: in all, and per
+     * field. A file part with a name is
      * counted before its content is read, so that the file past a limit is never read; a part with no name is counted
      * at its first byte, and is no file when it has none.
      */
     static final class FileCounts {
         private final Map<String, Integer> perField = new HashMap<>();
         private int total;
+        private int parts;
 
         void add(String field) {
             total++;
             perField.merge(field, 1, Integer::sum);
+        }
+
+        void addPart() {
+            parts++;
+        }
+
+        int parts() {
+            return parts;
         }
 
         int total() {
@@ -368,7 +380,9 @@ public class FormDataParser {
             upload.setSizeMax(config.getUploadMaxRequestSizeBytes());
             FileItemIterator iterator = fromStream(() -> upload.getItemIterator(req));
             while (Boolean.TRUE.equals(fromStream(iterator::hasNext))) {
-                parsePart(fromStream(iterator::next), context, parameters, files);
+                FileItemStream item = fromStream(iterator::next);
+                countPart(context);
+                parsePart(item, context, parameters, files);
             }
         } catch (FileUploadException | IOException e) {
             throw readFailure(e, null, fieldMetadata, config);
@@ -537,6 +551,20 @@ public class FormDataParser {
 
     private static boolean hasNoName(FileItemStream item) {
         return item.getName() == null || item.getName().isBlank();
+    }
+
+    /**
+     * Counts one part of the request at its header, whatever its kind and its field, before the whitelist and any
+     * read; refuses the request once it carries more parts than {@code uploadMaxPartCount}.
+     */
+    private static void countPart(PartContext context) throws ParseException {
+        FileCounts counts = context.counts();
+        counts.addPart();
+        int limit = context.config().getUploadMaxPartCount();
+        if (counts.parts() > limit) {
+            throw new ParseException("The request carries more than " + limit + " parts, the request limit.",
+                    ParseException.FailureType.TOO_MANY_PARTS, UploadRefusal.tooManyParts(limit));
+        }
     }
 
     /** Counts one file of a field; refuses the request once it carries more files than {@code uploadMaxFileCount}. */

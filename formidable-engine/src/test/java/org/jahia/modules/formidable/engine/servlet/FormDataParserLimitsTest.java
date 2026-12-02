@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+import static org.mockito.Mockito.when;
 
 /**
  * The limits of an upload, on real multipart bodies read by commons-fileupload: each limit refused with its own failure
@@ -112,6 +113,33 @@ class FormDataParserLimitsTest {
 
         assertEquals(FormDataParser.ParseException.FailureType.TOO_MANY_FILES_IN_REQUEST, error.failureType());
         assertEquals(UploadRefusal.tooManyFiles(null, 2), error.upload());
+    }
+
+    @Test
+    void aRequestOfExactlyThePartLimitPasses() throws Exception {
+        UploadsConfigService config = textLimits(10);
+        when(config.getUploadMaxPartCount()).thenReturn(3);
+        byte[] body = UploadBodies.body().text(FULL_NAME, "Ada").text("undeclared", "x").text(FULL_NAME, "Lovelace").end();
+
+        FormDataParser.ParseResult result = parse(UploadBodies.declared(body), config);
+
+        assertEquals(List.of("Ada", "Lovelace"), result.parameters().get(FULL_NAME));
+    }
+
+    @Test
+    void thePartPastThePartLimitIsRefusedBeforeItIsRead() throws Exception {
+        // Verifies that every part counts, text and file, declared or not, at its header: the part past the limit is a
+        // file over the size limit, which a read would refuse as FMDB-019 instead.
+        UploadsConfigService config = textLimits(10);
+        when(config.getUploadMaxPartCount()).thenReturn(3);
+        byte[] body = UploadBodies.body().text(FULL_NAME, "Ada").text("undeclared", "x")
+                .file(DOCUMENT, "a.txt", UploadBodies.text(10))
+                .file(DOCUMENT, "big.txt", UploadBodies.text((int) FILE_LIMIT + 1)).end();
+
+        FormDataParser.ParseException error = refusal(UploadBodies.declared(body), config);
+
+        assertEquals(FormDataParser.ParseException.FailureType.TOO_MANY_PARTS, error.failureType());
+        assertEquals(UploadRefusal.tooManyParts(3), error.upload());
     }
 
     @Test
@@ -241,9 +269,11 @@ class FormDataParserLimitsTest {
 
     @Test
     void aRefusalCarriesOneLimitAtMost() {
-        assertThrows(IllegalArgumentException.class, () -> new UploadRefusal(DOCUMENT, null, 10, 3));
-        assertThrows(IllegalArgumentException.class, () -> new UploadRefusal(DOCUMENT, null, -2, -1));
-        assertThrows(IllegalArgumentException.class, () -> new UploadRefusal(DOCUMENT, null, -1, -2));
+        assertThrows(IllegalArgumentException.class, () -> new UploadRefusal(DOCUMENT, null, 10, 3, -1));
+        assertThrows(IllegalArgumentException.class, () -> new UploadRefusal(null, null, -1, 3, 5));
+        assertThrows(IllegalArgumentException.class, () -> new UploadRefusal(DOCUMENT, null, -2, -1, -1));
+        assertThrows(IllegalArgumentException.class, () -> new UploadRefusal(DOCUMENT, null, -1, -2, -1));
+        assertThrows(IllegalArgumentException.class, () -> new UploadRefusal(null, null, -1, -1, -2));
     }
 
     @Test

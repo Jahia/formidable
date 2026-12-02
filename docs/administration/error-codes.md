@@ -30,7 +30,7 @@ When a field action refuses a value (`FMDB-015`), the response carries what the 
 The same array is the `messages` of the pre-check endpoint's answer, next to its `verdict` (`accept`, `advice`, `reject`).
 
 An upload refusal carries an `upload` object with what the browser needs to explain the refusal. The codes of an
-upload refusal are `FMDB-003`, `FMDB-019`, `FMDB-020`, `FMDB-021`, and `FMDB-010` for a file type:
+upload refusal are `FMDB-003`, `FMDB-019`, `FMDB-020`, `FMDB-021`, `FMDB-022`, and `FMDB-010` for a file type:
 
 ```json
 { "success": false, "errorCode": "FMDB-019",
@@ -38,14 +38,15 @@ upload refusal are `FMDB-003`, `FMDB-019`, `FMDB-020`, `FMDB-021`, and `FMDB-010
 ```
 
 - `field`: the name of the field whose part is refused, a file field, or a text field for a text value over
-  `uploadMaxFileSizeBytes`. The `field` key is absent for a refusal of the whole request (`FMDB-003`, `FMDB-021`),
+  `uploadMaxFileSizeBytes`. The `field` key is absent for a refusal of the whole request (`FMDB-003`, `FMDB-021`, `FMDB-022`),
   and for a part of a field that the form does not declare.
 - `fileName`: the name of the file as the visitor sent it, without a directory. The `fileName` key is present for a
   file refused with `FMDB-019` and for a file type refused with `FMDB-010`. It is absent for a text value, for a
   part of an undeclared field, and for a name that holds a character that a file name cannot hold, such as NUL. The
   browser must show the name as text, never as HTML.
 - `maxBytes`: the size limit in bytes, for `FMDB-003` and `FMDB-019`.
-- `maxFiles`: the count limit, for `FMDB-020` and `FMDB-021`.
+- `maxFiles`: the file count limit, for `FMDB-020` and `FMDB-021`.
+- `maxParts`: the part count limit, for `FMDB-022`.
 
 The object never holds a value of another field. A validation refusal of a text field (`FMDB-010`) has no `upload`
 object.
@@ -76,6 +77,7 @@ Detailed reasons are written to server logs only and are never exposed to the ca
 | `FMDB-019` | 413 | One part of the request, usually a file, is larger than `uploadMaxFileSizeBytes`. The server stops reading it at the limit. The `upload` object gives `maxBytes`, and `field` and `fileName` when they apply (see above) |
 | `FMDB-020` | 400 | One file field carries more files than its own limit. The code is declared for the limit per field, which a later version adds; no server of this version answers it yet. The `upload` object gives `field` and `maxFiles` |
 | `FMDB-021` | 400 | The request carries more files than `uploadMaxFileCount`, all file fields together, counted as [Upload limits](configuration.md#upload-limits) states. The `upload` object gives `maxFiles` |
+| `FMDB-022` | 413 | The request carries more parts than `uploadMaxPartCount`: one part per value of a field, one per file, declared or not. The server refuses the part after the limit at its header, before it reads it. The `upload` object gives `maxParts` |
 | `FMDB-014` | 503 | Platform is in read-only maintenance mode and the form is presumed to write to the repository: it holds its uploads in quarantine (`fmdbmix:quarantine`), whatever its actions, or it has at least one action whose node type does not carry `fmdbmix:readOnlyCompatibleAction`. Also returned when an action execution hits the repository's own read-only rejection. The client shows a maintenance message instead of a technical error |
 | `FMDB-500` | 500 | Unexpected internal, configuration, or provider/infrastructure verification error — check server logs (for example, invalid server-side validation metadata such as a malformed regex constraint, or a technical CAPTCHA verification failure) |
 

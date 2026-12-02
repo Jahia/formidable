@@ -26,7 +26,7 @@ stands, never completed: it ships whole with the import, a module of its own (`f
 | Theme | PID and file (`karaf/etc/<PID>.cfg`) | Settings | Read by |
 |---|---|---|---|
 | CAPTCHA | `org.jahia.modules.formidable.captcha` | `captchaSiteKey`, `captchaSecretKey`, `captchaScriptUrl`, `captchaWidgetVar`, `captchaTokenField`, `captchaVerifyUrl`, `captchaHttpConnectTimeoutSeconds`, `captchaHttpRequestTimeoutSeconds` | the widget in the page, the verification at submission — [CAPTCHA server-side validation](captcha-server-side-validation.md) |
-| Uploads | `org.jahia.modules.formidable.uploads` | `uploadMaxFileSizeBytes`, `uploadMaxRequestSizeBytes`, `uploadMaxFileCount`, `uploadAllowedTypes`, `uploadsRequireQuarantine` | the multipart parser, the early size guard, the e-mail action's attachment bound, the file field and its `accept` choicelist — [Allowed file types](#allowed-file-types); the dispatch of the uploads to the actions — [A mandatory quarantine](#a-mandatory-quarantine) |
+| Uploads | `org.jahia.modules.formidable.uploads` | `uploadMaxFileSizeBytes`, `uploadMaxRequestSizeBytes`, `uploadMaxFileCount`, `uploadMaxPartCount`, `uploadAllowedTypes`, `uploadsRequireQuarantine` | the multipart parser, the early size guard, the e-mail action's attachment bound, the file field and its `accept` choicelist — [Allowed file types](#allowed-file-types); the dispatch of the uploads to the actions — [A mandatory quarantine](#a-mandatory-quarantine) |
 | Choice options | `org.jahia.modules.formidable.choiceOptions` | `optionsSourcesCacheTtlSeconds`, `optionsQueryMaxResults`; the sources, one file each (below) | the options sources a choice field may pick — [Choice field options sources](../architecture/choice-field-options-sources.md#declaring-sources-administrator) |
 | Form actions | `org.jahia.modules.formidable.formActions` | `enableDevForwardTargets`, `forwardHttpConnectTimeoutSeconds`, `forwardHttpRequestTimeoutSeconds`; the forward targets, one file each (below) | the forward action and its target picker |
 | Field actions | `org.jahia.modules.formidable.fieldActions` | `enableDevFieldActionEndpoints`, `fieldActionHttpConnectTimeoutSeconds`, `fieldActionHttpRequestTimeoutSeconds`, `fieldActionVerdictCacheTtlSeconds`, `fieldActionRateLimitPerMinute`, `fieldActionMaxValueLength`, `fieldActionMaxValuesPerField` | the calls of the field actions (and whether a development endpoint may be called) and the pre-check endpoint; the service a check calls is in its own module's configuration — [Field actions: services and limits](field-actions.md) |
@@ -48,18 +48,25 @@ timeout or bound is refused and the default applies, with a warning naming the s
 
 ## Upload limits
 
-Three settings of `org.jahia.modules.formidable.uploads` bound a submission that carries files. They apply to
-every form and every file field of the platform, and only the server enforces them.
+Four settings of `org.jahia.modules.formidable.uploads` bound a submission. They apply to every form and every
+file field of the platform, and only the server enforces them.
 
 | Setting | Default | What it bounds | Refusal |
 |---|---|---|---|
 | `uploadMaxFileSizeBytes` | `10485760` (10 MB) | The size of one part of the request, a file or a text value. | HTTP 413, `FMDB-019` |
 | `uploadMaxRequestSizeBytes` | `52428800` (50 MB) | The size of the whole request body. | HTTP 413, `FMDB-003` |
 | `uploadMaxFileCount` | `10` | The number of files in the request, all file fields together. | HTTP 400, `FMDB-021` |
+| `uploadMaxPartCount` | `1000` | The number of parts in the request: one per value of a field, one per file, declared or not. | HTTP 413, `FMDB-022` |
+
+A form sends one part per value: one for a text field, one for each option checked in a choice field, one for
+each file. The engine sets no limit on the fields of a form, so the default leaves room for a form of several
+hundred fields, with choice fields of many options and the files of `uploadMaxFileCount`. Inside the request size,
+a client can otherwise send hundreds of thousands of tiny parts, each one stored and validated. Raise the setting
+for a form that sends more parts.
 
 A value of zero or less is refused, and the default applies with a warning that names the setting. The start
-log prints the three limits in bytes and the count as a number:
-`UploadsConfigService configured: uploadMaxFileSizeBytes=10485760, uploadMaxRequestSizeBytes=52428800, uploadMaxFileCount=10, …`.
+log prints the size limits in bytes and the counts as numbers:
+`UploadsConfigService configured: uploadMaxFileSizeBytes=10485760, uploadMaxRequestSizeBytes=52428800, uploadMaxFileCount=10, uploadMaxPartCount=1000, …`.
 
 The server checks the limits in this order:
 
@@ -68,11 +75,13 @@ The server checks the limits in this order:
    identifier still gets `FMDB-002` first.
 2. While it reads the body, the server counts the bytes again, so a chunked request with no `Content-Length` gets
    `FMDB-003` when it passes the limit.
-3. The server counts the files of the declared file fields as they arrive. A file is a file part with a name: a
+3. The server counts every part at its header, before it reads it, whatever its field. The part after
+   `uploadMaxPartCount` is refused with `FMDB-022`.
+4. The server counts the files of the declared file fields as they arrive. A file is a file part with a name: a
    file field left empty sends a part with no name and no content, which does not count. The file after the
    limit is refused with `FMDB-021` before the server reads its content. A part with no name but with content
    counts too, at its first byte.
-4. The server stops a part that passes `uploadMaxFileSizeBytes` while it reads it, with `FMDB-019`. A part can also
+5. The server stops a part that passes `uploadMaxFileSizeBytes` while it reads it, with `FMDB-019`. A part can also
    declare its own size in a `Content-Length` header. The server then refuses it before it reads the part, even
    when the form does not declare its field.
 

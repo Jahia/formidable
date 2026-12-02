@@ -179,6 +179,19 @@ class UploadRefusalResponseTest {
     }
 
     @Test
+    void thePartPastThePartLimitIsRefusedWithItsCode() throws Exception {
+        UploadsConfigService limits = UploadBodies.limits(FILE_LIMIT, REQUEST_LIMIT, 2, "txt");
+        when(limits.getUploadMaxPartCount()).thenReturn(2);
+        byte[] body = UploadBodies.body().text("a", "1").text("b", "2").text("c", "3").end();
+
+        Answer answer = post(limits, UploadBodies.declared(body));
+
+        assertEquals(413, answer.status());
+        assertEquals("FMDB-022", answer.body().getString(ERROR_CODE));
+        assertEquals(Map.of("maxParts", 2), answer.body().getJSONObject(UPLOAD).toMap());
+    }
+
+    @Test
     void anEnricherCannotWriteTheUploadKey() {
         assertTrue(FormSubmitServlet.RESERVED_KEYS.contains(UPLOAD));
     }

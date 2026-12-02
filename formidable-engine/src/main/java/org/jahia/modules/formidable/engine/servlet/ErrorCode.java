@@ -31,6 +31,7 @@ public enum ErrorCode {
     FMDB_019(413),  // One part, usually a file, exceeds its size limit; the response gives the limit in bytes, and the declared field and the file when known
     FMDB_020(400),  // One file field carries more files than its limit; the response names the field and the limit
     FMDB_021(400),  // The request carries more files than uploadMaxFileCount; the response gives the limit
+    FMDB_022(413),  // The request carries more parts than uploadMaxPartCount; the response gives the limit
     FMDB_500(500);  // Unexpected internal error
 
     /** HTTP status code associated with this error. */
