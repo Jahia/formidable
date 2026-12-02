@@ -1,8 +1,9 @@
 import React, {useCallback, useEffect, useRef, useState, useMemo} from 'react';
 import {useQuery} from '@apollo/client';
-import {Button, DeletePermanently, Download, Loader, Reload, Typography} from '@jahia/moonstone';
+import {Button, DeletePermanently, Download, EmptyData, Header, Paper, Reload, Typography, ViewList} from '@jahia/moonstone';
 import {DisplayActions} from '@jahia/ui-extender';
 import {useTranslation} from 'react-i18next';
+import {Layout} from '../Formidable/Layout';
 import {GET_FORM_RESULTS_LIST, GET_FORM_FIELD_LABELS, GET_FORMS_IN_EDIT} from './graphql';
 import {DeleteResultsDialog} from './delete';
 import {ExportResultsDialog} from './export';
@@ -120,14 +121,11 @@ export const FormResultsApp = () => {
         setRefreshSelectedForm(() => refresh);
     }, []);
 
+    // The list, and the submissions of the selected entry if any: on an empty site, the first results to arrive.
     const handleRefresh = async () => {
-        if (!selectedForm || !refreshSelectedForm) {
-            return;
-        }
-
         setIsRefreshing(true);
         try {
-            await Promise.all([refetchForms(), refreshSelectedForm()]);
+            await Promise.all([refetchForms(), selectedForm && refreshSelectedForm ? refreshSelectedForm() : null]);
         } finally {
             setIsRefreshing(false);
         }
@@ -172,160 +170,130 @@ export const FormResultsApp = () => {
             refetchForms={refetchForms}
         />
     );
-    if (loading) {
-        return (
-            <div style={{display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%'}}>
-                <Loader size="big"/>
-            </div>
-        );
-    }
-
     // An error with no data at all is fatal, but for a results root that does not exist yet, which is an
     // empty page; one that came with the list (errorPolicy 'all') is not.
     const resultsRootMissing = error?.graphQLErrors?.some(e => e.message?.includes('javax.jcr.PathNotFoundException'));
-    if (error && !data?.jcr?.nodeByPath && !resultsRootMissing) {
+    if (!loading && error && !data?.jcr?.nodeByPath && !resultsRootMissing) {
         return <Typography color="danger">{error.message}</Typography>;
     }
 
     // An empty site is where an import starts: the registered actions stay reachable with no entry to list,
     // whether the results root is empty or does not exist yet. The toolbar sits at the same place in the tree
     // whether the list is empty or not, so that an action keeps its state — the dialog of an import started
-    // on an empty page — when the first entries arrive and the list replaces the empty text.
+    // on an empty page — when the first entries arrive and the list replaces the empty state.
     const empty = forms.length === 0;
-    return (
-        <div style={{display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minWidth: 0, overflow: 'hidden'}}>
+    const toolbar = (
+        <div data-sel-role="results-toolbar" style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
             {!empty && (
-                <div
-                    style={{
-                        padding: '24px 24px 16px',
-                        borderBottom: '1px solid var(--color-gray_light40)',
-                        backgroundColor: 'var(--color-light)'
-                    }}
-                >
-                    <Typography variant="heading" weight="bold">
-                        {t('formResults.nav.title')}
-                    </Typography>
-                    {/* Always one line below the title, as tall as the chip: the header must not change height
-                        when an entry is selected or deselected. */}
-                    <div style={{display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px', minHeight: '24px'}}>
-                        {selectedFormLabel && (
-                            <Typography variant="body" style={{color: 'var(--color-gray)'}}>
-                                {selectedFormLabel}
-                            </Typography>
-                        )}
-                        {selectedForm && <FormStatusChip status={formStatus(selectedForm)}/>}
-                    </div>
+                <Button
+                    size="default"
+                    variant="ghost"
+                    icon={<Download/>}
+                    label={t('formResults.actions.export')}
+                    title={t('formResults.actions.exportTitle')}
+                    data-sel-role="export-results"
+                    isDisabled={!selectedForm}
+                    onClick={() => setIsExportDialogOpen(true)}
+                />
+            )}
+            {!empty && canDeleteSelectedForm && (
+                <Button
+                    size="default"
+                    variant="ghost"
+                    color="danger"
+                    icon={<DeletePermanently/>}
+                    label={t('formResults.actions.delete')}
+                    title={t('formResults.actions.deleteTitle')}
+                    data-sel-role="delete-results"
+                    isDisabled={!selectedForm}
+                    onClick={() => setIsDeleteDialogOpen(true)}
+                />
+            )}
+            <Button
+                size="default"
+                variant="ghost"
+                icon={<Reload/>}
+                label={t('formResults.actions.refresh')}
+                data-sel-role="refresh-results"
+                isLoading={isRefreshing}
+                onClick={handleRefresh}
+            />
+            {extraActions}
+        </div>
+    );
+
+    // The header keeps its height when an entry is selected: its line below the title is always there.
+    const header = (
+        <Header
+            title={t('formResults.nav.title')}
+            breadcrumb={!empty && (
+                <div style={{display: 'flex', alignItems: 'center', minHeight: '24px'}}>
+                    <Typography variant="body" style={{color: 'var(--color-gray)'}}>{selectedFormLabel}</Typography>
                 </div>
             )}
+            status={selectedForm && <FormStatusChip status={formStatus(selectedForm)}/>}
+            toolbarLeft={toolbar}
+        />
+    );
 
-            {/* The strip shows only while something is in it: on an empty page the page's own buttons are not
-                there, and a registered action may render nothing (the import, while its setting is off) or render
-                its button once it knows, which the page cannot tell — the browser can (:empty). The strip stays
-                mounted either way, so that the actions keep their state. */}
-            <style>{'[data-sel-role="results-toolbar"]:empty { display: none; }'}</style>
-            <div
-                data-sel-role="results-toolbar"
-                style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '12px 24px',
-                    borderBottom: '1px solid var(--color-gray_light40)',
-                    backgroundColor: 'var(--color-light)'
-                }}
-            >
-                {!empty && (
-                    <Button
-                        variant="ghost"
-                        icon={<Download/>}
-                        label={t('formResults.actions.export')}
-                        title={t('formResults.actions.exportTitle')}
-                        data-sel-role="export-results"
-                        isDisabled={!selectedForm}
-                        onClick={() => setIsExportDialogOpen(true)}
-                    />
-                )}
-                {!empty && canDeleteSelectedForm && (
-                    <Button
-                        variant="ghost"
-                        color="danger"
-                        icon={<DeletePermanently/>}
-                        label={t('formResults.actions.delete')}
-                        title={t('formResults.actions.deleteTitle')}
-                        data-sel-role="delete-results"
-                        isDisabled={!selectedForm}
-                        onClick={() => setIsDeleteDialogOpen(true)}
-                    />
-                )}
-                {!empty && (
-                    <Button
-                        variant="ghost"
-                        icon={<Reload/>}
-                        label={t('formResults.actions.refresh')}
-                        isDisabled={!selectedForm || !refreshSelectedForm}
-                        isLoading={isRefreshing}
-                        onClick={handleRefresh}
-                    />
-                )}
-                {extraActions}
-            </div>
-
-            {empty ? (
-                <div data-sel-role="form-results-empty" style={{display: 'flex', justifyContent: 'center', alignItems: 'center', flex: 1, flexDirection: 'column', gap: '1rem', padding: '48px', textAlign: 'center'}}>
-                    <Typography variant="heading" weight="bold">{t('formResults.empty.noForms')}</Typography>
-                    <Typography>{t('formResults.empty.noFormsDescription')}</Typography>
-                </div>
-            ) : (
-                <div
-                    ref={contentRef}
-                    style={{
-                        display: 'flex',
-                        flex: 1,
-                        minHeight: 0,
-                        minWidth: 0,
-                        overflow: 'hidden',
-                        gap: '16px',
-                        padding: '16px',
-                        backgroundColor: 'var(--color-gray_light40)'
-                    }}
-                >
-                    <FormResultsList
-                        forms={forms}
-                        selectedId={selectedForm?.uuid ?? ''}
-                        // A click on the selected entry deselects it: the list is a toggle, not a radio.
-                        onSelect={id => setSelectedFormResultsId(current => (current === id ? null : id))}
-                        onMoveRight={focusTable}
-                    />
-                    <div role="main" style={{display: 'flex', flex: '1 1 0', minWidth: 0, gap: '1px', overflow: 'hidden', backgroundColor: 'var(--color-gray_light40)'}}>
-                        {selectedForm ? (
-                            <div style={{flex: '1 1 0', minWidth: 0, overflow: 'hidden'}}>
-                                <SubmissionsTable
-                                    formResults={selectedForm}
-                                    fieldOrder={formFields.order}
-                                    selectedSubmission={selectedSubmission}
-                                    onSelectSubmission={setSelectedSubmission}
-                                    onRegisterRefresh={handleRegisterRefresh}
-                                    onMoveLeft={focusList}
-                                    onRegisterEnter={handleRegisterEnter}
+    return (
+        <>
+            <Layout
+                hasPadding
+                isLoading={loading}
+                header={header}
+                content={empty ? (
+                    <Paper style={{display: 'flex', flex: '1 1 auto', flexDirection: 'column', minWidth: 0, minHeight: 0}}>
+                        <EmptyData
+                            data-sel-role="form-results-empty"
+                            icon={<ViewList size="big" aria-hidden="true"/>}
+                            title={t('formResults.empty.noForms')}
+                            message={t('formResults.empty.noFormsDescription')}
+                        />
+                    </Paper>
+                ) : (
+                    <div
+                        ref={contentRef}
+                        style={{display: 'flex', flex: 1, minHeight: 0, minWidth: 0, overflow: 'hidden', gap: '16px'}}
+                    >
+                        <FormResultsList
+                            forms={forms}
+                            selectedId={selectedForm?.uuid ?? ''}
+                            // A click on the selected entry deselects it: the list is a toggle, not a radio.
+                            onSelect={id => setSelectedFormResultsId(current => (current === id ? null : id))}
+                            onMoveRight={focusTable}
+                        />
+                        <div role="main" style={{display: 'flex', flex: '1 1 0', minWidth: 0, gap: '1px', overflow: 'hidden', backgroundColor: 'var(--color-gray_light40)'}}>
+                            {selectedForm ? (
+                                <div style={{flex: '1 1 0', minWidth: 0, overflow: 'hidden'}}>
+                                    <SubmissionsTable
+                                        formResults={selectedForm}
+                                        fieldOrder={formFields.order}
+                                        selectedSubmission={selectedSubmission}
+                                        onSelectSubmission={setSelectedSubmission}
+                                        onRegisterRefresh={handleRegisterRefresh}
+                                        onMoveLeft={focusList}
+                                        onRegisterEnter={handleRegisterEnter}
+                                    />
+                                </div>
+                            ) : (
+                                <div style={{flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--color-light)'}}>
+                                    <Typography variant="heading">
+                                        {t('formResults.empty.selectForm')}
+                                    </Typography>
+                                </div>
+                            )}
+                            {selectedSubmission && (
+                                <SubmissionDetailPanel
+                                    submission={selectedSubmission}
+                                    formFields={formFields}
+                                    onClose={() => setSelectedSubmission(null)}
                                 />
-                            </div>
-                        ) : (
-                            <div style={{flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--color-light)'}}>
-                                <Typography variant="heading">
-                                    {t('formResults.empty.selectForm')}
-                                </Typography>
-                            </div>
-                        )}
-                        {selectedSubmission && (
-                            <SubmissionDetailPanel
-                                submission={selectedSubmission}
-                                formFields={formFields}
-                                onClose={() => setSelectedSubmission(null)}
-                            />
-                        )}
+                            )}
+                        </div>
                     </div>
-                </div>
-            )}
+                )}
+            />
             {selectedForm && isExportDialogOpen && (
                 <ExportResultsDialog
                     formResults={selectedForm}
@@ -339,6 +307,6 @@ export const FormResultsApp = () => {
                     onDeleted={handleDeleteSuccess}
                 />
             )}
-        </div>
+        </>
     );
 };

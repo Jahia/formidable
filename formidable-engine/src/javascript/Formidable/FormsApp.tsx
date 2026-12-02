@@ -1,27 +1,24 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {useApolloClient, useQuery} from '@apollo/client';
 import {
     Add,
     Banner,
     Button,
     Chip,
+    DataTable,
     EmptyData,
     Form,
     Header,
-    LayoutContent,
     Paper,
     Reload,
-    Table,
-    TableBody,
-    TableBodyCell,
-    TableHead,
-    TableHeadCell,
-    TableRow,
     Typography
 } from '@jahia/moonstone';
+// A type only: the subpath is not shared with jContent, so no code may come from it
+import type {DataTableColumn} from '@jahia/moonstone/DataTable';
 import {DisplayAction, type DisplayActionsProps} from '@jahia/ui-extender';
 import {useTranslation} from 'react-i18next';
 import {goTo, useJContentLanguage, useJContentSite} from './jcontent';
+import {Layout} from './Layout';
 import {formidablePath, formsPath, sitePath} from './paths';
 import {
     CREATE_FORMIDABLE_FOLDER,
@@ -50,12 +47,7 @@ interface ContentEditorApi {
     }): void;
 }
 
-// Moonstone 2.21 types the content slot as the HTML attribute content too, a string.
-const Layout = LayoutContent as React.ComponentType<
-    Omit<React.ComponentProps<typeof LayoutContent>, 'content'> & {content: React.ReactNode}
->;
-
-const contentEditor = () =>(globalThis as typeof globalThis & {CE_API?: ContentEditorApi}).CE_API;
+const contentEditor = () => (globalThis as typeof globalThis & {CE_API?: ContentEditorApi}).CE_API;
 
 const STATUS_COLORS: Record<string, React.ComponentProps<typeof Chip>['color']> = {
     PUBLISHED: 'success',
@@ -136,7 +128,7 @@ export const FormsApp = () => {
         });
     }, [ensureFolders, site, language, refetch]);
 
-    // The layout of jContent's own screens: a header whose toolbar holds the actions, then the list on a card.
+    // A header whose toolbar holds the actions, then the list on a card.
     return (
         <Layout
             hasPadding
@@ -181,7 +173,7 @@ export const FormsApp = () => {
                             message={t('formidable.forms.emptyDescription')}
                         />
                     ) : (
-                        <FormsTable forms={forms} language={language} onChanged={refetch}/>
+                        <FormsTable forms={forms} onChanged={refetch}/>
                     )}
                 </Paper>
             )}
@@ -189,32 +181,102 @@ export const FormsApp = () => {
     );
 };
 
+/** A row of the list: the values its columns show and sort on. `actions` holds no value, only its column. */
+interface FormListRow {
+    uuid: string;
+    path: string;
+    name: string;
+    status: string;
+    lastModified: string;
+    lastModifiedBy: string;
+    actions: null;
+}
+
+const toListRow = (form: FormRow): FormListRow => ({
+    uuid: form.uuid,
+    path: form.path,
+    name: form.displayName || form.name,
+    status: form.aggregatedPublicationInfo?.publicationStatus ?? 'NOT_PUBLISHED',
+    lastModified: form.lastModified?.value ?? '',
+    lastModifiedBy: form.lastModifiedBy?.value ?? '',
+    actions: null
+});
+
 interface FormsTableProps {
     forms: FormRow[];
-    language: string;
     onChanged: () => unknown;
 }
 
-const FormsTable = ({forms, language, onChanged}: FormsTableProps) => {
-    const {t} = useTranslation('formidable-engine');
+const FormsTable = ({forms, onChanged}: FormsTableProps) => {
+    // The dates in the language of the interface, as jContent shows them
+    const {t, i18n} = useTranslation('formidable-engine');
+    const uiLanguage = i18n.language;
+    const rows = useMemo(() => forms.map(toListRow), [forms]);
+    const columns = useMemo<ReadonlyArray<DataTableColumn<FormListRow>>>(() => [
+        {
+            key: 'name',
+            label: t('formidable.forms.columns.name'),
+            isSortable: true,
+            render: ({data}) => <Typography weight="bold">{data.name}</Typography>
+        },
+        {
+            key: 'status',
+            label: t('formidable.forms.columns.status'),
+            isSortable: true,
+            render: ({data}) => (
+                <Chip color={STATUS_COLORS[data.status] ?? 'default'} label={t(`formidable.forms.status.${data.status}`, {defaultValue: data.status})}/>
+            )
+        },
+        {
+            key: 'lastModified',
+            label: t('formidable.forms.columns.lastModified'),
+            isSortable: true,
+            render: ({data}) => (
+                <Typography variant="caption">
+                    {[data.lastModified && new Date(data.lastModified).toLocaleString(uiLanguage), data.lastModifiedBy].filter(Boolean).join(' · ')}
+                </Typography>
+            )
+        },
+        {
+            key: 'actions',
+            label: '',
+            align: 'right',
+            // jContent's actions; the row leaves a click on one of them to it
+            render: ({data}) => (
+                <div style={{display: 'flex', justifyContent: 'flex-end'}}>
+                    {ROW_ACTIONS.map(actionKey => (
+                        <DisplayAction
+                            key={actionKey}
+                            actionKey={actionKey}
+                            path={data.path}
+                            onDeleted={onChanged}
+                            render={RowActionButton}
+                        />
+                    ))}
+                </div>
+            )
+        }
+    ], [t, uiLanguage, onChanged]);
 
     return (
         <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
-            <Table data-sel-role="formidable-forms-table">
-                <TableHead>
-                    <TableRow>
-                        <TableHeadCell>{t('formidable.forms.columns.name')}</TableHeadCell>
-                        <TableHeadCell>{t('formidable.forms.columns.status')}</TableHeadCell>
-                        <TableHeadCell>{t('formidable.forms.columns.lastModified')}</TableHeadCell>
-                        <TableHeadCell/>
-                    </TableRow>
-                </TableHead>
-                <TableBody>
-                    {forms.map(form => (
-                        <FormTableRow key={form.uuid} form={form} language={language} onChanged={onChanged}/>
-                    ))}
-                </TableBody>
-            </Table>
+            <DataTable
+                data-sel-role="formidable-forms-table"
+                primaryKey="uuid"
+                data={rows}
+                columns={columns}
+                enableSorting
+                defaultSortBy="name"
+                defaultSortDirection="ascending"
+                enablePagination
+                defaultItemsPerPage={25}
+                i18n={{itemsPerPage: t('formidable.forms.pagination.itemsPerPage'), of: t('formidable.forms.pagination.of')}}
+                rowProps={({data}) => ({
+                    'data-sel-role': 'formidable-form-row',
+                    'data-form-path': data.path,
+                    'onClick': () => goTo(data.path)
+                })}
+            />
         </div>
     );
 };
@@ -237,52 +299,5 @@ const RowActionButton = (props: RenderProps) => {
             aria-label={buttonLabel ? t(buttonLabel) : undefined}
             onClick={event => onClick?.(props, event)}
         />
-    );
-};
-
-interface FormTableRowProps {
-    form: FormRow;
-    language: string;
-    onChanged: () => unknown;
-}
-
-const FormTableRow = ({form, language, onChanged}: FormTableRowProps) => {
-    const {t} = useTranslation('formidable-engine');
-    const status = form.aggregatedPublicationInfo?.publicationStatus ?? 'NOT_PUBLISHED';
-    const lastModified = form.lastModified?.value ? new Date(form.lastModified.value).toLocaleString(language) : '';
-
-    return (
-        <TableRow
-            data-sel-role="formidable-form-row"
-            data-form-path={form.path}
-            style={{cursor: 'pointer'}}
-            onClick={() => goTo(form.path)}
-        >
-            <TableBodyCell>
-                <Typography weight="bold">{form.displayName || form.name}</Typography>
-            </TableBodyCell>
-            <TableBodyCell>
-                <Chip color={STATUS_COLORS[status] ?? 'default'} label={t(`formidable.forms.status.${status}`, {defaultValue: status})}/>
-            </TableBodyCell>
-            <TableBodyCell>
-                <Typography variant="caption">
-                    {[lastModified, form.lastModifiedBy?.value].filter(Boolean).join(' · ')}
-                </Typography>
-            </TableBodyCell>
-            <TableBodyCell>
-                {/* jContent's actions; a click on one must not open the form */}
-                <div style={{display: 'flex', justifyContent: 'flex-end'}} onClick={event => event.stopPropagation()}>
-                    {ROW_ACTIONS.map(actionKey => (
-                        <DisplayAction
-                            key={actionKey}
-                            actionKey={actionKey}
-                            path={form.path}
-                            onDeleted={onChanged}
-                            render={RowActionButton}
-                        />
-                    ))}
-                </div>
-            </TableBodyCell>
-        </TableRow>
     );
 };
