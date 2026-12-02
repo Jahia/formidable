@@ -1,6 +1,7 @@
 package org.jahia.modules.formidable.engine.files;
 
 import org.jahia.services.content.JCRNodeWrapper;
+import org.jahia.services.content.nodetypes.ExtendedPropertyDefinition;
 
 import javax.jcr.RepositoryException;
 
@@ -10,18 +11,20 @@ import javax.jcr.RepositoryException;
  * lower a server limit. The save refuses a value above it ({@link FileFieldLimitsNodeValidator}), and a value saved
  * before an administrator lowered the server limit is lowered here, at every read.
  * <p>
- * The parser enforces the effective limits, the field's view hands them to the browser
- * ({@link UploadLimitsService}), and the docs describe them: all three read these two methods.
+ * The parser enforces the effective limits, and the field's view hands them to the browser
+ * ({@link UploadLimitsService}): both read these two methods.
  *
- * @param maxFileSizeMb the field's maximum size of one file, in MB of 1,048,576 bytes; null when empty
- * @param maxFiles      the field's maximum number of files; null when empty
+ * @param maxFileSizeMb the field's maximum size of one file, in MB of 1,048,576 bytes; null when empty, and a value
+ *                      under one byte, which the save refuses, reads as empty
+ * @param maxFiles      the field's maximum number of files; null when empty, and a value of zero or less, which the
+ *                      save refuses, reads as empty
  * @param multiple      whether the field takes several files; a field that takes one takes one at most
  */
 public record FileFieldLimits(Double maxFileSizeMb, Long maxFiles, boolean multiple) {
 
     /** The property of the maximum size of one file, in MB with decimals. */
     public static final String MAX_FILE_SIZE_MB = "maxFileSizeMb";
-    /** The property of the maximum number of files, read when {@link #MULTIPLE} is on. */
+    /** The property of the maximum number of files, which applies when {@link #MULTIPLE} is on. */
     public static final String MAX_FILES = "maxFiles";
     /** The property that lets the field take several files. */
     public static final String MULTIPLE = "multiple";
@@ -31,32 +34,31 @@ public record FileFieldLimits(Double maxFileSizeMb, Long maxFiles, boolean multi
     /** A field with no limit of its own: the server limits apply. */
     public static final FileFieldLimits NONE = new FileFieldLimits(null, null, true);
 
-    /**
-     * The field's effective size limit of one file, in bytes: its own value when set and lower, else the server's. A
-     * value of zero or less, which the save refuses, reads as empty.
-     */
+    public FileFieldLimits {
+        maxFileSizeMb = maxFileSizeMb != null && bytesOf(maxFileSizeMb) >= 1 ? maxFileSizeMb : null;
+        maxFiles = maxFiles != null && maxFiles > 0 ? maxFiles : null;
+    }
+
+    /** The field's effective size limit of one file, in bytes: its own value when set and lower, else the server's. */
     public long maxFileSizeBytes(long serverMaxBytes) {
-        if (maxFileSizeMb == null || maxFileSizeMb.isNaN() || maxFileSizeMb <= 0) {
-            return serverMaxBytes;
-        }
-        return Math.min(bytesOf(maxFileSizeMb), serverMaxBytes);
+        return maxFileSizeMb == null ? serverMaxBytes : Math.min(bytesOf(maxFileSizeMb), serverMaxBytes);
     }
 
     /**
      * The field's effective number of files: one for a field that takes one file, else its own value when set and
-     * lower, else the server's. A value of zero or less, which the save refuses, reads as empty.
+     * lower, else the server's.
      */
     public int maxFiles(int serverMaxFiles) {
         if (!multiple) {
             return Math.min(1, serverMaxFiles);
         }
-        if (maxFiles == null || maxFiles <= 0) {
-            return serverMaxFiles;
-        }
-        return (int) Math.min(maxFiles, serverMaxFiles);
+        return maxFiles == null ? serverMaxFiles : (int) Math.min(maxFiles, serverMaxFiles);
     }
 
-    /** A size in MB with decimals, in whole bytes, rounded down: a limit never lets one byte more through. */
+    /**
+     * A size in MB with decimals, in whole bytes, rounded down: a limit never lets one byte more through. Not a number
+     * gives zero.
+     */
     public static long bytesOf(double megabytes) {
         double bytes = Math.floor(megabytes * BYTES_PER_MB);
         return bytes >= Long.MAX_VALUE ? Long.MAX_VALUE : (long) bytes;
@@ -64,10 +66,23 @@ public record FileFieldLimits(Double maxFileSizeMb, Long maxFiles, boolean multi
 
     /**
      * The limits a field's node holds. A field without the {@code multiple} property takes one file when its type
-     * declares the property, whose default is off, and several when its type has no such setting.
+     * declares the property by name, as {@code fmdb:inputFile} does with off as its default, and several when its type
+     * has no such setting.
      */
     public static FileFieldLimits of(JCRNodeWrapper field) throws RepositoryException {
-        return of(field, field.hasProperty(MULTIPLE) || field.getApplicablePropertyDefinition(MULTIPLE) != null);
+        if (field.hasProperty(MULTIPLE)) {
+            return of(field, true);
+        }
+        ExtendedPropertyDefinition definition = field.getApplicablePropertyDefinition(MULTIPLE);
+        return of(field, namesMultiple(definition != null ? definition.getName() : null));
+    }
+
+    /**
+     * Whether the definition Jahia answers for {@code multiple} is that property's own. A type with a residual
+     * definition ({@code *}) gets that one for any name, and declares no setting of several files.
+     */
+    static boolean namesMultiple(String definitionName) {
+        return MULTIPLE.equals(definitionName);
     }
 
     /** {@link #of(JCRNodeWrapper)}, told whether the field's type declares {@code multiple}: the tests' seam. */

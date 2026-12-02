@@ -13,8 +13,9 @@ import javax.jcr.RepositoryException;
  * The save check of a file field's limits: Jahia runs it at every save of a {@code fmdbmix:fileField} node, and the
  * Content Editor shows a refusal on the property it names. Only a limit that the save sets or changes is checked: a
  * value saved before an administrator lowered the server limit is kept as it is when the editor saves another setting,
- * and the parser lowers it ({@link FileFieldLimits}). An import and a publication skip the check. Each getter is named
- * after its property, which is how Jahia ties the refusal to it.
+ * and the parser lowers it ({@link FileFieldLimits}). An import and a publication skip the check. A copy creates its
+ * properties, so the paste of a field whose limit is above the server's is refused until that limit is lowered. Each
+ * getter is named after its property, which is how Jahia ties the refusal to it.
  */
 public class FileFieldLimitsNodeValidator implements JCRNodeValidator {
 
@@ -33,8 +34,8 @@ public class FileFieldLimitsNodeValidator implements JCRNodeValidator {
             JCRPropertyWrapper property = changed(FileFieldLimits.MAX_FILE_SIZE_MB);
             return property != null ? property.getDouble() : null;
         } catch (RepositoryException e) {
-            if (log.isDebugEnabled()) {
-                log.debug("The maximum file size of {} cannot be read: not checked", node.getPath(), e);
+            if (log.isWarnEnabled()) {
+                log.warn("The maximum file size of {} cannot be read: not checked on save", node.getPath(), e);
             }
             return null;
         }
@@ -47,8 +48,8 @@ public class FileFieldLimitsNodeValidator implements JCRNodeValidator {
             JCRPropertyWrapper property = changed(FileFieldLimits.MAX_FILES);
             return property != null ? property.getLong() : null;
         } catch (RepositoryException e) {
-            if (log.isDebugEnabled()) {
-                log.debug("The maximum number of files of {} cannot be read: not checked", node.getPath(), e);
+            if (log.isWarnEnabled()) {
+                log.warn("The maximum number of files of {} cannot be read: not checked on save", node.getPath(), e);
             }
             return null;
         }

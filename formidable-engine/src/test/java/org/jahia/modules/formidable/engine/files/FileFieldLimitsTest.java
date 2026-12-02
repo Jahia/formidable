@@ -9,6 +9,8 @@ import org.junit.jupiter.api.TestFactory;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -33,6 +35,7 @@ class FileFieldLimitsTest {
                 new SizeCase("zero reads as empty", 0.0, SERVER_BYTES),
                 new SizeCase("a negative value reads as empty", -1.0, SERVER_BYTES),
                 new SizeCase("not a number reads as empty", Double.NaN, SERVER_BYTES),
+                new SizeCase("a value under one byte reads as empty", 0.0000001, SERVER_BYTES),
                 new SizeCase("decimals are rounded down to a whole byte", 0.0005, 524)
         ).map(each -> dynamicTest(each.what(), () -> assertEquals(each.expected(),
                 new FileFieldLimits(each.fieldMb(), null, true).maxFileSizeBytes(SERVER_BYTES))));
@@ -48,6 +51,7 @@ class FileFieldLimitsTest {
                 new CountCase("a lower value wins", 3L, true, 3),
                 new CountCase("a value above the server limit is lowered", 50L, true, SERVER_FILES),
                 new CountCase("zero reads as empty", 0L, true, SERVER_FILES),
+                new CountCase("a negative value reads as empty", -2L, true, SERVER_FILES),
                 new CountCase("a field that takes one file takes one, whatever its value", 5L, false, 1),
                 new CountCase("a field that takes one file and has no value takes one", null, false, 1)
         ).map(each -> dynamicTest(each.what(), () -> assertEquals(each.expected(),
@@ -88,5 +92,14 @@ class FileFieldLimitsTest {
         assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field, false));
         // a type with no definition of multiple, such as a third-party file field: several files, the server's count
         assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field));
+    }
+
+    @Test
+    void onlyTheDefinitionOfMultipleItselfMakesAFieldSingle() {
+        // Verifies the definition Jahia answers for "multiple": fmdb:inputFile's own declares the setting; a residual
+        // definition (- * (string)) of a third-party type, answered for any name, and no definition do not.
+        assertTrue(FileFieldLimits.namesMultiple(FileFieldLimits.MULTIPLE));
+        assertFalse(FileFieldLimits.namesMultiple("*"));
+        assertFalse(FileFieldLimits.namesMultiple(null));
     }
 }

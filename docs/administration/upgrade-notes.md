@@ -81,6 +81,10 @@ Nothing to migrate. Check the forms that take files.
 - `FMDB-007` now means a broken or unreadable body only. A file over `uploadMaxFileSizeBytes` gets HTTP 413 and
   `FMDB-019`, and a request that grows over `uploadMaxRequestSizeBytes` while it is read gets HTTP 413 and
   `FMDB-003`. The answer of these refusals carries an `upload` object: [Formidable Error Codes](error-codes.md).
+- A file field whose **Multiple files** is off takes one file. A request with a second file in that field gets
+  `FMDB-020`.
+- A file field can lower the size and the number of its files. The save refuses a value above the server limit:
+  [Upload limits of a file field](configuration.md#upload-limits-of-a-file-field).
 
 ### Who is affected
 
@@ -88,6 +92,7 @@ Nothing to migrate. Check the forms that take files.
   values and files. Raise the setting if that is expected.
 - A form that took files with no extension, or files named after another type than their content.
 - A client or a script that reads `FMDB-007` for a size refusal, or that compares the whole body of a refusal.
+- A client or a script that sends several files to a field whose **Multiple files** is off.
 
 ## 0.5.x → 0.6.0: the import of Jahia Forms is a module of its own, optional
 
