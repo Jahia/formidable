@@ -6,6 +6,7 @@ import {FORM_LOGIC_STATE_HEADER} from '~/utils/logicProviders';
 import {submitterTimeZone, TIME_ZONE_HEADER} from '~/utils/timeZone';
 import {anchorFieldMessages, type FieldMessage, parseFieldMessages} from '~/utils/fieldActionMessages';
 import {type CaptchaHandle} from '~/components/Form/Captcha.client';
+import {escapeHtml, parseUploadRefusal, showUploadRefusal, type UploadRefusal, type UploadRefusalLabels, uploadRefusalMessage} from '~/utils/uploadRefusals';
 
 interface SubmissionLabels {
 	captchaRequired: string;
@@ -13,6 +14,8 @@ interface SubmissionLabels {
 	errorCode: (code: string) => string;
 	actionsProgress: (completed: number, total: number) => string;
 	maintenanceUnavailable: string;
+	/** The sentence of each upload refusal, in place of the form's error message. */
+	upload: UploadRefusalLabels;
 }
 
 // Server rejection while the platform is in read-only maintenance (see docs/administration/error-codes.md).
@@ -161,6 +164,8 @@ interface Rejection {
 	errorCode?: string;
 	actionsProgress?: {completed: number; total: number};
 	messages: FieldMessage[];
+	/** What an upload refusal names: the field, the file, the limit. */
+	upload?: UploadRefusal;
 }
 
 /** The rejection a non-2xx body carries; a body that is not JSON says nothing. */
@@ -173,6 +178,7 @@ function readRejection(responseText: string): Rejection {
 				? {completed: body.actionsCompleted, total: body.actionsTotal}
 				: undefined,
 			messages: parseFieldMessages(body),
+			upload: parseUploadRefusal(body),
 		};
 	} catch {
 		return {messages: []};
@@ -438,8 +444,19 @@ export function useFormSubmission({
 	};
 
 	/** What the visitor sees of a rejection — or of a request that never got an answer. */
-	const showRejection = (form: HTMLFormElement, {errorCode, actionsProgress, messages}: Rejection, error: unknown) => {
+	const showRejection = (form: HTMLFormElement, {errorCode, actionsProgress, messages, upload}: Rejection, error: unknown) => {
 		clearSecrets(form);
+		// An upload refusal gets its own sentence. On a file field the form shows, it goes under the field, which
+		// blocks the submission until its files change, and the focus goes there: no global box on top of it, which
+		// would compete with the focus. Otherwise the sentence replaces the form's error message.
+		const uploadMessage = uploadRefusalMessage(form, errorCode, upload, labels.upload, locale);
+		if (uploadMessage?.control) {
+			showUploadRefusal(uploadMessage.control, uploadMessage.text);
+			onRefused?.(uploadMessage.control);
+			captchaRef.current?.reset();
+			console.error("formidable submit error:", error);
+			return;
+		}
 		if (errorCode === MAINTENANCE_ERROR_CODE) {
 			// Its own message type, not 'error': an error keeps the form on screen
 			// so the visitor can retry, but this rejection means the platform is
@@ -463,17 +480,25 @@ export function useFormSubmission({
 				return;
 			}
 		}
-		setMessage(globalErrorMessage(form, errorCode, actionsProgress));
+		setMessage(globalErrorMessage(form, errorCode, actionsProgress, uploadMessage?.text));
 		setMessageType('error');
 		captchaRef.current?.reset();
 		console.error("formidable submit error:", error);
 	};
 
-	/** The form's own error message, interpolated, with the code and the actions' progress under it when the server said so. */
-	const globalErrorMessage = (form: HTMLFormElement, errorCode?: string, actionsProgress?: Rejection['actionsProgress']): string => {
-		const formData = new FormData(form);
-		const interpolatedErrorMessage = interpolateMessage(errorMessage, formData, locale, fieldKindFromForm(form));
-		const base = interpolatedErrorMessage || 'An error occurred while submitting the form.';
+	/**
+	 * The form's own error message, interpolated, or the sentence of an upload refusal, which names a file as the
+	 * visitor sent it and is escaped here: the box renders HTML. The code and the actions' progress go under it when
+	 * the server said so.
+	 */
+	const globalErrorMessage = (form: HTMLFormElement, errorCode?: string, actionsProgress?: Rejection['actionsProgress'], specific?: string): string => {
+		let base: string;
+		if (specific) {
+			base = escapeHtml(specific);
+		} else {
+			const formData = new FormData(form);
+			base = interpolateMessage(errorMessage, formData, locale, fieldKindFromForm(form)) || 'An error occurred while submitting the form.';
+		}
 		const details: string[] = [];
 		if (errorCode) {
 			details.push(labels.errorCode(errorCode));

@@ -7,7 +7,14 @@
 		"multipleInvalidFiles": "Les fichiers {{invalidFormats}} ne sont pas autorisés. Formats autorisés : {{allowedTypes}}.",
 		"ignoredSingleInvalidFile": "Le fichier {{invalidFormats}} a été ignoré. Formats autorisés : {{allowedTypes}}.",
 		"ignoredMultipleInvalidFiles": "Les fichiers {{invalidFormats}} ont été ignorés. Formats autorisés : {{allowedTypes}}.",
-		"noAcceptedType": "Ce champ n'accepte aucun fichier."
+		"noAcceptedType": "Ce champ n'accepte aucun fichier.",
+		"fileTooLarge": "Le fichier «\u00a0{{name}}\u00a0» est trop volumineux. La taille maximale est de {{limit}}.",
+		"fileTooLargeUnnamed": "Un fichier est trop volumineux. La taille maximale est de {{limit}}.",
+		"tooManyFiles_one": "Vous pouvez ajouter {{count}} fichier au maximum à ce champ.",
+		"tooManyFiles_other": "Vous pouvez ajouter {{count}} fichiers au maximum à ce champ.",
+		"notAdded_one": "{{count}} fichier n’a pas été ajouté\u00a0:",
+		"notAdded_other": "{{count}} fichiers n’ont pas été ajoutés\u00a0:",
+		"fileRemoved": "Le fichier «\u00a0{{name}}\u00a0» a été supprimé."
 	},
 	"fmdb_inputHidden": {
 		"label": "Champ caché",
@@ -40,6 +47,10 @@
 		"captchaAuthoringUnconfigured": "Non configuré sur cette instance : les visiteurs ne peuvent pas envoyer ce formulaire. Prévenez votre administrateur.",
 		"maintenanceUnavailable": "Ce formulaire est temporairement indisponible pendant la maintenance de la plateforme. Veuillez réessayer plus tard.",
 		"errorCode": "Code d'erreur\u00a0: {{code}}",
+		"uploadTooManyFiles_one": "Trop de fichiers. Vous pouvez envoyer {{count}} fichier au maximum.",
+		"uploadTooManyFiles_other": "Trop de fichiers. Vous pouvez envoyer {{count}} fichiers au maximum.",
+		"uploadRequestTooLarge": "Les fichiers sont trop volumineux ensemble. Envoyez des fichiers plus petits ou moins nombreux.",
+		"uploadTooManyParts": "Le formulaire a envoyé trop de données. Envoyez moins de fichiers, puis réessayez.",
 		"actionsProgress": "{{completed}}/{{total}} actions terminées",
 		"checking": "Vérification…"
 	},

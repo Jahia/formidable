@@ -101,7 +101,8 @@ describe('Form fields - 21 File multiple and restrictions', () => {
 			fileInput.shouldHaveSelectionNotice('.txt');
 			form.reset();
 			fileInput.shouldHaveSelectedFileCount(0);
-			fileInput.getSelectionNotice().should('not.exist');
+			// the region stays in the page, so that a screen reader reads its next text: it is emptied
+			fileInput.getSelectionNotice().should('be.empty');
 
 			// Invalid-only selection: nothing is kept, the input carries the blocking message.
 			fileInput.attachFileAndWaitForCount('cypress/fixtures/files/invalid.txt', 0);

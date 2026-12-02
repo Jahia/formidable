@@ -73,6 +73,8 @@ export default function Form({
 }: Readonly<FormProps>) {
 	const formRef = useRef<HTMLFormElement>(null);
 	const {t} = useTranslation('formidable-elements', {keyPrefix: 'fmdb_form'});
+	// The file field's own messages, for an upload refusal the server names a field of
+	const {t: tFile} = useTranslation('formidable-elements', {keyPrefix: 'fmdb_inputFile'});
 	// One field or fieldset per screen (docs/architecture/one-at-a-time.md); authoring keeps the flat form.
 	const isOneAtATime = formExperience === 'oneAtATime' && !isEditMode;
 	const advanceHintId = `fmdb-advance-hint-${formId}`;
@@ -204,6 +206,17 @@ export default function Form({
 			errorCode: code => t('errorCode', {code}),
 			actionsProgress: (completed, total) => t('actionsProgress', {completed, total}),
 			maintenanceUnavailable: maintenanceText,
+			// text, never HTML: the file name comes back from the request (the box escapes what it renders)
+			upload: {
+				fileTooLarge: (name, limit) => tFile('fileTooLarge', {name, limit, interpolation: {escapeValue: false}}),
+				fieldTooManyFiles: max => tFile('tooManyFiles', {count: max}),
+				fileType: (invalidFormats, allowedTypes) => allowedTypes === ''
+					? tFile('noAcceptedType')
+					: tFile('singleInvalidFile', {invalidFormats, allowedTypes, interpolation: {escapeValue: false}}),
+				requestTooManyFiles: max => t('uploadTooManyFiles', {count: max}),
+				requestTooLarge: t('uploadRequestTooLarge'),
+				tooMuchData: t('uploadTooManyParts'),
+			},
 		},
 		onRefused: control => setReveal({control}),
 	});

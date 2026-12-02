@@ -1,8 +1,11 @@
 import {type ChangeEvent, useEffect, useRef, useState} from 'react';
+import clsx from 'clsx';
 import {formatFileSize} from '~/utils/fileUtils';
 import {useTranslation} from "react-i18next";
 import type {FileTypes} from '~/utils/fileTypes.server';
-import {accepts, buildAcceptAttr, getDisplayFormats, isRestricted} from './fileAccept';
+import {clearFieldError, showFieldError, updateDescribedBy} from '~/utils/validationUtils';
+import {buildAcceptAttr} from './fileAccept';
+import {allowedFormatsLabel, fileKey, type FieldLimits, type SelectionMessage, selectFiles, selectionMessage} from './fileSelection';
 
 interface FileInputProps {
 	inputId: string;
@@ -19,29 +22,23 @@ interface FileInputProps {
 	validationAttributes?: Record<string, string | undefined>;
 }
 
-const extensionFromName = (fileName: string): string => {
-	const dotIndex = fileName.lastIndexOf(".");
-	return dotIndex >= 0 ? fileName.slice(dotIndex).toLowerCase() : fileName;
-};
-
-const deduplicateFiles = (files: File[]): File[] => {
-	const seen = new Set<string>();
-	return files.filter(file => {
-		const key = `${file.name}-${file.size}-${file.lastModified}`;
-		if (seen.has(key)) {
-			return false;
-		}
-
-		seen.add(key);
-		return true;
-	});
-};
+/**
+ * What the region of the field says: the files a selection left out, or the file a removal took away. `spoken` when no
+ * file is left: the field's error shows the message, and the region only reads it. `seq` renews the node, so that the
+ * same message twice is read twice.
+ */
+interface Notice extends SelectionMessage {
+	spoken: boolean;
+	seq: number;
+}
 
 export default function FileInput(
 	{
 		inputId,
 		inputName,
 		fileTypes = {shown: {}, recognised: {}},
+		maxFileSizeBytes,
+		maxFiles,
 		multiple,
 		required,
 		describedBy,
@@ -49,12 +46,27 @@ export default function FileInput(
 	}: Readonly<FileInputProps>
 ) {
 	const [selectedFiles, setSelectedFiles] = useState<FileList | null>(null);
-	const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
+	const [notice, setNotice] = useState<Notice | null>(null);
+	const noticeSeqRef = useRef(0);
+	// After a removal, the rank of the chip whose remove button takes the focus: the removed button is gone.
+	const focusAfterRemovalRef = useRef<number | null>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
-	const {t} = useTranslation('formidable-elements', {keyPrefix: 'fmdb_inputFile'});
-	const allowedTypesLabel = getDisplayFormats(fileTypes)
-		.map(format => `"${format}"`)
-		.join(", ");
+	const selectedFilesRef = useRef<HTMLDivElement>(null);
+	const {t, i18n} = useTranslation('formidable-elements', {keyPrefix: 'fmdb_inputFile'});
+	const noticeId = `${inputId}-selection-note`;
+	const limits: FieldLimits = {fileTypes, maxFileSizeBytes, maxFiles};
+
+	const announce = (message: SelectionMessage | null, spoken = false) => {
+		noticeSeqRef.current += 1;
+		setNotice(message ? {...message, spoken, seq: noticeSeqRef.current} : null);
+	};
+
+	// The validity this field set, and the error drawn for it, go together: the form's own change listener runs
+	// before this one, while the old validity still holds, so it cannot clear the error.
+	const liftError = (input: HTMLInputElement) => {
+		input.setCustomValidity("");
+		clearFieldError(input);
+	};
 
 	// The chip list is React state: a native form reset — the Reset button, or the form
 	// coming back after a successful submission — empties the input but not the list,
@@ -67,12 +79,33 @@ export default function FileInput(
 
 		const handleReset = () => {
 			fileInputRef.current?.setCustomValidity("");
-			setSelectionNotice(null);
+			noticeSeqRef.current += 1;
+			setNotice(null);
 			setSelectedFiles(null);
 		};
 		formElement.addEventListener('reset', handleReset);
 		return () => formElement.removeEventListener('reset', handleReset);
 	}, []);
+
+	// A notice the field keeps is read again when the visitor comes back to it; a spoken one is the error's, which
+	// aria-describedby already holds. Written on the element: React never rewrites the attribute, which the
+	// validation also writes to.
+	const describesInput = notice !== null && !notice.spoken;
+	useEffect(() => {
+		if (fileInputRef.current) {
+			updateDescribedBy(fileInputRef.current, noticeId, describesInput);
+		}
+	}, [noticeId, describesInput]);
+
+	// After a removal, the focus goes to the next chip's remove button, else the previous one, else the input.
+	useEffect(() => {
+		const rank = focusAfterRemovalRef.current;
+		if (rank === null) return;
+		focusAfterRemovalRef.current = null;
+		const buttons = selectedFilesRef.current?.querySelectorAll<HTMLButtonElement>('.fmdb-file-remove') ?? [];
+		const target = buttons.length > 0 ? buttons[Math.min(rank, buttons.length - 1)] : fileInputRef.current;
+		target?.focus();
+	}, [selectedFiles]);
 
 	const syncInputFiles = (files: File[]) => {
 		if (!fileInputRef.current) return;
@@ -89,8 +122,8 @@ export default function FileInput(
 
 		if (newFiles.length === 0) {
 			if (!multiple || !selectedFiles || selectedFiles.length === 0) {
-				input.setCustomValidity("");
-				setSelectionNotice(null);
+				liftError(input);
+				announce(null);
 				setSelectedFiles(null);
 			}
 
@@ -98,70 +131,42 @@ export default function FileInput(
 		}
 
 		const previousFiles = multiple && selectedFiles ? Array.from(selectedFiles) : [];
+		const selection = selectFiles(previousFiles, newFiles, limits);
+		const message = selectionMessage(selection, limits, t, i18n.language);
+		syncInputFiles(selection.kept);
 
-		if (!isRestricted(fileTypes)) {
-			const merged = deduplicateFiles([...previousFiles, ...newFiles]);
-			syncInputFiles(merged);
-			input.setCustomValidity("");
-			setSelectionNotice(null);
+		if (!message) {
+			liftError(input);
+			announce(null);
 			return;
 		}
 
-		const validFiles = newFiles.filter(file => accepts(file, fileTypes));
-		const invalidFiles = newFiles.filter(file => !validFiles.includes(file));
-
-		if (invalidFiles.length === 0) {
-			const merged = deduplicateFiles([...previousFiles, ...validFiles]);
-			syncInputFiles(merged);
-			input.setCustomValidity("");
-			setSelectionNotice(null);
-			return;
-		}
-
-		const invalidFormats = Array.from(new Set(invalidFiles.map(file => extensionFromName(file.name))))
-			.map(format => `"${format}"`)
-			.join(", ");
-		const invalidKey = invalidFiles.length > 1 ? "multipleInvalidFiles" : "singleInvalidFile";
-		// no type left: the field accepts no file, and there is no list of formats to give
-		const blockingMessage = allowedTypesLabel === "" ? t("noAcceptedType") : t(invalidKey, {
-			invalidFormats,
-			allowedTypes: allowedTypesLabel,
-			interpolation: {escapeValue: false},
-		});
-		if (validFiles.length === 0 && previousFiles.length === 0) {
-			syncInputFiles([]);
-			setSelectionNotice(null);
+		if (selection.kept.length === 0) {
+			// No file left: the field is in error and blocks the submission, as the type check always did. The error
+			// shows under the field; the region reads it.
+			const blockingMessage = message.lines.join(" ");
 			input.setCustomValidity(blockingMessage);
-			input.reportValidity();
+			showFieldError(input, blockingMessage, {live: false});
+			announce(message, true);
 			return;
 		}
 
-		const merged = deduplicateFiles([...previousFiles, ...validFiles]);
-		syncInputFiles(merged);
-		setSelectionNotice(t(invalidFiles.length > 1 ? "ignoredMultipleInvalidFiles" : "ignoredSingleInvalidFile", {
-			invalidFormats,
-			allowedTypes: allowedTypesLabel,
-			interpolation: {escapeValue: false},
-		}));
-		input.setCustomValidity("");
+		// Some files kept: the field is valid, and the region says what was left out.
+		liftError(input);
+		announce(message);
 	};
 
 	const removeFile = (index: number) => {
 		if (!selectedFiles || !fileInputRef.current) return;
 
+		const files = Array.from(selectedFiles);
+		const removed = files[index];
+		focusAfterRemovalRef.current = index;
 		// DataTransfer is required because FileList is read-only and cannot be directly created or modified.
 		// It's the only standard DOM API that allows programmatic creation of FileList objects.
-		const dt = new DataTransfer();
-
-		// Filter out the file to remove, then add remaining files
-		Array.from(selectedFiles)
-			.filter((_, i) => i !== index)
-			.forEach(file => dt.items.add(file));
-
-		fileInputRef.current.files = dt.files;
-		fileInputRef.current.setCustomValidity("");
-		setSelectionNotice(null);
-		setSelectedFiles(dt.files.length > 0 ? dt.files : null);
+		syncInputFiles(files.filter((_, i) => i !== index));
+		liftError(fileInputRef.current);
+		announce({lead: t("fileRemoved", {name: removed.name, interpolation: {escapeValue: false}}), lines: []});
 	};
 
 	const acceptAttr = buildAcceptAttr(fileTypes);
@@ -179,21 +184,35 @@ export default function FileInput(
 				required={required}
 				aria-describedby={describedBy}
 				onChange={handleFileChange}
+				// read by the submission, to give a type refusal of the server (FMDB-010) the field's own message
+				data-fmdb-allowed-formats={allowedFormatsLabel(fileTypes)}
 				{...(validationAttributes ?? {})}
 			/>
 
-			{selectionNotice && (
-				<p className="fmdb-file-selection-note" role="status" aria-live="polite">
-					{selectionNotice}
-				</p>
-			)}
+			{/* Always in the page: a live region inserted with its text is often not read. */}
+			<div
+				id={noticeId}
+				className={clsx("fmdb-file-selection-note", notice?.spoken && "fmdb-file-selection-note-spoken")}
+				role="status"
+			>
+				{notice && (
+					<div key={notice.seq}>
+						<p className="fmdb-file-selection-lead">{notice.lead}</p>
+						{notice.lines.length > 0 && (
+							<ul className="fmdb-file-selection-problems">
+								{notice.lines.map(line => <li key={line}>{line}</li>)}
+							</ul>
+						)}
+					</div>
+				)}
+			</div>
 
 			{selectedFiles && selectedFiles.length > 0 && (
-				<div className="fmdb-selected-files">
+				<div className="fmdb-selected-files" ref={selectedFilesRef}>
 					<h4 className="fmdb-selected-files-title">{t("selectedFiles")}</h4>
 					<ul className="fmdb-file-list">
 						{Array.from(selectedFiles).map((file, index) => (
-							<li key={file.name} className="fmdb-file-item">
+							<li key={fileKey(file)} className="fmdb-file-item">
 								<div className="fmdb-file-info">
 									<span className="fmdb-file-name">{file.name}</span>
 									<span className="fmdb-file-size">({formatFileSize(file.size)})</span>

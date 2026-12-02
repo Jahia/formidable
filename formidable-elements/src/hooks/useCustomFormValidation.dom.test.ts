@@ -50,3 +50,35 @@ describe('validateInputs and an error another client drew', () => {
 		expect(form.querySelector('.fmdb-validation-error')!.textContent).toBe('Not this one');
 	});
 });
+
+describe('validateInputs and a file field that kept no file', () => {
+	it('blocks the submission, keeps the field\'s own message and focuses the field', () => {
+		// What the file field does when a selection leaves no file: its validity holds the message, and the error is
+		// drawn without a live region, the field's region reading it.
+		const form = formOf('<div class="fmdb-form-group"><input type="file" name="document"/></div><input name="other" value="x"/>');
+		const input = form.querySelector<HTMLInputElement>('input[type="file"]')!;
+		const message = 'The file "<b>big</b>.pdf" is too large. The maximum size is 2 MB.';
+		input.setCustomValidity(message);
+		showFieldError(input, message, {live: false});
+
+		expect(validateInputs(form)).toBe(false);
+
+		const error = form.querySelector('.fmdb-validation-error')!;
+		expect(error.textContent).toBe(message);
+		expect(error.querySelector('b')).toBeNull();
+		expect(error.getAttribute('role')).toBeNull();
+		expect(input.getAttribute('aria-invalid')).toBe('true');
+		expect(document.activeElement).toBe(input);
+	});
+
+	it('lets the submission through once the field lifted its validity', () => {
+		const form = formOf('<div class="fmdb-form-group"><input type="file" name="document"/></div>');
+		const input = form.querySelector<HTMLInputElement>('input[type="file"]')!;
+		input.setCustomValidity('too large');
+		showFieldError(input, 'too large', {live: false});
+		input.setCustomValidity('');
+
+		expect(validateInputs(form)).toBe(true);
+		expect(form.querySelector('.fmdb-validation-error')).toBeNull();
+	});
+});
