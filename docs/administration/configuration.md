@@ -46,6 +46,36 @@ and so on), with what was accepted; a refused entry — a target without HTTPS, 
 logged with its id and the reason, never a credential. A zero or negative
 timeout or bound is refused and the default applies, with a warning naming the setting.
 
+## Upload limits
+
+Three settings of `org.jahia.modules.formidable.uploads` bound a submission that carries files. They apply to
+every form and every file field of the platform, and only the server enforces them.
+
+| Setting | Default | What it bounds | Refusal |
+|---|---|---|---|
+| `uploadMaxFileSizeBytes` | `10485760` (10 MB) | The size of one part of the request, a file or a text value. | HTTP 413, `FMDB-019` |
+| `uploadMaxRequestSizeBytes` | `52428800` (50 MB) | The size of the whole request body. | HTTP 413, `FMDB-003` |
+| `uploadMaxFileCount` | `10` | The number of files in the request, all file fields together. | HTTP 400, `FMDB-021` |
+
+A value of zero or less is refused, and the default applies with a warning that names the setting. The start
+log prints the three limits in bytes and the count as a number:
+`UploadsConfigService configured: uploadMaxFileSizeBytes=10485760, uploadMaxRequestSizeBytes=52428800, uploadMaxFileCount=10, …`.
+
+The server checks the limits in this order:
+
+1. Before it reads the body, the server compares the `Content-Length` header with `uploadMaxRequestSizeBytes`. A
+   request over the limit gets `FMDB-003`, even when its form identifier is wrong.
+2. While it reads the body, the server counts the bytes again, so a chunked request with no `Content-Length` gets
+   `FMDB-003` when it passes the limit.
+3. The server counts the files of the declared file fields as they arrive. A file is a file part with a name: a
+   file field left empty sends a part with no name, which does not count. The file after the limit is refused
+   with `FMDB-021` before the server reads its content.
+4. The server stops a part that passes `uploadMaxFileSizeBytes` while it reads it, with `FMDB-019`.
+
+The answer of each refusal names what the browser needs to explain it, in an `upload` object:
+[Formidable Error Codes](error-codes.md). The server log has one warning per refusal. The warning names the field
+and the limit, and never a file name or a value.
+
 ## Allowed file types
 
 `uploadAllowedTypes` lists the file types a file field may accept, comma-separated. Each entry is an
@@ -54,17 +84,42 @@ An extension stands for the MIME type Apache Tika gives it, and a MIME alias sta
 `audio/vnd.wave`, the type Tika detects a WAV file as): the engine resolves every entry once, when it reads the
 file, and logs what it resolved (`uploadAllowedTypes: read as [pdf = application/pdf, …]`); an entry that is
 neither a MIME type nor an extension Tika knows is ignored, with a warning. From then on everything compares MIME
-types, including the check of every uploaded file, whose type Tika detects from its content and name: `txt`
-allows `text/plain`, the type Tika gives any plain-text file whatever its extension (`.cnd`, `.pom`).
+types: `txt` allows `text/plain`.
 
-What that detection proves depends on the format. For a format Tika recognises by its content — PDF, the image
-formats, the video and audio containers, XML documents, plain text — the content decides and a name cannot pass
-one off as another. For a format built on a container, the engine (which embeds `tika-core` alone, with no
-container detector) checks the **family** by content — a zip, an OLE2 compound file — and takes the **kind** from
-the name: any zip named `.docx`, `.xlsx` or `.odt` is read as that document, a jar named `.zip` as a zip, an
-old binary file named `.doc` or `.xls` as that document. Listing `docx` therefore lets through any zip a visitor
+The server accepts an uploaded file only when its content and its last extension both match the types of the
+field. A refused file gets HTTP 400 and `FMDB-010`. A field whose types hold `*/*` skips the check. The check has
+these steps:
+
+1. The name must end with an extension of one of the types. The extensions are Tika's list, the same list the
+   browser receives, and the case does not count. Only the end of the name counts: `test.pdf.exe` fails on a
+   PDF field, whatever its content.
+2. Tika detects the type from the content alone, with no name as a hint. A name therefore never overrides a
+   content that Tika knows.
+3. A content with no known signature (Tika answers `application/octet-stream`) is refused: random bytes named
+   `test.exe.pdf` fail on a PDF field.
+4. The content passes when its type is one of the types of the field, or the family of the type that the
+   extension names (below).
+
+The engine embeds `tika-core` alone, with no container detector. For a format built on a container, the engine
+checks the **family** by content and takes the **kind** from the extension. Tika's registry must declare the kind
+a specialization of the family:
+
+| Family detected from the content | Kinds the extension can name |
+|---|---|
+| OOXML container (`application/x-tika-ooxml`) | `docx`, `xlsx` |
+| OLE2 compound file (`application/x-tika-msoffice`) | `doc`, `xls` |
+| Matroska (`application/x-matroska`) | `mkv`, `webm` |
+| QuickTime (`video/quicktime`) | `mp4` of the `isom` brand |
+| Plain text (`text/plain`) | `csv`, and other text formats with no signature, such as Markdown or JSON |
+
+Any zip named `.docx` is therefore read as a Word document, and listing `docx` lets through any zip that a visitor
 names `.docx`. Checking the kind by content would need Tika's container detectors (`tika-parsers`), a heavier
-dependency the module does not take.
+dependency the module does not take. The file is stored with the MIME type of the kind.
+
+Plain text and CSV have no magic signature, but they are not accepted on their extension alone. Tika recognises
+text by its bytes, so random bytes named `.txt` or `.csv` are refused. Only a type with no signature and no family
+in Tika's registry falls back on its extension alone, with any content. No type of the default list is such a
+type. An example is OneNote (`application/onenote`, `.onetmp`).
 
 An extension shared by several types stands for one of them only — `ogg` is read as `audio/vorbis`, an Ogg video
 is `ogv` (`video/ogg`). Give the MIME type when the extension is ambiguous. Tika's registry of the version the
@@ -74,7 +129,7 @@ module embeds says which type each extension stands for:
 holds no ambiguous extension.
 
 For audio and video, Tika detects what is inside the container, which the file's name does not say: an Ogg video
-named `.ogv` is detected as `video/theora`, an Opus track named `.oga` as `audio/opus`. Tika's registry declares
+is detected as `video/theora`, an Opus track as `audio/opus`. Tika's registry declares
 these kinds of `video/ogg` and `audio/ogg`, so an audio or video file is also accepted when its detected type is a
 kind of the type its name stands for, and that type is listed as such — `ogv` or `video/ogg`, not only
 `video/*`. Every other type is matched exactly: elsewhere the registry's "kind of" means "readable as" — an XHTML

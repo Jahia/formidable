@@ -50,11 +50,13 @@ Browser
                    │    ├─ typed fields (email, date, datetime-local, color): format validated
                    │    └─ field constraints applied (required, minLength, maxLength, pattern,
                    │        minDate, maxDate)
+                   ├─ request size counted while read (chunked body)  → FMDB-003
                    └─ file parts   → List<FormFile>
-                        ├─ size limits (per-file + total)
-                        ├─ file count limit (config.getUploadMaxFileCount())
-                        ├─ Tika magic-byte MIME detection
-                        └─ allowed types (field accept within the cfg list, or the cfg list)
+                        ├─ file counted before its content is read      → FMDB-021 past uploadMaxFileCount
+                        ├─ part size while read                         → FMDB-019 past uploadMaxFileSizeBytes
+                        ├─ Tika detection from the content alone
+                        └─ content and last extension both among the allowed types
+                           (field accept within the cfg list, or the cfg list)  → FMDB-010
          Step 9a  separateSensitiveValues the values of the fields carrying fmdbmix:sensitiveField (a password)
                                           are set apart: every plain action, enricher, the logic step and log line
                                           read the public map; only a ContextualFormAction whose
@@ -302,7 +304,7 @@ A failure of a contextual action is the opaque `FMDB-008`, as for a plain action
 the request with `Transfer-Encoding: chunked`, `getContentLengthLong()` returns `-1`, so step 3
 cannot reject the request before the body is read. In that case the authoritative request-size
 enforcement still happens at step 9, where `ServletFileUpload.setSizeMax(...)` aborts oversized
-multipart bodies during streaming.
+multipart bodies during streaming. Both cases answer `FMDB-003` with HTTP 413.
 
 ### Routing query params and security header
 
@@ -489,15 +491,24 @@ parsing.
 Plain-text values are preserved as submitted. XSS protection is applied at each output sink
 by escaping for the target context, not by mutating input during parsing.
 
-`FormDataParser.ParseException` carries an explicit failure type:
-- `VALIDATION` for submitted data rejected by business validation rules
-- `TECHNICAL` for multipart parsing or stream-processing failures
-- `CONFIGURATION` for invalid server-side validation metadata or form configuration
+`FormDataParser.ParseException` carries an explicit failure type, which `FormSubmissionPipeline` maps to an API
+code:
 
-`FormSubmissionPipeline` maps these parser failures to opaque API codes:
-- `VALIDATION` -> `FMDB-010`
-- `TECHNICAL` -> `FMDB-007`
-- `CONFIGURATION` -> `FMDB-500`
+| Failure type | Cause | Code |
+|---|---|---|
+| `VALIDATION` | Submitted data that a validation rule refuses, a file type included | `FMDB-010` |
+| `TECHNICAL` | A broken or unreadable multipart stream, with no limit involved | `FMDB-007` |
+| `CONFIGURATION` | Invalid server-side validation metadata or form configuration | `FMDB-500` |
+| `FILE_TOO_LARGE` | A part over `uploadMaxFileSizeBytes` | `FMDB-019` |
+| `REQUEST_TOO_LARGE` | A streamed body over `uploadMaxRequestSizeBytes` | `FMDB-003` |
+| `TOO_MANY_FILES_IN_FIELD` | Declared for the limit per field; no step raises it yet | `FMDB-020` |
+| `TOO_MANY_FILES_IN_REQUEST` | More files than `uploadMaxFileCount` | `FMDB-021` |
+
+commons-fileupload reports a size limit as the cause of an `IOException` that the stream of a part throws, or as
+the exception itself when the iterator moves to the next part. The parser reads the cause in both places. An
+upload refusal carries the field, the file name as sent and the limit, which the servlet writes as the `upload`
+object of the answer ([Formidable Error Codes](../administration/error-codes.md)). The log line names the field
+and the limit, never the file name.
 
 ---
 
@@ -537,13 +548,13 @@ All file parts pass through `FormDataParser` which enforces the following contro
 
 | # | Control | Implementation |
 |---|---|---|
-| 1 | Field whitelist | Undeclared fields skipped before any read |
-| 2 | Per-file size limit | `upload.setFileSizeMax()` |
-| 3 | Total request size limit | `upload.setSizeMax()` |
-| 4 | File part count limit (CVE-2023-24998) | `upload.setFileCountMax(config.getUploadMaxFileCount())` — requires commons-fileupload ≥ 1.5 |
+| 1 | Total request size limit | `upload.setSizeMax()`, read while the body streams; `FMDB-003` |
+| 2 | Field whitelist | Undeclared fields skipped before any read |
+| 3 | File count limit (CVE-2023-24998) | Each file part with a name in a declared file field is counted before its content is read, in total and per field; past `uploadMaxFileCount`, `FMDB-021`. `upload.setFileCountMax()` is not used: commons-fileupload 1.6.0 reads it in `parseRequest` only, never in the streaming API |
+| 4 | Per-part size limit | `upload.setFileSizeMax()`, read while the part streams; `FMDB-019` |
 | 5 | Filename sanitisation | Filename normalized with Jahia's standard JCR node-name escaping rules; blank results fall back to `upload` |
-| 6 | MIME type detection | Apache Tika filename-aware detection via `Tika.detect(byte[], String)` (ignores client-supplied `Content-Type`, but uses the original filename extension to disambiguate ambiguous formats) |
-| 7 | Allowed types | `AllowedTypes.forField`: the field's `accept` values restricted to the configuration's `uploadAllowedTypes` (a value no longer listed is dropped; the warning naming it comes from the field's view, which names the node — the parser logs no request-supplied name; `FormDataParser.checkAllowedType`), or the whole list when the field declares none; an empty result refuses every file. A type passes when listed, covered by a wildcard of its top-level type or by `*/*` (`AllowedTypes.permits`), or — for audio and video only — when it is a kind, in Tika's registry, of the type the file's name stands for and that type is listed as such (`AllowedTypes.permitsFile`): an Ogg video named `.ogv`, detected `video/theora`, passes where `video/ogg` is listed. Every other type is matched exactly, since there "a kind of" means "readable as": an XHTML page named `.xml` (detected by its content, a kind of `application/xml`) never passes. For a container format the detection (`tika-core` alone, no container detector) checks the family by content — zip, OLE2 — and takes the kind from the name: any zip named `.docx` is read as a docx (see [Allowed file types](../administration/configuration.md#allowed-file-types)). Rejections at this step are treated as validation failures (`FMDB-010`), not technical parse failures |
+| 6 | MIME type detection | Apache Tika content-only detection, `Tika.detect(byte[])`: the client-supplied `Content-Type` and the file name give no hint |
+| 7 | Allowed types | `AllowedTypes.forField`: the field's `accept` values restricted to the configuration's `uploadAllowedTypes` (a value no longer listed is dropped; the warning naming it comes from the field's view, which names the node), or the whole list when the field declares none; an empty result refuses every file. The check then requires both halves. The name must end with an extension of an allowed type (Tika's list, the one the browser receives, without case), or with an extension whose type a wildcard allows. The content must be an allowed type, or the codec of a listed audio or video container (an Ogg video, detected `video/theora`, where `video/ogg` is listed), or the family of the type the extension names (an OOXML container named `.docx`, plain text named `.csv`). Content with no known signature is refused, unless the extension names a type with neither signature nor family in Tika's registry. `*/*` skips the check. Rejections at this step are validation failures (`FMDB-010`), with the field and the file name in the answer ([Allowed file types](../administration/configuration.md#allowed-file-types)) |
 
 **One table of file types: Apache Tika's.** The same registry that detects a file's real type (step 6)
 describes every type the field and the editor show — no table of the module maps a type to its extensions or
@@ -578,51 +589,27 @@ Limits and the allowed types are configured in `org.jahia.modules.formidable.upl
 one of the five theme files the module ships, every setting at its default: how the files are deployed, edited
 and carried over from the single file of earlier builds is in [Configuration files](../administration/configuration.md).
 
-### Why the parser uses `Tika.detect(byte[], String)`
+### Why the parser detects the type from the content alone
 
-`FormDataParser` intentionally uses filename-aware Tika detection:
+The parser detects the type with `Tika.detect(byte[])`, and reads the last extension of the name apart. With the
+name as a hint, Tika let a name decide when the content told nothing: random bytes named `test.exe.pdf` were
+detected as `application/pdf`. A real PDF named `test.pdf.exe` was accepted too, because no step read the
+extension.
 
-- `Tika.detect(byte[], String)`
+Content-only detection is less precise for some formats, and the extension gives the precision back:
 
-instead of content-only detection:
+| File | Detected from the content | Kind taken from the extension |
+|---|---|---|
+| `sample.csv` | `text/plain` | `text/csv` |
+| `cats.mkv` | `application/x-matroska` | `video/x-matroska` |
+| A WebM video | `application/x-matroska` | `video/webm` |
+| An MP4 of the `isom` brand | `video/quicktime` | `video/mp4` |
+| A docx or an xlsx | `application/x-tika-ooxml` | The Word or Excel type |
+| A doc or an xls | `application/x-tika-msoffice` | The Word or Excel type |
 
-- `Tika.detect(byte[])`
-
-Some formats are ambiguous when Tika only sees raw bytes. The original filename
-extension gives Tika enough context to classify the file more accurately.
-
-Typical examples observed in this codebase:
-
-- `sample.csv`
-  - `detect(byte[])` can fall back to `text/plain`
-  - `detect(byte[], "sample.csv")` resolves cleanly to `text/csv`
-- `cats.mkv`
-  - content-only detection can return a generic Matroska/container type
-  - filename-aware detection aligns better with the expected `video/x-matroska`
-- `webm` and similar media/container formats
-  - content-only detection can be too generic for allowlist validation
-  - filename-aware detection is usually closer to the MIME authors expect
-
-Using `detect(byte[], String)` keeps the server-side allowlist logic simpler:
-
-- no CSV-specific fallback from `text/plain` to `text/csv`
-- fewer ad hoc aliases for ambiguous container formats
-- better alignment between:
-  - author-configured `accept` values
-  - browser-selected files
-  - server-side MIME validation
-
-This is less strict than pure content-only detection because the filename
-participates in classification. That tradeoff is accepted here because the
-allowlist is meant to provide predictable validation for legitimate user uploads,
-not only maximal resistance to ambiguous-but-benign file formats.
-
-If stricter hardening is needed later, the alternative would be to compare both:
-
-1. `detect(byte[])`
-2. `detect(byte[], String)`
-
-and only accept curated divergences explicitly.
+The check takes the kind from the extension only when Tika's registry declares it a specialization of the
+detected family. The file is then stored with the MIME type of the kind, which is the type that the name-aware
+detection stored.
 
 ### Uploaded file lifecycle and temporary-file handling
 

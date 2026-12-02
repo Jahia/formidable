@@ -85,13 +85,16 @@ public class UploadsConfigService {
                 allowedTypes(config.uploadAllowedTypes()),
                 config.uploadsRequireQuarantine()
         );
-        log.info("UploadsConfigService configured: maxFileSize={}MB, maxRequest={}MB, maxFileCount={}, allowedTypes={}, "
-                        + "requireQuarantine={}",
-                snapshot.maxFileSizeBytes() / 1_048_576,
-                snapshot.maxRequestSizeBytes() / 1_048_576,
-                snapshot.maxFileCount(),
-                snapshot.allowedTypes().size(),
-                snapshot.requireQuarantine());
+        // in bytes, as the keys are set
+        if (log.isInfoEnabled()) {
+            log.info("UploadsConfigService configured: uploadMaxFileSizeBytes={}, uploadMaxRequestSizeBytes={}, "
+                            + "uploadMaxFileCount={}, allowedTypes={}, requireQuarantine={}",
+                    snapshot.maxFileSizeBytes(),
+                    snapshot.maxRequestSizeBytes(),
+                    snapshot.maxFileCount(),
+                    snapshot.allowedTypes().size(),
+                    snapshot.requireQuarantine());
+        }
         return snapshot;
     }
 

@@ -1,0 +1,53 @@
+package org.jahia.modules.formidable.engine.servlet;
+
+import org.json.JSONObject;
+
+/**
+ * What the browser needs to explain an upload refusal, carried in the {@code upload} object of the response: the
+ * field, the file name as the visitor sent it, and the limit that was broken. Only the parts that apply are written.
+ * Never a value of another field.
+ *
+ * @param field    the file field's name; null when the refusal is the whole request's
+ * @param fileName the file's name as sent, without a directory; null when no one file is at fault
+ * @param maxBytes the size limit in bytes; -1 when the limit is a count
+ * @param maxFiles the count limit; -1 when the limit is a size
+ */
+public record UploadRefusal(String field, String fileName, long maxBytes, int maxFiles) {
+
+    /** A file over its size limit. */
+    static UploadRefusal fileTooLarge(String field, String fileName, long maxBytes) {
+        return new UploadRefusal(field, fileName, maxBytes, -1);
+    }
+
+    /** The request over its size limit. */
+    static UploadRefusal requestTooLarge(long maxBytes) {
+        return new UploadRefusal(null, null, maxBytes, -1);
+    }
+
+    /** More files than a limit allows: in one field when the field is given, else in the request. */
+    static UploadRefusal tooManyFiles(String field, int maxFiles) {
+        return new UploadRefusal(field, null, -1, maxFiles);
+    }
+
+    /** A file whose type the field does not accept. */
+    static UploadRefusal fileType(String field, String fileName) {
+        return new UploadRefusal(field, fileName, -1, -1);
+    }
+
+    JSONObject toJson() {
+        JSONObject json = new JSONObject();
+        if (field != null) {
+            json.put("field", field);
+        }
+        if (fileName != null) {
+            json.put("fileName", fileName);
+        }
+        if (maxBytes >= 0) {
+            json.put("maxBytes", maxBytes);
+        }
+        if (maxFiles >= 0) {
+            json.put("maxFiles", maxFiles);
+        }
+        return json;
+    }
+}

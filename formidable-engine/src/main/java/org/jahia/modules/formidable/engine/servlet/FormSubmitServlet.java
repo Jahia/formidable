@@ -79,7 +79,7 @@ public class FormSubmitServlet extends HttpServlet {
 
     /** The body keys the servlet writes itself; an enricher that names one is ignored for that key. */
     static final Set<String> RESERVED_KEYS = Set.of("success", "errorCode", "actionsCompleted", "actionsTotal", "messages",
-            "redirect", "userMessage");
+            "redirect", "userMessage", "upload");
 
     @Reference
     public void setUploadsConfig(UploadsConfigService service) {
@@ -351,6 +351,10 @@ public class FormSubmitServlet extends HttpServlet {
             JSONArray messages = new JSONArray();
             ex.messages().forEach(message -> messages.put(message.toJson()));
             body.put("messages", messages);
+        }
+        // an upload refusal names the field, the file as sent and the limit, for the browser to explain it
+        if (ex != null && ex.upload() != null) {
+            body.put("upload", ex.upload().toJson());
         }
         resp.setStatus(status);
         resp.setContentType("application/json");

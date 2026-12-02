@@ -3,6 +3,8 @@ package org.jahia.modules.formidable.engine.files;
 import org.apache.tika.Tika;
 import org.apache.tika.mime.MediaType;
 import org.apache.tika.mime.MediaTypeRegistry;
+import org.apache.tika.mime.MimeType;
+import org.apache.tika.mime.MimeTypeException;
 import org.apache.tika.mime.MimeTypes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,7 +31,8 @@ public final class AllowedTypes {
 
     private static final Logger log = LoggerFactory.getLogger(AllowedTypes.class);
     private static final Tika TIKA = new Tika();
-    private static final MediaTypeRegistry REGISTRY = MimeTypes.getDefaultMimeTypes().getMediaTypeRegistry();
+    private static final MimeTypes MIME_TYPES = MimeTypes.getDefaultMimeTypes();
+    private static final MediaTypeRegistry REGISTRY = MIME_TYPES.getMediaTypeRegistry();
     /** What Tika answers for a name it knows nothing of. */
     private static final String UNKNOWN = "application/octet-stream";
     /** The one token that lets any file through: the administrator's "any file", which holds whatever Tika adds. */
@@ -157,12 +160,164 @@ public final class AllowedTypes {
         if (detected == null || fileName == null) {
             return false;
         }
-        String named = TIKA.detect(fileName);
+        return isCodecOf(detected, TIKA.detect(fileName), allowed);
+    }
+
+    /** Whether a detected audio or video type is a kind of a container type listed as is: the codec of {@link #permitsFile}. */
+    private static boolean isCodecOf(String detected, String named, Set<String> allowed) {
         if (named == null || !isMedia(named) || !allowed.contains(named) || !sameTopLevel(detected, named)) {
             return false;
         }
         MediaType type = MediaType.parse(detected);
         return type != null && REGISTRY.isSpecializationOf(type, MediaType.parse(named));
+    }
+
+    /** Why the type check refuses an uploaded file; each reason is logged, never shown to the visitor. */
+    public enum Refusal {
+        NO_TYPE("the field accepts no file type"),
+        EXTENSION("its last extension is not one of the field's types"),
+        CONTENT("its content is not one of the field's types"),
+        UNKNOWN_CONTENT("its content has no signature Apache Tika knows, and the field's types have one");
+
+        private final String reason;
+
+        Refusal(String reason) {
+            this.reason = reason;
+        }
+
+        public String reason() {
+            return reason;
+        }
+    }
+
+    /**
+     * The outcome of {@link #checkUpload}: the type the file is stored as, or why it is refused.
+     *
+     * @param type    the MIME type of an accepted file; null when refused
+     * @param refusal why the file is refused; null when accepted
+     */
+    public record Verdict(String type, Refusal refusal) {
+        static Verdict accepted(String type) {
+            return new Verdict(type, null);
+        }
+
+        static Verdict refused(Refusal refusal) {
+            return new Verdict(null, refusal);
+        }
+    }
+
+    /**
+     * Whether an uploaded file passes a field whose allowed types are given: its content and its last extension must
+     * both match them. {@value #ANY_FILE} lets every file through. Otherwise:
+     * <ol>
+     * <li>The name must end with an extension of an allowed type — Tika's list, the one the browser receives — or with
+     * an extension whose type a wildcard allows. The case does not count. These types are the kinds the name may
+     * stand for.</li>
+     * <li>The type is detected from the content alone, the name giving no hint, so a name never overrides a content
+     * Tika knows: a PDF named {@code test.pdf.exe} fails the first step, random bytes named {@code test.exe.pdf} this
+     * one.</li>
+     * <li>The content passes when its type is the family of a kind the name stands for: a zip or OLE2 container for
+     * docx, xlsx, doc and xls, Matroska for webm and mkv, QuickTime for some mp4, plain text for csv. The content gives
+     * the family, the name the kind, as Tika's registry declares it. The file is stored as the kind.</li>
+     * <li>Otherwise the content passes when its type is allowed, or is the codec of a listed audio or video container
+     * ({@link #permitsFile}). The file is stored as the content's type.</li>
+     * <li>Content with no known signature, {@code application/octet-stream}, passes only for a kind that has no
+     * signature and no family in Tika's registry: its extension is the only thing that can tell it. Plain text and
+     * CSV are not such kinds: Tika recognises text, so random bytes named {@code .txt} or {@code .csv} are
+     * refused.</li>
+     * </ol>
+     *
+     * @param data     the file's content
+     * @param fileName the file's name, whose last extension is read
+     * @param allowed  what the field accepts ({@link #forField})
+     */
+    public static Verdict checkUpload(byte[] data, String fileName, Set<String> allowed) {
+        if (allowed.isEmpty()) {
+            return Verdict.refused(Refusal.NO_TYPE);
+        }
+        if (allowed.contains(ANY_FILE)) {
+            return Verdict.accepted(TIKA.detect(data, fileName));
+        }
+        Set<String> kinds = kindsOfName(fileName, allowed);
+        if (kinds.isEmpty()) {
+            return Verdict.refused(Refusal.EXTENSION);
+        }
+        String content = TIKA.detect(data);
+        if (UNKNOWN.equals(content)) {
+            return kinds.stream().filter(AllowedTypes::hasNoSignature).findFirst()
+                    .map(Verdict::accepted).orElse(Verdict.refused(Refusal.UNKNOWN_CONTENT));
+        }
+        // the kind first: plain text named .csv is stored as text/csv, as the name-aware detection stored it
+        Optional<String> kind = kinds.stream().filter(each -> isFamilyOf(content, each)).findFirst();
+        if (kind.isPresent()) {
+            return Verdict.accepted(kind.get());
+        }
+        if (permits(content, allowed) || kinds.stream().anyMatch(each -> isCodecOf(content, each, allowed))) {
+            return Verdict.accepted(content);
+        }
+        return Verdict.refused(Refusal.CONTENT);
+    }
+
+    /**
+     * The allowed types a file's name may stand for: those with an extension the name ends with, compared without
+     * case, and the type of its last extension when a wildcard allows it. Empty for a name with no extension.
+     */
+    static Set<String> kindsOfName(String fileName, Set<String> allowed) {
+        Set<String> kinds = new LinkedHashSet<>();
+        String name = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
+        int dot = name.lastIndexOf('.');
+        if (dot < 0 || dot == name.length() - 1) {
+            return kinds;
+        }
+        for (String type : allowed) {
+            if (extensionsOf(type).stream().anyMatch(name::endsWith)) {
+                kinds.add(type);
+            }
+        }
+        String named = TIKA.detect("file" + name.substring(dot));
+        if (!UNKNOWN.equals(named) && permits(named, allowed)) {
+            kinds.add(named);
+        }
+        return kinds;
+    }
+
+    /** Tika's extensions of a type, lower-cased, with their dot; none for a wildcard or a type Tika does not know. */
+    private static Set<String> extensionsOf(String type) {
+        if (type.endsWith("/*")) {
+            return Set.of();
+        }
+        try {
+            MimeType mime = MIME_TYPES.getRegisteredMimeType(type);
+            if (mime == null) {
+                return Set.of();
+            }
+            Set<String> extensions = new LinkedHashSet<>();
+            mime.getExtensions().forEach(extension -> extensions.add(extension.toLowerCase(Locale.ROOT)));
+            return extensions;
+        } catch (MimeTypeException e) {
+            return Set.of();
+        }
+    }
+
+    /** Whether a detected content type is a family the kind belongs to, as Tika's registry declares it. */
+    private static boolean isFamilyOf(String content, String kind) {
+        MediaType family = MediaType.parse(content);
+        MediaType type = MediaType.parse(kind);
+        return family != null && type != null && REGISTRY.isSpecializationOf(type, family);
+    }
+
+    /**
+     * Whether Tika can recognise neither a type nor a family of it from content: no magic of its own, and no parent
+     * but {@code application/octet-stream}. Plain text has a detector, CSV has plain text for its family.
+     */
+    static boolean hasNoSignature(String kind) {
+        try {
+            MimeType mime = MIME_TYPES.getRegisteredMimeType(kind);
+            MediaType parent = REGISTRY.getSupertype(MediaType.parse(kind));
+            return mime != null && !mime.hasMagic() && (parent == null || MediaType.OCTET_STREAM.equals(parent));
+        } catch (MimeTypeException e) {
+            return false;
+        }
     }
 
     private static boolean isMedia(String type) {
