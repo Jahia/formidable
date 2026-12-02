@@ -326,7 +326,7 @@ class FormSubmissionPipeline {
         }
     }
 
-    private void guardContentLength(HttpServletRequest req) throws SubmissionException {
+    void guardContentLength(HttpServletRequest req) throws SubmissionException {
         long contentLength = req.getContentLengthLong();
         // Early-reject optimization only: chunked requests legitimately report -1 here.
         // The definitive request-size enforcement still happens later in FormDataParser
@@ -432,7 +432,7 @@ class FormSubmissionPipeline {
         }
     }
 
-    private void collectFormFieldInfo() throws SubmissionException {
+    void collectFormFieldInfo() throws SubmissionException {
         try {
             fieldMetadata = fieldMetadataCollector.collect(formId, locale);
         } catch (RepositoryException e) {
@@ -442,7 +442,7 @@ class FormSubmissionPipeline {
         }
     }
 
-    private void parseMultipart(HttpServletRequest req) throws SubmissionException {
+    void parseMultipart(HttpServletRequest req) throws SubmissionException {
         try {
             parsed = multipartParser.parse(req, uploads, fieldMetadata.toParserMetadata());
         } catch (FormDataParser.ParseException e) {

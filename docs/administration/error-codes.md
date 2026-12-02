@@ -37,10 +37,13 @@ upload refusal are `FMDB-003`, `FMDB-019`, `FMDB-020`, `FMDB-021`, and `FMDB-010
   "upload": { "field": "document", "fileName": "report.pdf", "maxBytes": 10485760 } }
 ```
 
-- `field`: the name of the file field. The `field` key is absent for a refusal of the whole request (`FMDB-003`,
-  `FMDB-021`).
-- `fileName`: the name of the file as the visitor sent it, without a directory. The `fileName` key is present for
-  `FMDB-019` and for a file type refused with `FMDB-010`. The browser must show the name as text, never as HTML.
+- `field`: the name of the field whose part is refused, a file field, or a text field for a text value over
+  `uploadMaxFileSizeBytes`. The `field` key is absent for a refusal of the whole request (`FMDB-003`, `FMDB-021`),
+  and for a part of a field that the form does not declare.
+- `fileName`: the name of the file as the visitor sent it, without a directory. The `fileName` key is present for a
+  file refused with `FMDB-019` and for a file type refused with `FMDB-010`. It is absent for a text value, for a
+  part of an undeclared field, and for a name that holds a character that a file name cannot hold, such as NUL. The
+  browser must show the name as text, never as HTML.
 - `maxBytes`: the size limit in bytes, for `FMDB-003` and `FMDB-019`.
 - `maxFiles`: the count limit, for `FMDB-020` and `FMDB-021`.
 
@@ -70,7 +73,7 @@ Detailed reasons are written to server logs only and are never exposed to the ca
 | `FMDB-016` | 429 | The field-action pre-check endpoint (`/modules/formidable-engine/field-action`) refused the call: this client address exceeded `fieldActionRateLimitPerMinute` |
 | `FMDB-017` | 422 | One field carrying blocking field actions holds more answers to judge than `fieldActionMaxValuesPerField` — repeats of one answer count once. Each answer may cost a provider call, so the submission is refused before any action runs. The body carries a `messages` array naming the field, as `FMDB-015` does; the form island anchors it under the field and keeps the form's global error message with the code |
 | `FMDB-018` | 503 | The form holds its uploads in quarantine, the submission carries a file, and the platform cannot hold it. Either no module that holds the uploads is installed, and no action ran; or the module `formidable-quarantine` is installed, the site of the form does not have it, and no other hold ranks below it, and no action ran (enable the module on the site); or that module failed to store the submission, and the actions on submission ran. The server log names which. The client shows the error message of the form |
-| `FMDB-019` | 413 | One part of the request, usually a file, is larger than `uploadMaxFileSizeBytes`. The server stops reading it at the limit. The `upload` object gives `field`, `fileName` and `maxBytes` |
+| `FMDB-019` | 413 | One part of the request, usually a file, is larger than `uploadMaxFileSizeBytes`. The server stops reading it at the limit. The `upload` object gives `maxBytes`, and `field` and `fileName` when they apply (see above) |
 | `FMDB-020` | 400 | One file field carries more files than its own limit. The code is declared for the limit per field, which a later version adds; no server of this version answers it yet. The `upload` object gives `field` and `maxFiles` |
 | `FMDB-021` | 400 | The request carries more files than `uploadMaxFileCount`, all file fields together. A file field left empty counts no file. The server refuses the file after the limit before it reads its content. The `upload` object gives `maxFiles` |
 | `FMDB-014` | 503 | Platform is in read-only maintenance mode and the form is presumed to write to the repository: it holds its uploads in quarantine (`fmdbmix:quarantine`), whatever its actions, or it has at least one action whose node type does not carry `fmdbmix:readOnlyCompatibleAction`. Also returned when an action execution hits the repository's own read-only rejection. The client shows a maintenance message instead of a technical error |

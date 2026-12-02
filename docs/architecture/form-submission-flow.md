@@ -508,7 +508,12 @@ commons-fileupload reports a size limit as the cause of an `IOException` that th
 the exception itself when the iterator moves to the next part. The parser reads the cause in both places. An
 upload refusal carries the field, the file name as sent and the limit, which the servlet writes as the `upload`
 object of the answer ([Formidable Error Codes](../administration/error-codes.md)). The log line names the field
-and the limit, never the file name.
+and the limit, never the file name. A part that declares its own size over the limit is refused before the field
+whitelist runs, so the refusal names its field only when the form declares it.
+
+A failure of the server itself while it reads a part, such as a runtime error of a library, is no parse failure:
+the servlet answers `FMDB-500` and logs its stack trace. A file name that commons-fileupload refuses, such as one
+that holds a NUL character, stays a broken stream (`FMDB-007`).
 
 ---
 
@@ -550,10 +555,10 @@ All file parts pass through `FormDataParser` which enforces the following contro
 |---|---|---|
 | 1 | Total request size limit | `upload.setSizeMax()`, read while the body streams; `FMDB-003` |
 | 2 | Field whitelist | Undeclared fields skipped before any read |
-| 3 | File count limit (CVE-2023-24998) | Each file part with a name in a declared file field is counted before its content is read, in total and per field; past `uploadMaxFileCount`, `FMDB-021`. `upload.setFileCountMax()` is not used: commons-fileupload 1.6.0 reads it in `parseRequest` only, never in the streaming API |
+| 3 | File count limit (CVE-2023-24998) | Each file part with a name in a declared file field is counted before its content is read, in total and per field; a part with no name counts once read, when it holds a byte; past `uploadMaxFileCount`, `FMDB-021`. `upload.setFileCountMax()` is not used: commons-fileupload 1.6.0 reads it in `parseRequest` only, never in the streaming API |
 | 4 | Per-part size limit | `upload.setFileSizeMax()`, read while the part streams; `FMDB-019` |
 | 5 | Filename sanitisation | Filename normalized with Jahia's standard JCR node-name escaping rules; blank results fall back to `upload` |
-| 6 | MIME type detection | Apache Tika content-only detection, `Tika.detect(byte[])`: the client-supplied `Content-Type` and the file name give no hint |
+| 6 | MIME type detection | Apache Tika content-only detection, `Tika.detect(byte[])`: the client-supplied `Content-Type` and the file name give no hint. A field whose types hold `*/*` skips the check of step 7, and its file is stored with the type that Tika reads from the content and the name together |
 | 7 | Allowed types | `AllowedTypes.forField`: the field's `accept` values restricted to the configuration's `uploadAllowedTypes` (a value no longer listed is dropped; the warning naming it comes from the field's view, which names the node), or the whole list when the field declares none; an empty result refuses every file. The check then requires both halves. The name must end with an extension of an allowed type (Tika's list, the one the browser receives, without case), or with an extension whose type a wildcard allows. The content must be an allowed type, or the codec of a listed audio or video container (an Ogg video, detected `video/theora`, where `video/ogg` is listed), or the family of the type the extension names (an OOXML container named `.docx`, plain text named `.csv`). Content with no known signature is refused, unless the extension names a type with neither signature nor family in Tika's registry. `*/*` skips the check. Rejections at this step are validation failures (`FMDB-010`), with the field and the file name in the answer ([Allowed file types](../administration/configuration.md#allowed-file-types)) |
 
 **One table of file types: Apache Tika's.** The same registry that detects a file's real type (step 6)
@@ -608,8 +613,7 @@ Content-only detection is less precise for some formats, and the extension gives
 | A doc or an xls | `application/x-tika-msoffice` | The Word or Excel type |
 
 The check takes the kind from the extension only when Tika's registry declares it a specialization of the
-detected family. The file is then stored with the MIME type of the kind, which is the type that the name-aware
-detection stored.
+detected family. The file is then stored with the MIME type of the kind.
 
 ### Uploaded file lifecycle and temporary-file handling
 

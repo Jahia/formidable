@@ -14,6 +14,13 @@ import org.json.JSONObject;
  */
 public record UploadRefusal(String field, String fileName, long maxBytes, int maxFiles) {
 
+    public UploadRefusal {
+        if (maxBytes < -1 || maxFiles < -1 || (maxBytes >= 0 && maxFiles >= 0)) {
+            throw new IllegalArgumentException("One limit at most, each -1 or more: maxBytes=" + maxBytes
+                    + ", maxFiles=" + maxFiles);
+        }
+    }
+
     /** A file over its size limit. */
     static UploadRefusal fileTooLarge(String field, String fileName, long maxBytes) {
         return new UploadRefusal(field, fileName, maxBytes, -1);

@@ -150,10 +150,12 @@ public final class AllowedTypes {
      * macro-enabled document a kind of {@code application/zip} —, so every other type is matched exactly. The name's
      * type must be listed itself, not through a wildcard, and share the detected type's top-level type.
      *
-     * @param detected the type Tika detected from the file's content and name
+     * {@link #checkUpload} applies the same codec rule to the kinds of a name; this form of it keeps its tests.
+     *
+     * @param detected the type Tika detected from the file's content
      * @param fileName the file's name, whose extension says what the visitor meant to send
      */
-    public static boolean permitsFile(String detected, String fileName, Set<String> allowed) {
+    static boolean permitsFile(String detected, String fileName, Set<String> allowed) {
         if (permits(detected, allowed)) {
             return true;
         }
@@ -197,6 +199,12 @@ public final class AllowedTypes {
      * @param refusal why the file is refused; null when accepted
      */
     public record Verdict(String type, Refusal refusal) {
+        public Verdict {
+            if ((type == null) == (refusal == null)) {
+                throw new IllegalArgumentException("A verdict is a type or a refusal: type=" + type + ", refusal=" + refusal);
+            }
+        }
+
         static Verdict accepted(String type) {
             return new Verdict(type, null);
         }
@@ -220,7 +228,7 @@ public final class AllowedTypes {
      * docx, xlsx, doc and xls, Matroska for webm and mkv, QuickTime for some mp4, plain text for csv. The content gives
      * the family, the name the kind, as Tika's registry declares it. The file is stored as the kind.</li>
      * <li>Otherwise the content passes when its type is allowed, or is the codec of a listed audio or video container
-     * ({@link #permitsFile}). The file is stored as the content's type.</li>
+     * ({@link #isCodecOf}). The file is stored as the content's type.</li>
      * <li>Content with no known signature, {@code application/octet-stream}, passes only for a kind that has no
      * signature and no family in Tika's registry: its extension is the only thing that can tell it. Plain text and
      * CSV are not such kinds: Tika recognises text, so random bytes named {@code .txt} or {@code .csv} are
@@ -247,7 +255,7 @@ public final class AllowedTypes {
             return kinds.stream().filter(AllowedTypes::hasNoSignature).findFirst()
                     .map(Verdict::accepted).orElse(Verdict.refused(Refusal.UNKNOWN_CONTENT));
         }
-        // the kind first: plain text named .csv is stored as text/csv, as the name-aware detection stored it
+        // the kind first: plain text named .csv is stored as text/csv
         Optional<String> kind = kinds.stream().filter(each -> isFamilyOf(content, each)).findFirst();
         if (kind.isPresent()) {
             return Verdict.accepted(kind.get());

@@ -97,6 +97,23 @@ class UploadsConfigServiceTest {
     }
 
     @Test
+    void theStartLogPrintsTheLimitsInBytes() {
+        // Verifies the start line under 1 MB, which a division into megabytes printed as 0MB.
+        PrintStream previous = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+        try {
+            activated(Map.of("uploadMaxFileSizeBytes", 524_288L, "uploadMaxRequestSizeBytes", 786_432L, "uploadMaxFileCount", 4));
+        } finally {
+            System.setErr(previous);
+        }
+
+        String logged = captured.toString(StandardCharsets.UTF_8);
+        assertTrue(logged.contains("UploadsConfigService configured: uploadMaxFileSizeBytes=524288, "
+                + "uploadMaxRequestSizeBytes=786432, uploadMaxFileCount=4, "), logged);
+    }
+
+    @Test
     void theQuarantineIsNotMandatoryUnlessTheOperatorSaysSo() {
         // Verifies the operator setting uploadsRequireQuarantine: off by default, so that a platform that does not
         // set it keeps its behaviour, and read as it is written.

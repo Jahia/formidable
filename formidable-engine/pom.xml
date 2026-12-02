@@ -144,10 +144,10 @@
         <!--
           Tika 3.x is embedded on purpose instead of using Jahia's platform-provided Tika line.
           Rationale:
-          - the upload validator relies on Tika's filename-aware detection (detect(data, name)):
-            the content still wins over the extension hint, so a mislabeled payload (HTML named
-            .csv, SVG named .csv) is detected by its bytes — the hint only disambiguates formats
-            content-only detection reports too generically (CSV, Matroska/WebM containers)
+          - the upload validator detects the type from the content alone (detect(data)) and reads
+            the last extension apart: a format that content-only detection reports as its family
+            (CSV as plain text, WebM as Matroska, docx as an OOXML zip) takes its kind from the
+            extension, within the families that Tika's registry declares
           - this module was validated against Tika 3.x detection behavior for that use case
           - OSGi isolates the embedded Tika jar from the platform-provided Tika packages
           Platform-provided libraries that Tika can reuse must stay explicit in this pom.

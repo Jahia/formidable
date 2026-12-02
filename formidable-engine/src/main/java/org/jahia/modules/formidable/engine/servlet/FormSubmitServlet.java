@@ -352,12 +352,12 @@ public class FormSubmitServlet extends HttpServlet {
             ex.messages().forEach(message -> messages.put(message.toJson()));
             body.put("messages", messages);
         }
-        // an upload refusal names the field, the file as sent and the limit, for the browser to explain it
         if (ex != null && ex.upload() != null) {
             body.put("upload", ex.upload().toJson());
         }
         resp.setStatus(status);
         resp.setContentType("application/json");
+        resp.setHeader("X-Content-Type-Options", "nosniff");
         resp.setCharacterEncoding(StandardCharsets.UTF_8.name());
         resp.getWriter().write(body.toString());
     }

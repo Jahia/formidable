@@ -10,10 +10,12 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AllowedTypesTest {
@@ -194,10 +196,16 @@ class AllowedTypesTest {
     }
 
     @Test
+    void aVerdictIsEitherATypeOrARefusal() {
+        assertThrows(IllegalArgumentException.class, () -> new AllowedTypes.Verdict(null, null));
+        assertThrows(IllegalArgumentException.class, () -> new AllowedTypes.Verdict("text/plain", AllowedTypes.Refusal.CONTENT));
+    }
+
+    @Test
     void anyFileStillLetsEveryUploadThrough() {
         // Verifies */* is untouched by the check: any content under any name, stored as Tika reads it with the name.
         byte[] random = new byte[512];
-        new java.util.Random(7).nextBytes(random);
+        new Random(7).nextBytes(random);
 
         assertEquals(AllowedTypes.Verdict.accepted("application/x-dosexec"),
                 AllowedTypes.checkUpload(random, "tool.exe", Set.of("*/*")));
@@ -214,7 +222,7 @@ class AllowedTypesTest {
         }
         assertTrue(AllowedTypes.hasNoSignature("application/onenote"));
         byte[] random = new byte[512];
-        new java.util.Random(7).nextBytes(random);
+        new Random(7).nextBytes(random);
         assertEquals(AllowedTypes.Verdict.accepted("application/onenote"),
                 AllowedTypes.checkUpload(random, "notes.onetmp", Set.of("application/onenote")));
         assertEquals(AllowedTypes.Refusal.UNKNOWN_CONTENT,
