@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -193,6 +195,23 @@ class AllowedTypesTest {
         assertEquals(AllowedTypes.Refusal.EXTENSION, AllowedTypes.checkUpload(png, "photo.png.", Set.of("image/png")).refusal());
         assertEquals(AllowedTypes.Refusal.NO_TYPE, AllowedTypes.checkUpload(png, "photo.png", Set.of()).refusal());
         assertEquals(Set.of("image/png"), AllowedTypes.kindsOfName("archive.tar.PNG", Set.of("image/png", "application/pdf")));
+    }
+
+    @Test
+    void theFamilyRuleHoldsForEveryKindOfTheRegistry() throws Exception {
+        // Verifies what the configuration guide states: plain text passes as any text type its extension names, and a
+        // plain zip as an OpenDocument file.
+        byte[] text = "hello".getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream zipped = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(zipped)) {
+            zip.putNextEntry(new ZipEntry("a.txt"));
+            zip.write(text);
+            zip.closeEntry();
+        }
+        String odt = "application/vnd.oasis.opendocument.text";
+
+        assertEquals(AllowedTypes.Verdict.accepted("text/html"), AllowedTypes.checkUpload(text, "page.html", Set.of("text/html")));
+        assertEquals(AllowedTypes.Verdict.accepted(odt), AllowedTypes.checkUpload(zipped.toByteArray(), "report.odt", Set.of(odt)));
     }
 
     @Test

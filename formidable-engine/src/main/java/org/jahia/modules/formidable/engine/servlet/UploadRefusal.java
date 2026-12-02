@@ -7,10 +7,11 @@ import org.json.JSONObject;
  * field, the file name as the visitor sent it, and the limit that was broken. Only the parts that apply are written.
  * Never a value of another field.
  *
- * @param field    the file field's name; null when the refusal is the whole request's
+ * @param field    the declared field whose part is refused, a file or a text field; null for a refusal of the whole
+ *                 request, or for a part of a field the form does not declare
  * @param fileName the file's name as sent, without a directory; null when no one file is at fault
- * @param maxBytes the size limit in bytes; -1 when the limit is a count
- * @param maxFiles the count limit; -1 when the limit is a size
+ * @param maxBytes the size limit in bytes; -1 when the limit is a count, or for a type refusal
+ * @param maxFiles the count limit; -1 when the limit is a size, or for a type refusal
  */
 public record UploadRefusal(String field, String fileName, long maxBytes, int maxFiles) {
 

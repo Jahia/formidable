@@ -25,7 +25,7 @@ final class SubmissionException extends Exception {
         this(errorCode, internalMessage, -1, -1, null);
     }
 
-    /** An upload refusal: the code, and the field, file and limit the response names. */
+    /** A parse failure: the code, its cause, and what an upload refusal names for the browser, null for any other. */
     SubmissionException(ErrorCode errorCode, String internalMessage, UploadRefusal upload, Throwable cause) {
         super(internalMessage, cause);
         this.errorCode = errorCode;

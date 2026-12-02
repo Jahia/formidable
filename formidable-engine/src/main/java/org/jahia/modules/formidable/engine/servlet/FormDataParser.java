@@ -373,13 +373,13 @@ public class FormDataParser {
         } catch (FileUploadException | IOException e) {
             throw readFailure(e, null, fieldMetadata, config);
         } catch (InvalidFileNameException e) {
-            throw new ParseException(BROKEN_STREAM, ParseException.FailureType.TECHNICAL, e);
+            throw brokenStream(e);
         }
 
         return new ParseResult(parameters, files);
     }
 
-    /** A call to the iterator of commons-fileupload, which reads the headers of the next part. */
+    /** A call to commons-fileupload that reads the multipart stream: creating the iterator, or moving it to a part. */
     @FunctionalInterface
     private interface StreamStep<T> {
         T run() throws FileUploadException, IOException;
@@ -393,8 +393,14 @@ public class FormDataParser {
         try {
             return step.run();
         } catch (RuntimeException e) {
-            throw new ParseException(BROKEN_STREAM, ParseException.FailureType.TECHNICAL, e);
+            throw brokenStream(e);
         }
+    }
+
+    /** A broken stream that the client sent; the message names the kind of failure, which the log keeps. */
+    private static ParseException brokenStream(RuntimeException failure) {
+        return new ParseException(BROKEN_STREAM + " (" + failure.getClass().getSimpleName() + ")",
+                ParseException.FailureType.TECHNICAL, failure);
     }
 
     /** What one part is read against: the form's fields, the limits, the files counted so far, the name sanitiser. */

@@ -37,10 +37,14 @@ import static org.mockito.Mockito.when;
 class UploadRefusalResponseTest {
 
     private static final String DOCUMENT = "document";
+    private static final String ATTACHMENTS = "attachments";
+    private static final String UPLOAD = "upload";
+    private static final String ERROR_CODE = "errorCode";
+    private static final String FMDB_003 = ErrorCode.FMDB_003.code();
     private static final long FILE_LIMIT = 1024;
     private static final long REQUEST_LIMIT = 8192;
     private static final FormFieldMetadataCollector.Result FORM = new FormFieldMetadataCollector.Result(
-            Map.of(DOCUMENT, UploadBodies.fileField(), "attachments", UploadBodies.fileField()),
+            Map.of(DOCUMENT, UploadBodies.fileField(), ATTACHMENTS, UploadBodies.fileField()),
             Map.of(), Map.of(), Map.of());
 
     private record Answer(int status, JSONObject body) {
@@ -108,13 +112,13 @@ class UploadRefusalResponseTest {
                                 UploadBodies.text((int) FILE_LIMIT + 1)).end()),
                         413, "FMDB-019", "{\"field\":\"document\",\"fileName\":\"over.txt\",\"maxBytes\":1024}"),
                 new Case("a declared request over the request limit", wideFiles, UploadBodies.declared(overRequest),
-                        413, "FMDB-003", "{\"maxBytes\":8192}"),
+                        413, FMDB_003, "{\"maxBytes\":8192}"),
                 new Case("a chunked request over the request limit", wideFiles, UploadBodies.chunked(overRequest),
-                        413, "FMDB-003", "{\"maxBytes\":8192}"),
+                        413, FMDB_003, "{\"maxBytes\":8192}"),
                 new Case("three files where two are allowed", limits,
                         UploadBodies.declared(UploadBodies.body()
-                                .file("attachments", "a.txt", UploadBodies.text(10))
-                                .file("attachments", "b.txt", UploadBodies.text(10))
+                                .file(ATTACHMENTS, "a.txt", UploadBodies.text(10))
+                                .file(ATTACHMENTS, "b.txt", UploadBodies.text(10))
                                 .file(DOCUMENT, "c.txt", UploadBodies.text(10)).end()),
                         400, "FMDB-021", "{\"maxFiles\":2}"),
                 new Case("a PDF named test.pdf.exe", limits,
@@ -131,11 +135,11 @@ class UploadRefusalResponseTest {
 
             assertEquals(each.status(), answer.status());
             assertFalse(answer.body().getBoolean("success"));
-            assertEquals(each.code(), answer.body().getString("errorCode"));
+            assertEquals(each.code(), answer.body().getString(ERROR_CODE));
             if (each.upload() == null) {
-                assertFalse(answer.body().has("upload"));
+                assertFalse(answer.body().has(UPLOAD));
             } else {
-                assertEquals(new JSONObject(each.upload()).toMap(), answer.body().getJSONObject("upload").toMap());
+                assertEquals(new JSONObject(each.upload()).toMap(), answer.body().getJSONObject(UPLOAD).toMap());
             }
         }));
     }
@@ -148,14 +152,14 @@ class UploadRefusalResponseTest {
         FormSubmitServlet servlet = servlet(limits, (request, uploads, metadata) -> {
             throw new FormDataParser.ParseException("Field 'attachments' carries more than 3 files.",
                     FormDataParser.ParseException.FailureType.TOO_MANY_FILES_IN_FIELD,
-                    UploadRefusal.tooManyFiles("attachments", 3));
+                    UploadRefusal.tooManyFiles(ATTACHMENTS, 3));
         });
 
         Answer answer = post(servlet, UploadBodies.declared(UploadBodies.body().text("x", "y").end()));
 
         assertEquals(400, answer.status());
-        assertEquals("FMDB-020", answer.body().getString("errorCode"));
-        assertEquals(Map.of("field", "attachments", "maxFiles", 3), answer.body().getJSONObject("upload").toMap());
+        assertEquals("FMDB-020", answer.body().getString(ERROR_CODE));
+        assertEquals(Map.of("field", ATTACHMENTS, "maxFiles", 3), answer.body().getJSONObject(UPLOAD).toMap());
     }
 
     @Test
@@ -170,13 +174,13 @@ class UploadRefusalResponseTest {
         Answer answer = post(servlet, UploadBodies.declared(overRequest));
 
         assertEquals(413, answer.status());
-        assertEquals("FMDB-003", answer.body().getString("errorCode"));
-        assertEquals(Map.of("maxBytes", (int) REQUEST_LIMIT), answer.body().getJSONObject("upload").toMap());
+        assertEquals(FMDB_003, answer.body().getString(ERROR_CODE));
+        assertEquals(Map.of("maxBytes", (int) REQUEST_LIMIT), answer.body().getJSONObject(UPLOAD).toMap());
     }
 
     @Test
     void anEnricherCannotWriteTheUploadKey() {
-        assertTrue(FormSubmitServlet.RESERVED_KEYS.contains("upload"));
+        assertTrue(FormSubmitServlet.RESERVED_KEYS.contains(UPLOAD));
     }
 
     @Test

@@ -58,13 +58,12 @@ final class UploadBodies {
         private final ByteArrayOutputStream out = new ByteArrayOutputStream();
 
         Body text(String name, String value) {
-            write("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n");
+            write(partHeader(name) + "\r\n\r\n" + value + "\r\n");
             return this;
         }
 
         Body file(String field, String fileName, byte[] data) {
-            write("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + field + "\"; filename=\"" + fileName
-                    + "\"\r\nContent-Type: application/octet-stream\r\n\r\n");
+            write(fileHeader(field, fileName) + "\r\n\r\n");
             out.writeBytes(data);
             write("\r\n");
             return this;
@@ -72,8 +71,7 @@ final class UploadBodies {
 
         /** A file part whose own Content-Length header declares its size, which commons-fileupload checks first. */
         Body fileDeclaringItsSize(String field, String fileName, byte[] data) {
-            write("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + field + "\"; filename=\"" + fileName
-                    + "\"\r\nContent-Type: application/octet-stream\r\nContent-Length: " + data.length + "\r\n\r\n");
+            write(fileHeader(field, fileName) + "\r\nContent-Length: " + data.length + "\r\n\r\n");
             out.writeBytes(data);
             write("\r\n");
             return this;
@@ -81,9 +79,17 @@ final class UploadBodies {
 
         /** A part of the given type with no boundary of its own: a multipart/mixed part the library cannot split. */
         Body partOfType(String field, String contentType) {
-            write("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + field + "\"\r\nContent-Type: "
-                    + contentType + "\r\n\r\nx\r\n");
+            write(partHeader(field) + "\r\nContent-Type: " + contentType + "\r\n\r\nx\r\n");
             return this;
+        }
+
+        /** The boundary and the disposition of a part, up to its name. */
+        private static String partHeader(String field) {
+            return "--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + field + "\"";
+        }
+
+        private static String fileHeader(String field, String fileName) {
+            return partHeader(field) + "; filename=\"" + fileName + "\"\r\nContent-Type: application/octet-stream";
         }
 
         /** The body with its closing boundary. */

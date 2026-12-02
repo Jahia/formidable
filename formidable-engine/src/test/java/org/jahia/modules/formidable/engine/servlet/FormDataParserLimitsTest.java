@@ -27,12 +27,14 @@ import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 class FormDataParserLimitsTest {
 
     private static final String DOCUMENT = "document";
+    private static final String ATTACHMENTS = "attachments";
+    private static final String FULL_NAME = "fullName";
     private static final long FILE_LIMIT = 1024;
     private static final long REQUEST_LIMIT = 8192;
     private static final FormDataParser.FieldMetadata FORM = new FormDataParser.FieldMetadata(Map.of(
             DOCUMENT, UploadBodies.fileField(),
-            "attachments", UploadBodies.fileField(),
-            "fullName", UploadBodies.textField()));
+            ATTACHMENTS, UploadBodies.fileField(),
+            FULL_NAME, UploadBodies.textField()));
 
     /** Parses with a plain sanitiser: Jahia's JCRContentUtils needs a Jahia runtime to initialise. */
     static FormDataParser.ParseResult parse(HttpServletRequest req, UploadsConfigService config) throws Exception {
@@ -61,7 +63,7 @@ class FormDataParserLimitsTest {
     void aFileOneByteOverTheLimitIsRefusedAsTooLarge() throws Exception {
         // Verifies the cause is unwrapped: commons-fileupload throws the size error inside an IOException of the part's
         // stream, which used to be read as a broken stream (FMDB-007).
-        byte[] body = UploadBodies.body().text("fullName", "Ada")
+        byte[] body = UploadBodies.body().text(FULL_NAME, "Ada")
                 .file(DOCUMENT, "C:\\Users\\ada\\over.txt", UploadBodies.text((int) FILE_LIMIT + 1)).end();
 
         FormDataParser.ParseException error = refusal(UploadBodies.declared(body), textLimits(10));
@@ -101,8 +103,8 @@ class FormDataParserLimitsTest {
         // to take any number of files. Here two files pass a limit of two, and a third one in another field does not.
         UploadsConfigService config = textLimits(2);
         UploadBodies.Body two = UploadBodies.body()
-                .file("attachments", "a.txt", UploadBodies.text(10))
-                .file("attachments", "b.txt", UploadBodies.text(10));
+                .file(ATTACHMENTS, "a.txt", UploadBodies.text(10))
+                .file(ATTACHMENTS, "b.txt", UploadBodies.text(10));
 
         // The third file is of a refused type: read, it would get FMDB-010, so the count must come first.
         FormDataParser.ParseException error = refusal(
@@ -169,12 +171,12 @@ class FormDataParserLimitsTest {
 
     @Test
     void aTextValueOverTheLimitIsNamedWithoutAFileName() throws Exception {
-        byte[] body = UploadBodies.body().text("fullName", "a".repeat((int) FILE_LIMIT + 1)).end();
+        byte[] body = UploadBodies.body().text(FULL_NAME, "a".repeat((int) FILE_LIMIT + 1)).end();
 
         FormDataParser.ParseException error = refusal(UploadBodies.declared(body), textLimits(10));
 
         assertEquals(FormDataParser.ParseException.FailureType.FILE_TOO_LARGE, error.failureType());
-        assertEquals(UploadRefusal.fileTooLarge("fullName", null, FILE_LIMIT), error.upload());
+        assertEquals(UploadRefusal.fileTooLarge(FULL_NAME, null, FILE_LIMIT), error.upload());
     }
 
     @Test
@@ -196,6 +198,7 @@ class FormDataParserLimitsTest {
         FormDataParser.ParseException error = refusal(UploadBodies.declared(body), textLimits(10));
 
         assertEquals(FormDataParser.ParseException.FailureType.TECHNICAL, error.failureType());
+        assertTrue(error.getMessage().endsWith("(NullPointerException)"), "the log names the kind of failure: " + error.getMessage());
     }
 
     @Test
@@ -214,8 +217,8 @@ class FormDataParserLimitsTest {
     void anEmptyFileInputIsNoFileForTheCount() throws Exception {
         // Verifies what a browser sends for a file field left empty, a part with a blank name: not a file.
         byte[] body = UploadBodies.body()
-                .file("attachments", "a.txt", UploadBodies.text(10))
-                .file("attachments", "b.txt", UploadBodies.text(10))
+                .file(ATTACHMENTS, "a.txt", UploadBodies.text(10))
+                .file(ATTACHMENTS, "b.txt", UploadBodies.text(10))
                 .file(DOCUMENT, "", new byte[0]).end();
 
         FormDataParser.ParseResult result = parse(UploadBodies.declared(body), textLimits(2));
@@ -226,12 +229,12 @@ class FormDataParserLimitsTest {
     @Test
     void theCountIsKeptPerFieldToo() {
         FormDataParser.FileCounts counts = new FormDataParser.FileCounts();
-        counts.add("attachments");
-        counts.add("attachments");
+        counts.add(ATTACHMENTS);
+        counts.add(ATTACHMENTS);
         counts.add(DOCUMENT);
 
         assertEquals(3, counts.total());
-        assertEquals(2, counts.inField("attachments"));
+        assertEquals(2, counts.inField(ATTACHMENTS));
         assertEquals(1, counts.inField(DOCUMENT));
         assertEquals(0, counts.inField("other"));
     }

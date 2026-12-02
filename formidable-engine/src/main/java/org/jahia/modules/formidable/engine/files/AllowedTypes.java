@@ -222,8 +222,8 @@ public final class AllowedTypes {
      * an extension whose type a wildcard allows. The case does not count. These types are the kinds the name may
      * stand for.</li>
      * <li>The type is detected from the content alone, the name giving no hint, so a name never overrides a content
-     * Tika knows: a PDF named {@code test.pdf.exe} fails the first step, random bytes named {@code test.exe.pdf} this
-     * one.</li>
+     * Tika knows: a PDF named {@code test.pdf.exe} fails the first step, and random bytes named {@code test.exe.pdf}
+     * are read as {@code application/octet-stream}, which the last step refuses.</li>
      * <li>The content passes when its type is the family of a kind the name stands for: a zip or OLE2 container for
      * docx, xlsx, doc and xls, Matroska for webm and mkv, QuickTime for some mp4, plain text for csv. The content gives
      * the family, the name the kind, as Tika's registry declares it. The file is stored as the kind.</li>

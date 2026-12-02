@@ -8,7 +8,8 @@ engine's submit servlet answers `{"success": true}` on an accepted submission; a
 ## When it runs
 
 After the pipeline accepted the submission and **every action succeeded**. A rejected submission
-(`4xx`, `5xx`) is never enriched: its body carries `success: false` and the error code only. The
+(`4xx`, `5xx`) is never enriched: its body carries `success: false` and the error code, plus the action progress,
+the `messages` or the `upload` object when they apply ([Formidable Error Codes](../administration/error-codes.md)). The
 form island then dispatches a bubbling `formidable:submitted` DOM event on the `<form>` element,
 with `{formId, response, waitUntil}` as detail — `response` being the parsed body, your entries included —
 so a script that knows nothing of the island can act on your block. A listener that sends a request hands its

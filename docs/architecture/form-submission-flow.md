@@ -235,7 +235,7 @@ Once every action succeeded, the servlet asks the `SubmissionResponseEnricher` O
 `AcceptedSubmission` — the live form node, its site key, the locale and a snapshot of the validated
 parameters (declared, non-file fields) — and answers a map of top-level keys. An enricher never
 fails a submission: an exception is logged and its entries left out; the keys the servlet writes
-(`success`, `errorCode`, `actionsCompleted`, `actionsTotal`, `messages`, `redirect`, `userMessage`) cannot be
+(`success`, `errorCode`, `actionsCompleted`, `actionsTotal`, `messages`, `redirect`, `userMessage`, `upload`) cannot be
 overwritten; a rejected submission is never enriched. The jExperience module contributes its `jexperience` block
 this way. See [How to enrich the submission response](../extension/how-to-enrich-the-submission-response.md).
 
@@ -744,7 +744,7 @@ To add a new action type, see `AGENTS.md` → *Form action pipeline*.
 
 Failed submissions return `{ "success": false, "errorCode": "FMDB-XXX" }`, plus
 `actionsCompleted` / `actionsTotal` when the failure happened inside the action pipeline —
-the client shows that progress under the error message.
+the client shows that progress under the error message. An upload refusal also carries the `upload` object.
 Detailed reasons are written to server logs only. See `docs/administration/error-codes.md` for the full glossary.
 
 ---
