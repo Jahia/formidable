@@ -236,7 +236,7 @@ of one field land under one name, the system name of the field in the recreated 
 
 | Name | Responsibility |
 |---|---|
-| `formidable/forms` | The `fmdb:formidableFolder` and its `fmdb:formsFolder`, the folder of the forms of the site, created by the first import when the Forms entry has not created it yet. |
+| `formidable/forms` | The `fmdb:formidableFolder` and its `fmdb:formsFolder`, the folder of the forms of the site, which the engine's import puts on the site; the import of forms creates them only where they are missing. |
 | `<formName>` | A `fmdb:form` with `fmdbmix:importedForm`, named after the Forms form, or the next free name in the folder. [The forms](#the-forms-1) gives its content. |
 | `fields/<fieldName>` | One field per Forms field, named as [The system names](#the-system-names) says, with `fmdbmix:importedField`. A form with several steps holds one `fmdb:step` per `fcnt:step` under `fields`, and the fields of that step under it. |
 | `<entry>` | The `fmdb:formResults` of the new form, as the engine creates it (`FormResultsStore`): named after the form, or the next free name, `parentForm` set to the form, `buildingLang` from Forms, the ACL inheritance broken. It carries `fmdbmix:importedResults`. From iteration 2, the entry of a Forms form imported with the results-only choice has no `parentForm` (see [Results only](#results-only)). |

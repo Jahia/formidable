@@ -229,28 +229,7 @@
 	"formidable": {
 		"title": "Formidable",
 		"forms": {
-			"title": "Formulaires",
-			"new": "Nouveau formulaire",
-			"refresh": "Actualiser",
-			"createError": "Le formulaire n’a pas pu être créé",
-			"pagination": {
-				"itemsPerPage": "Lignes par page",
-				"of": "sur"
-			},
-			"empty": "Aucun formulaire",
-			"emptyDescription": "Créez un formulaire avec Nouveau formulaire : il s’ouvre dans le Page Builder, où vous ajoutez ses étapes et ses champs. Placez-le sur une page avec une Référence de formulaire.",
-			"columns": {
-				"name": "Nom",
-				"status": "Statut",
-				"lastModified": "Dernière modification"
-			},
-			"status": {
-				"PUBLISHED": "Publié",
-				"MODIFIED": "Modifié",
-				"NOT_PUBLISHED": "Non publié",
-				"UNPUBLISHED": "Dépublié",
-				"MARKED_FOR_DELETION": "Marqué pour suppression"
-			}
+			"title": "Formulaires"
 		},
 		"results": {
 			"title": "Résultats"

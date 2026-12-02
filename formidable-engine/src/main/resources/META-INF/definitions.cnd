@@ -379,15 +379,17 @@ orderable
  extends = fmdb:redirectAction
  - url (string) i18n indexed=no < '[hH][tT][tT][pP][sS]?://.*'
 
-// The forms of a site: /sites/<site>/formidable/forms. The Forms entry of the Formidable accordion of jContent
-// lists them, and creates both folders on first use; the Forms import writes there too. forms is not autocreated:
-// each writer adds it, as Jahia does not add an autocreated child on addNode. Both folders publish themselves when
-// created (jmix:autoPublish), so a form publishes on its own. A form is a fmdbmix:formRoot, which keeps the type
-// of the form, declared by formidable-elements, out of the engine's CND.
-[fmdb:formsFolder] > jnt:content, jmix:publication, jmix:lastPublished, jmix:autoPublish
+// The forms of a site: /sites/<site>/formidable/forms. The import of the engine (repository.xml) ships both folders,
+// and Jahia copies them into each site that has the module; jContent lists the forms in the Forms entry of the
+// Formidable accordion, and the Forms import writes there too. forms is not autocreated: each writer adds it, as
+// Jahia does not add an autocreated child on addNode. Both folders carry the title jContent shows (mix:title) and
+// hide jContent's cut and delete (jmix:hideDeleteAction). They are not jmix:autoPublish, on which jContent offers
+// Delete permanently: the publication of a form puts the folders in live with it. A form is a fmdbmix:formRoot,
+// which keeps the type of the form, declared by formidable-elements, out of the engine's CND.
+[fmdb:formsFolder] > jnt:content, mix:title, jmix:publication, jmix:lastPublished, jmix:hideDeleteAction
  + * (fmdbmix:formRoot)
 
-[fmdb:formidableFolder] > jnt:content, jmix:publication, jmix:lastPublished, jmix:autoPublish
+[fmdb:formidableFolder] > jnt:content, mix:title, jmix:publication, jmix:lastPublished, jmix:hideDeleteAction
  + forms (fmdb:formsFolder) = fmdb:formsFolder
 
 [fmdb:resultsFolder] > jnt:content, jmix:accessControlled

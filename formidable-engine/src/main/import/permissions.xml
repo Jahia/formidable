@@ -3,8 +3,8 @@
     The two entries of the Formidable accordion of jContent, as Jahia Forms gates its own with
     formFactoryEditor and formFactoryResults. Each is checked on the site node.
 
-    formidableFormsAccess shows Forms: the list of the forms of /sites/<site>/formidable/forms,
-    New form and Delete. Writing a form still needs the JCR rights of the editor.
+    formidableFormsAccess shows Forms: jContent's own table of /sites/<site>/formidable/forms.
+    Creating, publishing or deleting a form there still needs the JCR rights of jContent's actions.
 
     formidableResultsAccess shows Results. What the page lists is still filtered by the ACL of
     each results entry (docs/administration/results-permissions.md).

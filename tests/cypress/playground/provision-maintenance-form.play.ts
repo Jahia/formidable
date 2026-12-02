@@ -7,13 +7,11 @@
  * Run with: yarn playground:maintenance (or the cypress --spec equivalent).
  */
 import {FORMIDABLE_TEST_SITE, getInputTextNode, getTextareaNode} from '../support/fixtures';
-import {createFormsFolders, createPublishedLiveFormPage} from '../support/fixtures/forms';
+import {createPublishedLiveFormPage} from '../support/fixtures/forms';
 
 describe('Playground - provision the maintenance-friendly form', () => {
 	before(() => {
 		cy.login();
-		// The folder the main script creates, when missing: it publishes itself, so the form finds its parent in live.
-		createFormsFolders();
 	});
 
 	it('provisions a live form without repository-writing actions', () => {

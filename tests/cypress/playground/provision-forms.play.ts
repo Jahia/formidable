@@ -122,7 +122,7 @@ import {
 	withFieldActions,
 	TEXTAREA_COMPLETE
 } from '../support/fixtures';
-import {createFormNode, createFormsFolders, createPublishedLiveFormPage, visitLiveForm} from '../support/fixtures/forms';
+import {createFormNode, createPublishedLiveFormPage, visitLiveForm} from '../support/fixtures/forms';
 import {CONTENT_PATH, FORMIDABLE_MODULE_IDS, FORMS_PATH, SITE_HOME_PATH} from '../support/constants';
 import type {JahiaNode, NodeProperty} from '../support/fixtures/types';
 
@@ -814,8 +814,6 @@ describe('Playground - provision manual-testing forms', () => {
 		// and publishing a page does not cascade up to its home: publish the
 		// home in every site language now, while it is still empty.
 		publishAndWaitJobEnding(SITE_HOME_PATH, ['en', 'fr']);
-		// The forms folder: it publishes itself, so every form finds its parent in live.
-		createFormsFolders();
 	});
 
 	it('declares the options sources in the module configuration', () => {

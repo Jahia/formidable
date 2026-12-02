@@ -1,6 +1,6 @@
 import gql from 'graphql-tag';
 import {addNode, createSite, deleteSite, enableModule} from '@jahia/cypress';
-import {createFormsFolders, createPublishedLiveFormPage, getInputTextNode} from '../../support/fixtures';
+import {createPublishedLiveFormPage, getInputTextNode} from '../../support/fixtures';
 import {FORMIDABLE_TEST_SITE} from '../../support/fixtures/site';
 import {useFormidableSite} from '../support/useFormidableSite';
 
@@ -80,10 +80,9 @@ describe('Migrations - 83 Elements re-enabled on form-bearing sites', () => {
 			// main site's continued absence is a verdict, not a race.
 			deleteSite(WITNESS_KEY);
 			createSite(WITNESS_KEY, FORMIDABLE_TEST_SITE.config);
-			// The engine as on the main site: it declares the forms folder, the only place a form can be created.
+			// The engine as on the main site: its import puts the forms folder there, the only place a form can be created.
 			enableModule('formidable-elements', WITNESS_KEY);
 			enableModule('formidable-engine', WITNESS_KEY);
-			createFormsFolders(WITNESS_KEY);
 			addNode({
 				parentPathOrId: `${WITNESS_PATH}/formidable/forms`,
 				name: 'witness-form',

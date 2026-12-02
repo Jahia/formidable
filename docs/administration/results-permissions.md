@@ -74,8 +74,9 @@ The Results page is the **Results** entry of the Formidable accordion of jConten
 every role that holds `jContentAccess`, and to the `editor`, `editor-in-chief` and `site-administrator`
 roles, so every user who opened the Results page before still opens it. What the page lists stays filtered by the ACL of each results entry, as above.
 
-The **Forms** entry, the forms of the site, needs `formidableFormsAccess`. The first install grants it
-to the `editor`, `editor-in-chief` and `site-administrator` roles. An administrator gives either
+The **Forms** entry, the forms of the site in jContent's own table, needs `formidableFormsAccess`. The first
+install grants it to the `editor`, `editor-in-chief` and `site-administrator` roles. Creating, editing, publishing
+and deleting a form there still need the JCR rights of jContent's own actions. An administrator gives either
 permission to another role, or takes it back, in the Roles and permissions of the server
 administration.
 

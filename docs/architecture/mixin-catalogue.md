@@ -250,7 +250,8 @@ Jahia's own mixins, where a Formidable type uses them and what each one buys.
 |---|---|---|
 | `jmix:editorialContent`, `jmix:accessControllableContent` | `fmdbmix:component` | the form and the reference are listed as editorial content, and can carry an ACL of their own |
 | `jmix:droppableContent` | `fmdb:formReference` | the reference can be created in an area or a content folder; the form cannot, and lives in `/sites/<site>/formidable/forms` |
-| `jmix:publication`, `jmix:lastPublished`, `jmix:autoPublish` | `fmdb:formidableFolder`, `fmdb:formsFolder` | the two folders of the forms of a site publish themselves when created, so a form publishes on its own |
+| `jmix:publication`, `jmix:lastPublished` | `fmdb:formidableFolder`, `fmdb:formsFolder` | the two folders of the forms of a site show their publication status; the publication of a form puts them in live with it. They are not `jmix:autoPublish`, on which jContent offers Delete permanently |
+| `mix:title`, `jmix:hideDeleteAction` | `fmdb:formidableFolder`, `fmdb:formsFolder` | the title jContent shows on the Forms page, shipped in the import of the engine; neither Delete nor Cut on the folders |
 | `jmix:visibleInContentTree` | `fmdb:form` | the form shows in jContent's tree, its lists and fields under it |
 | `mix:title` | `fmdbmix:formElement`, the lists, the actions, `fmdb:step` | `jcr:title`, the i18n label the editor and the Page Builder show |
 | `jmix:list` | `fmdb:fieldList`, `fmdb:actionList`, `fmdb:fieldActionList`, `fmdb:logicList` | jContent treats the node as a list: list rendering, the **Content list & ordering** block |

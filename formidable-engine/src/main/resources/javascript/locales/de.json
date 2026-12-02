@@ -2,28 +2,7 @@
 	"formidable": {
 		"title": "Formidable",
 		"forms": {
-			"title": "Formulare",
-			"new": "Neues Formular",
-			"refresh": "Aktualisieren",
-			"createError": "Das Formular konnte nicht erstellt werden",
-			"pagination": {
-				"itemsPerPage": "Zeilen pro Seite",
-				"of": "von"
-			},
-			"empty": "Noch kein Formular",
-			"emptyDescription": "Erstellen Sie ein Formular mit Neues Formular: Es öffnet sich im Page Builder, wo Sie Schritte und Felder hinzufügen. Platzieren Sie es mit einer Formularreferenz auf einer Seite.",
-			"columns": {
-				"name": "Name",
-				"status": "Status",
-				"lastModified": "Zuletzt geändert"
-			},
-			"status": {
-				"PUBLISHED": "Veröffentlicht",
-				"MODIFIED": "Geändert",
-				"NOT_PUBLISHED": "Nicht veröffentlicht",
-				"UNPUBLISHED": "Depubliziert",
-				"MARKED_FOR_DELETION": "Zum Löschen markiert"
-			}
+			"title": "Formulare"
 		},
 		"results": {
 			"title": "Ergebnisse"

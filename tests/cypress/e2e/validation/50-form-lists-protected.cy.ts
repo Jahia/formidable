@@ -1,5 +1,5 @@
 import {JContent} from '@jahia/jcontent-cypress/dist/page-object/jcontent';
-import {FORMS_JCONTENT_PATH, FORMS_PATH} from '../../support/constants';
+import {FORMS_JCONTENT_PATH} from '../../support/constants';
 import {createFormNode, FORMIDABLE_TEST_SITE, getInputTextNode} from '../../support/fixtures';
 import {withSameOriginHeaders} from '../security/support';
 import {useFormidableSite} from '../support/useFormidableSite';
@@ -53,11 +53,11 @@ describe('Validation - 50 The lists of a form cannot be deleted by hand', () => 
 	});
 
 	it('offers neither Delete nor Cut on the Fields and Actions lists, and still Delete on the form and on a field', () => {
-		// The Forms list of the Formidable accordion offers jContent's Delete on each form.
-		cy.visit(`/jahia/jcontent/${FORMIDABLE_TEST_SITE.key}/en/${FORMS_JCONTENT_PATH}`);
-		cy.get(`[data-sel-role="formidable-form-row"][data-form-path="${FORMS_PATH}/${FORM_NAME}"]`, {timeout: 60000})
-			.find('button[aria-label="Delete"]')
-			.should('exist');
+		// The Forms of the Formidable accordion, jContent's own table, offer Delete on each form.
+		const forms = JContent.visit(FORMIDABLE_TEST_SITE.key, 'en', FORMS_JCONTENT_PATH);
+		const formMenu = forms.getTable().getRowByLabel(FORM_TITLE).contextMenu();
+		formMenu.shouldHaveItem('Delete');
+		formMenu.close();
 
 		const form = JContent.visit(FORMIDABLE_TEST_SITE.key, 'en', `${FORMS_JCONTENT_PATH}/${FORM_NAME}`, {
 			onBeforeLoad: win => win.localStorage.setItem(ITEM_VIEW_MODE_KEY, 'flatList')

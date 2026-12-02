@@ -37,9 +37,6 @@ const PAGE = {name: 'accordion-page', title: 'Accordion page'};
 const PAGE_PATH = `${SITE_HOME_PATH}/${PAGE.name}`;
 const AREA_PATH = `${PAGE_PATH}/pagecontent`;
 
-/** A row of the Forms list, which shows once jContent and the list have loaded. */
-const formRow = (path: string) => cy.get(`[data-sel-role="formidable-form-row"][data-form-path="${path}"]`, {timeout: 60000});
-
 const ACTIVE_FRAME = 'iframe[data-sel-role="page-builder-frame-active"]';
 
 /**
@@ -146,10 +143,10 @@ const referencedFormsIn = (areaPath: string): Cypress.Chainable<string[]> =>
 		(response?.data?.jcr?.nodeByPath?.children?.nodes ?? []).map(node => node.target?.value ?? ''));
 
 /**
- * The Formidable accordion of jContent (issue #502): Forms lists the forms of /sites/<site>/formidable/forms and
- * creates them there, a form opens in the Page Builder, Results holds the Results page that the Additional
- * accordion held. A form is no longer droppable: a page shows one through a form reference, whose picker opens
- * on the Forms of the accordion.
+ * The Formidable accordion of jContent (issue #502): Forms is jContent's own route on /sites/<site>/formidable/forms,
+ * which the import of the engine puts on each site, and jContent's create action makes forms there; a form opens in
+ * the Page Builder, Results holds the Results page that the Additional accordion held. A form is no longer
+ * droppable: a page shows one through a form reference, whose picker opens on the Forms of the accordion.
  */
 describe('Actions - 91 The Formidable accordion of jContent', () => {
 	useFormidableSite();
@@ -168,36 +165,32 @@ describe('Actions - 91 The Formidable accordion of jContent', () => {
 		publishAndWaitJobEnding(PAGE_PATH);
 	});
 
-	it('lists the forms of the forms folder, and New form creates one there and opens it in the Page Builder', () => {
-		// The site setup created the folder, empty: the page says so.
-		cy.visit(FORMS_PAGE);
-		cy.get('[data-sel-role="formidable-forms-app"]', {timeout: 60000}).should('be.visible');
-		cy.get('[data-sel-role="formidable-forms"]').should('be.visible');
+	it('lists the forms folder in jContent\'s own table, where New Form creates a form', () => {
+		// The import of the engine put the folder on the site, with its title, and empty: jContent says so.
+		const jcontent = JContent.visit(SITE, 'en', FORMS_JCONTENT_PATH);
+		cy.get('[data-sel-role="formidable-forms"]', {timeout: 60000}).should('be.visible');
 		cy.get('[data-sel-role="formidable-results"]').should('be.visible');
-		cy.get('[data-sel-role="formidable-forms-empty"]').should('be.visible');
+		cy.get('.moonstone-header h1', {timeout: 60000}).should('have.text', 'Forms');
+		cy.get('[data-type="emptyZone"]').should('be.visible');
 
 		LISTED_FORMS.forEach(form => createFormNode(form.name, form.title, [getInputTextNode({name: 'fullName', title: 'Full name'})]));
-		cy.reload();
-		cy.get('[data-sel-role="formidable-forms-table"]', {timeout: 60000}).should('be.visible');
-		cy.get('[data-sel-role="formidable-form-row"]').should('have.length', LISTED_FORMS.length);
-		LISTED_FORMS.forEach(form => formRow(`${FORMS_PATH}/${form.name}`).should('contain', form.title));
+		JContent.visit(SITE, 'en', FORMS_JCONTENT_PATH);
+		LISTED_FORMS.forEach(form => jcontent.getTable().getRowByLabel(form.title).get().should('be.visible'));
 
-		cy.get('[data-sel-role="formidable-new-form"]').click();
+		// The folder takes forms only: jContent's create action offers one button, New Form, on the Content Editor.
+		jcontent.getHeaderActionButton('fmdb:form').click();
 		const contentEditor = new ContentEditor();
 		contentEditor.getSmallTextField('fmdb:form_jcr:title', false).addNewValue(NEW_FORM.title);
 		contentEditor.create();
-
-		// Once the editor closes, the new form opens in the Page Builder, as a page does.
-		cy.url().should('contain', `/${FORMS_JCONTENT_PATH}/${NEW_FORM.name}`);
-		inPageBuilder(`[jahiatype="mainmodule"][path="${FORMS_PATH}/${NEW_FORM.name}"]`).should('exist');
+		jcontent.getTable().getRowByLabel(NEW_FORM.title).get().should('be.visible');
 	});
 
 	it('opens a form of the list in the Page Builder, where a step and a field are added with its boxes', () => {
 		const formPath = `${FORMS_PATH}/${AUTHORED_FORM.name}`;
 		createFormNode(AUTHORED_FORM.name, AUTHORED_FORM.title);
 
-		cy.visit(FORMS_PAGE);
-		formRow(formPath).should('be.visible').click();
+		// As any row of jContent: a double-click opens it.
+		JContent.visit(SITE, 'en', FORMS_JCONTENT_PATH).getTable().getRowByLabel(AUTHORED_FORM.title).get().dblclick();
 		cy.url().should('contain', `/${FORMS_JCONTENT_PATH}/${AUTHORED_FORM.name}`);
 		inPageBuilder(`[jahiatype="mainmodule"][path="${formPath}"]`).should('exist');
 

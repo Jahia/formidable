@@ -30,7 +30,6 @@ export const useJContentValue = <T extends string | undefined>(select: (state: J
 };
 
 export const useJContentSite = () => useJContentValue(state => state.site) ?? '';
-export const useJContentLanguage = () => useJContentValue(state => state.language) ?? 'en';
 export const useJContentPath = () => useJContentValue(state => state.jcontent?.path) ?? '';
 
 /** Opens a path of the Formidable accordion, on the site and in the language jContent shows. */

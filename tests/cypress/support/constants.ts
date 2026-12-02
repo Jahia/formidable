@@ -15,8 +15,8 @@ export const FORMIDABLE_MODULE_IDS = [
  */
 export const CONTENT_PATH = `/sites/${FORMIDABLE_TEST_SITE.key}/contents`
 /**
- * The forms folder of the test site, the only place a form can be created: the site setup creates it
- * (createFormsFolders), and createFormNode puts its forms there.
+ * The forms folder of the test site, the only place a form can be created: the import of the engine puts it on
+ * the site when the site setup enables the module, and createFormNode puts its forms there.
  */
 export const FORMS_PATH = `/sites/${FORMIDABLE_TEST_SITE.key}/formidable/forms`
 export const SITE_HOME_PATH = `/sites/${FORMIDABLE_TEST_SITE.key}/home`

@@ -1,4 +1,3 @@
-import gql from 'graphql-tag';
 import {FORMS_PATH, SITE_HOME_PATH} from "../constants";
 import {addNode, publishAndWaitJobEnding} from "@jahia/cypress";
 import {FORMIDABLE_TEST_SITE} from "./site";
@@ -63,44 +62,6 @@ interface AddNodeResponse {
 		};
 	};
 }
-
-const GET_FORMS_FOLDERS = gql`
-	query formidableFormsFolders($sitePath: String!) {
-		jcr(workspace: EDIT) {
-			nodeByPath(path: $sitePath) {
-				formidable: descendant(relPath: "formidable") {
-					uuid
-				}
-				forms: descendant(relPath: "formidable/forms") {
-					uuid
-				}
-			}
-		}
-	}
-`;
-
-interface FormsFoldersResponse {
-	data?: {jcr?: {nodeByPath?: {formidable?: {uuid: string} | null; forms?: {uuid: string} | null}}};
-}
-
-/**
- * Creates /sites/<site>/formidable/forms when missing, as the Forms entry of the Formidable accordion does on
- * first use: forms is not autocreated, so each missing folder is added. Both publish themselves (jmix:autoPublish).
- */
-export const createFormsFolders = (siteKey: string = FORMIDABLE_TEST_SITE.key): Cypress.Chainable => {
-	const sitePath = `/sites/${siteKey}`;
-
-	return cy.apollo({query: GET_FORMS_FOLDERS, variables: {sitePath}}).then((response: FormsFoldersResponse) => {
-		const site = response?.data?.jcr?.nodeByPath;
-		if (!site?.formidable) {
-			addNode({parentPathOrId: sitePath, name: 'formidable', primaryNodeType: 'fmdb:formidableFolder', properties: []});
-		}
-
-		if (!site?.forms) {
-			addNode({parentPathOrId: `${sitePath}/formidable`, name: 'forms', primaryNodeType: 'fmdb:formsFolder', properties: []});
-		}
-	});
-};
 
 const buildFormChildren = (
 	formElements: JahiaNode[],

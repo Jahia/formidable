@@ -3,14 +3,13 @@ import {Loader} from '@jahia/moonstone';
 import {registry} from '@jahia/ui-extender';
 import {FormResultsApp} from '../FormResults';
 import {useFormidableAccess} from './access';
-import {FormsApp} from './FormsApp';
 import {goTo, useJContentPath, useJContentSite} from './jcontent';
 import {formsPath, resultsPath, sectionOf} from './paths';
 
 /**
- * The page of the Formidable accordion for the path jContent holds: the Forms list, the Results page, or a form
- * in jContent's own content route, which opens it in the Page Builder. A path the user may not open sends to
- * the first entry they may.
+ * The page of the Formidable accordion for the path jContent holds: the Results page, or jContent's own content
+ * route for the forms folder and each form, with the table of the accordion's tableConfig. A path the user may
+ * not open sends to the first entry they may.
  */
 export const FormidableRoute = (routeProps: Record<string, unknown>) => {
     const site = useJContentSite();
@@ -37,10 +36,6 @@ export const FormidableRoute = (routeProps: Record<string, unknown>) => {
 
     if (section === 'results') {
         return <FormResultsApp/>;
-    }
-
-    if (section === 'forms') {
-        return <FormsApp/>;
     }
 
     const ContentRoute = registry.get('accordionItem', 'renderDefaultContentTrees')?.routeComponent as React.ComponentType | undefined;

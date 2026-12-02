@@ -7,7 +7,7 @@ type LayoutProps = Omit<React.ComponentProps<typeof LayoutContent>, 'content'> &
 const TypedLayoutContent = LayoutContent as React.ComponentType<LayoutProps>;
 
 /**
- * The layout of the pages of the accordion, as of jContent's own screens: a header, then the content on a gray
+ * The layout of the Results page of the accordion, as of jContent's own screens: a header, then the content on a gray
  * background. A wide table stays inside the route (layout.css).
  */
 export const Layout = ({className, ...props}: LayoutProps) => (

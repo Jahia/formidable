@@ -2,7 +2,7 @@ import {createSite, deleteSite, enableModule} from '@jahia/cypress';
 import type {JahiaNode} from '../../support/fixtures';
 import {getInputTextNode} from '../../support/fixtures';
 import {FORMIDABLE_TEST_SITE} from '../../support/fixtures';
-import {createFormsFolders, createPublishedLiveFormPage} from '../../support/fixtures/forms';
+import {createPublishedLiveFormPage} from '../../support/fixtures/forms';
 import {FORMIDABLE_MODULE_IDS} from '../../support/constants';
 import {
 	expectErrorResponse,
@@ -55,7 +55,6 @@ describe('Security - read-only maintenance mode', () => {
 		deleteSite(FORMIDABLE_TEST_SITE.key);
 		createSite(FORMIDABLE_TEST_SITE.key, FORMIDABLE_TEST_SITE.config);
 		FORMIDABLE_MODULE_IDS.forEach(moduleId => enableModule(moduleId, FORMIDABLE_TEST_SITE.key));
-		createFormsFolders();
 		cy.login();
 
 		createPublishedLiveFormPage(
