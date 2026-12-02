@@ -44,6 +44,7 @@ class SendEmailContentAttachmentLimitTest {
     private static final String NOT_ATTACHED = "was not attached";
     private static final String WARN = "WARN";
     private static final String BIG_IN_ENGLISH = "The file \"big.pdf\" was not attached to this e-mail because of its size.";
+    private static final String BIG_IN_FRENCH = "Le fichier \u00ab\u00a0big.pdf\u00a0\u00bb n'a pas \u00e9t\u00e9 joint \u00e0 cet email en raison de sa taille.";
 
     @Test
     void aFileUnderTheLimitIsAttachedAndTheBodySaysNothing() throws Exception {
@@ -90,7 +91,7 @@ class SendEmailContentAttachmentLimitTest {
     void theLineIsInTheLanguageOfTheSubmission() throws Exception {
         Map<Locale, String> expected = new LinkedHashMap<>();
         expected.put(Locale.ENGLISH, BIG_IN_ENGLISH);
-        expected.put(Locale.FRENCH, "Le fichier \u00ab\u00a0big.pdf\u00a0\u00bb n'a pas \u00e9t\u00e9 joint \u00e0 cet email en raison de sa taille.");
+        expected.put(Locale.FRENCH, BIG_IN_FRENCH);
         expected.put(Locale.GERMAN, "Die Datei \u201ebig.pdf\u201c wurde wegen ihrer Gr\u00f6\u00dfe nicht an diese E-Mail angeh\u00e4ngt.");
         expected.put(Locale.forLanguageTag("es"), "El archivo \u00abbig.pdf\u00bb no se adjunt\u00f3 a este correo debido a su tama\u00f1o.");
         // a language with no bundle of its own reads the base one, never the server's own language
@@ -106,23 +107,45 @@ class SendEmailContentAttachmentLimitTest {
     }
 
     @Test
-    void noSessionGivesTheEnglishLine() {
-        List<String> lines = SendEmailContentFormAction.notAttachedLines(List.of(BIG), null, s -> s);
+    void afterReleaseTheLineIsInTheLanguageOfTheActionSession() throws Exception {
+        // after release the engine hands no visitor session, and opens the action's session in the submission's language
+        Sent sent = sendWith(null, Locale.FRENCH, new SubmittedFile(FIELD, BIG, PDF, new byte[16]));
 
-        assertEquals(List.of(BIG_IN_ENGLISH), lines);
+        assertTrue(sent.message().getTextBody().contains(BIG_IN_FRENCH), sent.message().getTextBody());
+    }
+
+    @Test
+    void noLanguageAtAllGivesTheEnglishLine() throws Exception {
+        Sent sent = sendWith(null, null, new SubmittedFile(FIELD, BIG, PDF, new byte[16]));
+
+        assertTrue(sent.message().getTextBody().contains(BIG_IN_ENGLISH), sent.message().getTextBody());
     }
 
     private record Sent(MailMessage message, String log) {
     }
 
     private static Sent send(Locale locale, SubmittedFile... files) throws Exception {
+        return sendWith(locale, Locale.ENGLISH, files);
+    }
+
+    /**
+     * Runs the action with the visitor's session in {@code visitorLocale}, or with no visitor session when it is null, as
+     * after release; the action node's own session is in {@code actionLocale}.
+     */
+    private static Sent sendWith(Locale visitorLocale, Locale actionLocale, SubmittedFile... files) throws Exception {
         MailService mailService = mock(MailService.class);
         when(mailService.isEnabled()).thenReturn(true);
         UploadsConfigService config = mock(UploadsConfigService.class);
         when(config.getUploadMaxFileSizeBytes()).thenReturn(SERVER_LIMIT_BYTES);
-        JCRSessionWrapper session = mock(JCRSessionWrapper.class);
-        when(session.getLocale()).thenReturn(locale);
+        JCRSessionWrapper session = null;
+        if (visitorLocale != null) {
+            session = mock(JCRSessionWrapper.class);
+            when(session.getLocale()).thenReturn(visitorLocale);
+        }
         JCRNodeWrapper actionNode = actionNode();
+        JCRSessionWrapper actionSession = mock(JCRSessionWrapper.class);
+        when(actionSession.getLocale()).thenReturn(actionLocale);
+        when(actionNode.getSession()).thenReturn(actionSession);
 
         SendEmailContentFormAction action = new SendEmailContentFormAction();
         action.bindMailService(mailService);

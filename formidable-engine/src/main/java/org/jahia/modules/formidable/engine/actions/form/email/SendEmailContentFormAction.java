@@ -121,7 +121,7 @@ public class SendEmailContentFormAction implements FormAction {
             message.setAttachments(attachments.attached());
             notAttached = attachments.leftOutNames();
         }
-        Locale locale = session == null ? null : session.getLocale();
+        Locale locale = submissionLocale(actionNode, session);
         message.setTextBody(buildTextBody(subject, parameters, notAttachedLines(notAttached, locale, FieldEscaper::plainText)));
         message.setHtmlBody(buildHtmlBody(subject, parameters, notAttachedLines(notAttached, locale, FieldEscaper::html)));
 
@@ -218,6 +218,25 @@ public class SendEmailContentFormAction implements FormAction {
                 .map(name -> escaper.apply(TemplateInterpolator.interpolate(
                         template, Map.of(NOT_ATTACHED_PLACEHOLDER, List.of(name)), FieldEscaper::plainText)))
                 .toList();
+    }
+
+    /**
+     * The language of the submission: the visitor's session in a request, else the session of the action node, which the
+     * engine opens in that language, after release too. Null when neither has one, which gives the English line.
+     */
+    private static Locale submissionLocale(JCRNodeWrapper actionNode, JCRSessionWrapper session) {
+        if (session != null) {
+            return session.getLocale();
+        }
+        try {
+            JCRSessionWrapper actionSession = actionNode.getSession();
+            return actionSession == null ? null : actionSession.getLocale();
+        } catch (RepositoryException e) {
+            if (log.isDebugEnabled()) {
+                log.debug("Could not read the language of the session of action node '{}': {}", actionNode.getPath(), e.getMessage());
+            }
+            return null;
+        }
     }
 
     /** The files attached to the e-mail, by name, and the names of those the attachment limit left out. */
