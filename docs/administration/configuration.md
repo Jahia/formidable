@@ -100,12 +100,13 @@ An editor can lower two limits on each file field, in the **Content** tab of the
 
 A field limit can only lower a server limit:
 
-- **On save**, the editor refuses a value of zero or less, and a value above the server limit. The message names
-  the current server limit, in MB or in files. The tooltip of each setting names the server setting, because the
-  editor cannot show the current value there.
+- **On save**, when the editor sets or changes a limit, the editor refuses a value of zero or less, and a value
+  above the server limit. The message names the current server limit, in MB or in files. The tooltip of each setting
+  names the server setting, because the editor cannot show the current value there.
 - **At each submission**, the server takes the lower of the field value and the server limit. A value saved before
-  an administrator lowered the server limit is therefore lowered too, and the field keeps working. An import and a
-  publication do not run the save check, for the same reason.
+  an administrator lowered the server limit is therefore lowered too, and the field keeps working. The editor can
+  still save the other settings of the field: the save checks only a limit that it sets or changes. An import and a
+  publication do not run the save check.
 
 The engine computes these effective limits in one place (`FileFieldLimits`). The server checks them while it reads
 the request, and the field's view gives them to the browser as `maxFileSizeBytes` and `maxFiles`, next to the
