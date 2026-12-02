@@ -2,9 +2,15 @@ import React, {useCallback, useState} from 'react';
 import {useApolloClient, useQuery} from '@apollo/client';
 import {
     Add,
+    Banner,
     Button,
     Chip,
-    Loader,
+    EmptyData,
+    Form,
+    Header,
+    LayoutContent,
+    Paper,
+    Reload,
     Table,
     TableBody,
     TableBodyCell,
@@ -44,7 +50,12 @@ interface ContentEditorApi {
     }): void;
 }
 
-const contentEditor = () => (globalThis as typeof globalThis & {CE_API?: ContentEditorApi}).CE_API;
+// Moonstone 2.21 types the content slot as the HTML attribute content too, a string.
+const Layout = LayoutContent as React.ComponentType<
+    Omit<React.ComponentProps<typeof LayoutContent>, 'content'> & {content: React.ReactNode}
+>;
+
+const contentEditor = () =>(globalThis as typeof globalThis & {CE_API?: ContentEditorApi}).CE_API;
 
 const STATUS_COLORS: Record<string, React.ComponentProps<typeof Chip>['color']> = {
     PUBLISHED: 'success',
@@ -125,48 +136,85 @@ export const FormsApp = () => {
         });
     }, [ensureFolders, site, language, refetch]);
 
+    // The layout of jContent's own screens: a header whose toolbar holds the actions, then the list on a card.
     return (
-        <div data-sel-role="formidable-forms-app" style={{display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, backgroundColor: 'var(--color-light)'}}>
-            <div style={{padding: '24px 24px 16px', borderBottom: '1px solid var(--color-gray_light40)'}}>
-                <Typography variant="heading" weight="bold">{t('formidable.forms.title')}</Typography>
-            </div>
-            <div style={{display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px', borderBottom: '1px solid var(--color-gray_light40)'}}>
-                <Button
-                    variant="ghost"
-                    icon={<Add/>}
-                    label={t('formidable.forms.new')}
-                    data-sel-role="formidable-new-form"
-                    isDisabled={isCreating || !site}
-                    onClick={handleNewForm}
+        <Layout
+            hasPadding
+            isLoading={loading}
+            data-sel-role="formidable-forms-app"
+            header={(
+                <Header
+                    title={t('formidable.forms.title')}
+                    toolbarLeft={(
+                        <>
+                            <Button
+                                size="default"
+                                variant="ghost"
+                                icon={<Add/>}
+                                label={t('formidable.forms.new')}
+                                data-sel-role="formidable-new-form"
+                                isDisabled={isCreating || !site}
+                                onClick={handleNewForm}
+                            />
+                            <Button
+                                size="default"
+                                variant="ghost"
+                                icon={<Reload/>}
+                                label={t('formidable.forms.refresh')}
+                                data-sel-role="formidable-refresh-forms"
+                                onClick={() => refetch()}
+                            />
+                        </>
+                    )}
                 />
-                {error && <Typography variant="body" style={{color: 'var(--color-danger)'}}>{error}</Typography>}
-            </div>
-            {loading && <div style={{display: 'flex', justifyContent: 'center', padding: '48px'}}><Loader size="big"/></div>}
-            {!loading && forms.length === 0 && (
-                <div data-sel-role="formidable-forms-empty" style={{display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem', padding: '48px', textAlign: 'center'}}>
-                    <Typography variant="heading" weight="bold">{t('formidable.forms.empty')}</Typography>
-                    <Typography>{t('formidable.forms.emptyDescription')}</Typography>
-                </div>
             )}
-            {!loading && forms.length > 0 && (
-                <div style={{flex: 1, minHeight: 0, overflow: 'auto', padding: '0 24px'}}>
-                    <Table data-sel-role="formidable-forms-table">
-                        <TableHead>
-                            <TableRow>
-                                <TableHeadCell>{t('formidable.forms.columns.name')}</TableHeadCell>
-                                <TableHeadCell>{t('formidable.forms.columns.status')}</TableHeadCell>
-                                <TableHeadCell>{t('formidable.forms.columns.lastModified')}</TableHeadCell>
-                                <TableHeadCell/>
-                            </TableRow>
-                        </TableHead>
-                        <TableBody>
-                            {forms.map(form => (
-                                <FormTableRow key={form.uuid} form={form} language={language} onChanged={refetch}/>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </div>
+            content={(
+                <Paper style={{display: 'flex', flex: '1 1 auto', flexDirection: 'column', minWidth: 0, minHeight: 0}}>
+                    {error && (
+                        <Banner variant="danger" title={t('formidable.forms.createError')}>{error}</Banner>
+                    )}
+                    {forms.length === 0 ? (
+                        <EmptyData
+                            data-sel-role="formidable-forms-empty"
+                            icon={<Form size="big" aria-hidden="true"/>}
+                            title={t('formidable.forms.empty')}
+                            message={t('formidable.forms.emptyDescription')}
+                        />
+                    ) : (
+                        <FormsTable forms={forms} language={language} onChanged={refetch}/>
+                    )}
+                </Paper>
             )}
+        />
+    );
+};
+
+interface FormsTableProps {
+    forms: FormRow[];
+    language: string;
+    onChanged: () => unknown;
+}
+
+const FormsTable = ({forms, language, onChanged}: FormsTableProps) => {
+    const {t} = useTranslation('formidable-engine');
+
+    return (
+        <div style={{flex: 1, minHeight: 0, overflow: 'auto'}}>
+            <Table data-sel-role="formidable-forms-table">
+                <TableHead>
+                    <TableRow>
+                        <TableHeadCell>{t('formidable.forms.columns.name')}</TableHeadCell>
+                        <TableHeadCell>{t('formidable.forms.columns.status')}</TableHeadCell>
+                        <TableHeadCell>{t('formidable.forms.columns.lastModified')}</TableHeadCell>
+                        <TableHeadCell/>
+                    </TableRow>
+                </TableHead>
+                <TableBody>
+                    {forms.map(form => (
+                        <FormTableRow key={form.uuid} form={form} language={language} onChanged={onChanged}/>
+                    ))}
+                </TableBody>
+            </Table>
         </div>
     );
 };

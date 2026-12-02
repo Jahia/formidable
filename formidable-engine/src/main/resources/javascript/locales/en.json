@@ -231,6 +231,8 @@
 		"forms": {
 			"title": "Forms",
 			"new": "New form",
+			"refresh": "Refresh",
+			"createError": "The form could not be created",
 			"empty": "No form yet",
 			"emptyDescription": "Create a form with New form: it opens in the Page Builder, where you add its steps and fields. Place it on a page with a Form reference.",
 			"columns": {

@@ -4,6 +4,8 @@
 		"forms": {
 			"title": "Formulare",
 			"new": "Neues Formular",
+			"refresh": "Aktualisieren",
+			"createError": "Das Formular konnte nicht erstellt werden",
 			"empty": "Noch kein Formular",
 			"emptyDescription": "Erstellen Sie ein Formular mit Neues Formular: Es öffnet sich im Page Builder, wo Sie Schritte und Felder hinzufügen. Platzieren Sie es mit einer Formularreferenz auf einer Seite.",
 			"columns": {
