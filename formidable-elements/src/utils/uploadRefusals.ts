@@ -145,6 +145,9 @@ export const showUploadRefusal = (control: FormControl, text: string, fileName?:
 		control.dataset.fmdbRefusedFiles = keys.join('/');
 	} else {
 		delete control.dataset.fmdbRefusedFiles;
+		if (fileName) {
+			console.warn(`formidable: no selected file of "${control.name}" is named "${fileName}": the refusal lifts at the next change`);
+		}
 	}
 	showFieldError(control, text, {live: false});
 };

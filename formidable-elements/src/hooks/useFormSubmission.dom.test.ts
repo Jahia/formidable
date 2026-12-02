@@ -591,6 +591,7 @@ describe('useFormSubmission: an upload refusal', () => {
 		+ '<div class="fmdb-form-group"><input name="email" value="ada@nowhere.test"/></div>';
 	const settled = () => new Promise(resolve => setTimeout(resolve, 0));
 	const REPORT = 'report.pdf';
+	const FILE_INPUT = 'input[type="file"]';
 	const refusal = (errorCode: string, upload?: Record<string, unknown>) => JSON.stringify({success: false, errorCode, upload});
 	/** What the box above the form reads: it renders HTML. */
 	const textOf = (html: string | null): string => {
@@ -618,7 +619,7 @@ describe('useFormSubmission: an upload refusal', () => {
 		await settled();
 		requests.at(-1)!.answer(status, body);
 		await submitted.done;
-		const input = submitted.form.querySelector<HTMLInputElement>('input[type="file"]')!;
+		const input = submitted.form.querySelector<HTMLInputElement>(FILE_INPUT)!;
 		return {...submitted, input, fieldError: submitted.form.querySelector('.fmdb-validation-error'), globalMessage: submitted.setMessage.mock.calls.at(-1)?.[0] as string | null};
 	};
 
@@ -643,7 +644,7 @@ describe('useFormSubmission: an upload refusal', () => {
 
 	it('keeps the key of the refused file on the field, and logs the code the visitor does not see', async () => {
 		const submitted = submitForm(FILE_FIELD);
-		const input = submitted.form.querySelector<HTMLInputElement>('input[type="file"]')!;
+		const input = submitted.form.querySelector<HTMLInputElement>(FILE_INPUT)!;
 		const refused = new File(['big'], REPORT, {lastModified: 1});
 		Object.defineProperty(input, 'files', {value: [refused, new File(['small'], 'other.pdf', {lastModified: 1})]});
 		await settled();
@@ -653,6 +654,22 @@ describe('useFormSubmission: an upload refusal', () => {
 		// the same name with other bytes is another file: selecting it lifts the refusal
 		expect(refusedFileKeys(input)).toEqual([fileKey(refused)]);
 		expect(console.error).toHaveBeenCalledWith('formidable submit error:', 'FMDB-019', expect.objectContaining({fileName: REPORT}), expect.anything());
+	});
+
+	it.each([
+		['two selected files carry it: both are held', [REPORT, REPORT], 2],
+		['no selected file carries it: nothing is held, and the console says so', ['other.pdf'], 0],
+	])('keeps the refused name when %s', async (_case, names, held) => {
+		const submitted = submitForm(FILE_FIELD);
+		const input = submitted.form.querySelector<HTMLInputElement>(FILE_INPUT)!;
+		Object.defineProperty(input, 'files', {value: names.map((name, i) => new File(['x'.repeat(i + 1)], name, {lastModified: 1}))});
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		await settled();
+		requests.at(-1)!.answer(400, refusal('FMDB-010', {field: 'document', fileName: REPORT}));
+		await submitted.done;
+
+		expect(refusedFileKeys(input)).toHaveLength(held);
+		expect(warn).toHaveBeenCalledTimes(held === 0 ? 1 : 0);
 	});
 
 	it.each([
