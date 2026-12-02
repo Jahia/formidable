@@ -23,10 +23,10 @@ public record FileFieldLimits(Double maxFileSizeMb, Long maxFiles, boolean multi
 
     /** The property of the maximum size of one file, in MB with decimals. */
     public static final String MAX_FILE_SIZE_MB = "maxFileSizeMb";
-    /** The property of the maximum number of files, which applies when {@link #MULTIPLE} is on. */
+    /** The property of the maximum number of files, which applies when {@link #MULTIPLE_FILES} is on. */
     public static final String MAX_FILES = "maxFiles";
     /** The property that lets the field take several files. */
-    public static final String MULTIPLE = "multiple";
+    public static final String MULTIPLE_FILES = "multiple";
     /** One MB, as the server limits count it: {@code uploadMaxFileSizeBytes=10485760} is 10 MB. */
     public static final long BYTES_PER_MB = 1_048_576L;
 
@@ -86,11 +86,11 @@ public record FileFieldLimits(Double maxFileSizeMb, Long maxFiles, boolean multi
         Double size = field.hasProperty(MAX_FILE_SIZE_MB) ? field.getProperty(MAX_FILE_SIZE_MB).getDouble() : null;
         Long count = field.hasProperty(MAX_FILES) ? field.getProperty(MAX_FILES).getLong() : null;
         boolean multiple;
-        if (field.hasProperty(MULTIPLE)) {
-            multiple = field.getProperty(MULTIPLE).getBoolean();
+        if (field.hasProperty(MULTIPLE_FILES)) {
+            multiple = field.getProperty(MULTIPLE_FILES).getBoolean();
         } else {
-            ItemDefinition definition = definitions.definitionOf(MULTIPLE);
-            multiple = definition == null || !MULTIPLE.equals(definition.getName());
+            ItemDefinition definition = definitions.definitionOf(MULTIPLE_FILES);
+            multiple = definition == null || !MULTIPLE_FILES.equals(definition.getName());
         }
         return new FileFieldLimits(size, count, multiple);
     }

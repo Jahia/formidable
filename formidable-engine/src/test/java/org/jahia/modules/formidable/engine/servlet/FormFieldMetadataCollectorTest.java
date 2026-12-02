@@ -93,7 +93,7 @@ class FormFieldMetadataCollectorTest {
                 Set.of("fmdbmix:formElement", FmdbMixin.FILE_FIELD),
                 Map.of(FileFieldLimits.MAX_FILE_SIZE_MB, doubleProperty(1.5),
                         FileFieldLimits.MAX_FILES, longProperty(4),
-                        FileFieldLimits.MULTIPLE, booleanProperty(true)),
+                        FileFieldLimits.MULTIPLE_FILES, booleanProperty(true)),
                 List.of()
         );
         JCRNodeWrapper textField = node("fullName", "fmdb:inputText", Set.of("fmdbmix:formElement"), Map.of(), List.of());

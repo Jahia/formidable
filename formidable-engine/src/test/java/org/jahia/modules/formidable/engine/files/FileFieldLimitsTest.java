@@ -80,10 +80,10 @@ class FileFieldLimitsTest {
         when(multiple.getBoolean()).thenReturn(takesSeveral);
         when(field.hasProperty(FileFieldLimits.MAX_FILE_SIZE_MB)).thenReturn(true);
         when(field.hasProperty(FileFieldLimits.MAX_FILES)).thenReturn(true);
-        when(field.hasProperty(FileFieldLimits.MULTIPLE)).thenReturn(true);
+        when(field.hasProperty(FileFieldLimits.MULTIPLE_FILES)).thenReturn(true);
         when(field.getProperty(FileFieldLimits.MAX_FILE_SIZE_MB)).thenReturn(size);
         when(field.getProperty(FileFieldLimits.MAX_FILES)).thenReturn(count);
-        when(field.getProperty(FileFieldLimits.MULTIPLE)).thenReturn(multiple);
+        when(field.getProperty(FileFieldLimits.MULTIPLE_FILES)).thenReturn(multiple);
         return field;
     }
 
@@ -101,16 +101,16 @@ class FileFieldLimitsTest {
         JCRNodeWrapper field = mock(JCRNodeWrapper.class);
 
         assertEquals(new FileFieldLimits(null, null, false),
-                FileFieldLimits.of(field, answering(FileFieldLimits.MULTIPLE)));
+                FileFieldLimits.of(field, answering(FileFieldLimits.MULTIPLE_FILES)));
         assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field, answering("*")));
         assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field, name -> null));
         assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field));
-        verify(field).getApplicablePropertyDefinition(FileFieldLimits.MULTIPLE);
+        verify(field).getApplicablePropertyDefinition(FileFieldLimits.MULTIPLE_FILES);
     }
 
     private static FileFieldLimits.DefinitionLookup answering(String definitionName) {
         ItemDefinition definition = mock(ItemDefinition.class);
         when(definition.getName()).thenReturn(definitionName);
-        return name -> FileFieldLimits.MULTIPLE.equals(name) ? definition : null;
+        return name -> FileFieldLimits.MULTIPLE_FILES.equals(name) ? definition : null;
     }
 }
