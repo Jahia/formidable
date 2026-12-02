@@ -32,7 +32,7 @@ the settings it adds, file by file, so that you know which lines to review after
 
 | Version | File (`karaf/etc/`) | Settings added |
 |---|---|---|
-| 0.7.0 | `org.jahia.modules.formidable.uploads.cfg` | `uploadsRequireQuarantine`, at `false`: nothing changes until you set it — [A mandatory quarantine](configuration.md#a-mandatory-quarantine) |
+| 0.7.0 | `org.jahia.modules.formidable.uploads.cfg` | `uploadsRequireQuarantine`, at `false`: nothing changes until you set it — [A mandatory quarantine](configuration.md#a-mandatory-quarantine). `uploadMaxPartCount`, at `1000`: a request with more parts is refused — [Upload limits](configuration.md#upload-limits) |
 | 0.7.0 | `org.jahia.modules.formidable.quarantine.run.cfg`, `….retention.cfg`, `….digest.cfg`, `….files.cfg` | Four new files, shipped by `formidable-quarantine` and present only where that module is installed. The module reads them as they stand, and appends nothing to them at start. See [The files of the quarantine module](configuration.md#the-files-of-the-quarantine-module) |
 | 0.6.0 | `org.jahia.modules.formidable.formsImport.cfg` | A new file, shipped by `formidable-forms-import` and present only where that module is installed: `maxFileSizeMb`. Read as it stands — the module appends nothing to it at start |
 | 0.5.0 | — | None: the five files are new in this version and ship every setting |
@@ -76,14 +76,16 @@ Nothing to migrate. Check the forms that take files.
   with no extension, a file whose last extension is not one of the types (`report.pdf.exe`), and a file whose
   content Tika does not know (`random.pdf`) are refused with `FMDB-010`, on a field whose types are not `*/*`.
   See [Allowed file types](configuration.md#allowed-file-types).
+- A new setting, `uploadMaxPartCount` (default 1000), bounds the parts of a request: one per value of a field,
+  one per file, declared or not. A request with more parts gets HTTP 413 and `FMDB-022`.
 - `FMDB-007` now means a broken or unreadable body only. A file over `uploadMaxFileSizeBytes` gets HTTP 413 and
   `FMDB-019`, and a request that grows over `uploadMaxRequestSizeBytes` while it is read gets HTTP 413 and
   `FMDB-003`. The answer of these refusals carries an `upload` object: [Formidable Error Codes](error-codes.md).
 
 ### Who is affected
 
-- A form whose visitors send more files than `uploadMaxFileCount`, all file fields together. Raise the setting if
-  that is expected.
+- A form whose visitors send more files than `uploadMaxFileCount`, all file fields together, or more than 1000
+  values and files. Raise the setting if that is expected.
 - A form that took files with no extension, or files named after another type than their content.
 - A client or a script that reads `FMDB-007` for a size refusal, or that compares the whole body of a refusal.
 

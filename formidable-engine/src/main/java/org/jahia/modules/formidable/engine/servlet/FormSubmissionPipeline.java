@@ -454,6 +454,7 @@ class FormSubmissionPipeline {
                 case REQUEST_TOO_LARGE -> ErrorCode.FMDB_003;
                 case TOO_MANY_FILES_IN_FIELD -> ErrorCode.FMDB_020;
                 case TOO_MANY_FILES_IN_REQUEST -> ErrorCode.FMDB_021;
+                case TOO_MANY_PARTS -> ErrorCode.FMDB_022;
             };
             throw new SubmissionException(code, e.getMessage(), e.upload(), e);
         }
