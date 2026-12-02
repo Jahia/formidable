@@ -64,17 +64,21 @@ log prints the three limits in bytes and the count as a number:
 The server checks the limits in this order:
 
 1. Before it reads the body, the server compares the `Content-Length` header with `uploadMaxRequestSizeBytes`. A
-   request over the limit gets `FMDB-003`, even when its form identifier is wrong.
+   request over the limit gets `FMDB-003`, even when no form has its identifier. A missing or malformed form
+   identifier still gets `FMDB-002` first.
 2. While it reads the body, the server counts the bytes again, so a chunked request with no `Content-Length` gets
    `FMDB-003` when it passes the limit.
 3. The server counts the files of the declared file fields as they arrive. A file is a file part with a name: a
-   file field left empty sends a part with no name, which does not count. The file after the limit is refused
-   with `FMDB-021` before the server reads its content.
-4. The server stops a part that passes `uploadMaxFileSizeBytes` while it reads it, with `FMDB-019`.
+   file field left empty sends a part with no name and no content, which does not count. The file after the
+   limit is refused with `FMDB-021` before the server reads its content. A part with no name but with content
+   counts too, at its first byte.
+4. The server stops a part that passes `uploadMaxFileSizeBytes` while it reads it, with `FMDB-019`. A part can also
+   declare its own size in a `Content-Length` header. The server then refuses it before it reads the part, even
+   when the form does not declare its field.
 
 The answer of each refusal names what the browser needs to explain it, in an `upload` object:
-[Formidable Error Codes](error-codes.md). The server log has one warning per refusal. The warning names the field
-and the limit, and never a file name or a value.
+[Formidable Error Codes](error-codes.md). The server log has one warning per refusal. The warning names the limit,
+and the field when the form declares it. It never names a file or a value.
 
 ### Upload limits of a file field
 
@@ -117,30 +121,37 @@ neither a MIME type nor an extension Tika knows is ignored, with a warning. From
 types: `txt` allows `text/plain`.
 
 The server accepts an uploaded file only when its content and its last extension both match the types of the
-field. A refused file gets HTTP 400 and `FMDB-010`. A field whose types hold `*/*` skips the check. The check has
-these steps:
+field. A refused file gets HTTP 400 and `FMDB-010`. A field whose types hold `*/*` skips the check, and its file is
+stored with the type that Tika reads from the content and the name together. The check has these steps:
 
-1. The name must end with an extension of one of the types. The extensions are Tika's list, the same list the
-   browser receives, and the case does not count. Only the end of the name counts: `test.pdf.exe` fails on a
-   PDF field, whatever its content.
+1. The name must end with an extension of one of the types, or with an extension whose type a wildcard of the
+   field allows (`photo.png` on `image/*`). The extensions are Tika's list, the same list the browser receives,
+   and the case does not count. Only the end of the name counts: `test.pdf.exe` fails on a PDF field, whatever
+   its content.
 2. Tika detects the type from the content alone, with no name as a hint. A name therefore never overrides a
    content that Tika knows.
 3. A content with no known signature (Tika answers `application/octet-stream`) is refused: random bytes named
-   `test.exe.pdf` fail on a PDF field.
+   `test.exe.pdf` fail on a PDF field. The one exception is an extension that names a type with neither a
+   signature nor a family (below).
 4. The content passes when its type is one of the types of the field, or the family of the type that the
    extension names (below).
 
 The engine embeds `tika-core` alone, with no container detector. For a format built on a container, the engine
-checks the **family** by content and takes the **kind** from the extension. Tika's registry must declare the kind
-a specialization of the family:
+checks the **family** by content and takes the **kind** from the extension. The family is any type that Tika's
+registry declares a parent of the kind, so the rule holds for every kind of the registry, not only the formats
+below. The families of the default list:
 
 | Family detected from the content | Kinds the extension can name |
 |---|---|
 | OOXML container (`application/x-tika-ooxml`) | `docx`, `xlsx` |
+| Zip archive (`application/zip`) | `odt`, `ods`, and the OOXML kinds `docx`, `xlsx` |
 | OLE2 compound file (`application/x-tika-msoffice`) | `doc`, `xls` |
 | Matroska (`application/x-matroska`) | `mkv`, `webm` |
 | QuickTime (`video/quicktime`) | `mp4` of the `isom` brand |
-| Plain text (`text/plain`) | `csv`, and other text formats with no signature, such as Markdown or JSON |
+| Plain text (`text/plain`) | `csv`, and every other text type and XML type of the registry: Markdown, JSON, HTML, SVG… |
+
+Plain text is the family of every text type, so on a field that lists `html` or `svg`, plain text named `.html`
+or `.svg` passes and is stored with that type. List such a type only where a visitor may send it.
 
 Any zip named `.docx` is therefore read as a Word document, and listing `docx` lets through any zip that a visitor
 names `.docx`. Checking the kind by content would need Tika's container detectors (`tika-parsers`), a heavier
@@ -162,8 +173,9 @@ For audio and video, Tika detects what is inside the container, which the file's
 is detected as `video/theora`, an Opus track as `audio/opus`. Tika's registry declares
 these kinds of `video/ogg` and `audio/ogg`, so an audio or video file is also accepted when its detected type is a
 kind of the type its name stands for, and that type is listed as such — `ogv` or `video/ogg`, not only
-`video/*`. Every other type is matched exactly: elsewhere the registry's "kind of" means "readable as" — an XHTML
-page, detected by its content, is a kind of `application/xml` — and listing `xml` must not let it through.
+`video/*`. Otherwise the detected type must be the type of the field, or the family of the kind that the
+extension names, never a kind of the type of the field: an XHTML page, detected by its content, is a kind of
+`application/xml`, and listing `xml` must not let it through.
 
 The list is the whole of what a file field may accept:
 

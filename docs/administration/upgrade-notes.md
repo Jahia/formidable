@@ -7,7 +7,7 @@ are in-place module installs; only the transitions listed here need attention.
 
 | From | To | How |
 |---|---|---|
-| 0.6.x | 0.7.0 | In-place module install. The quarantine of the uploads, `formidable-quarantine`, is a new and optional module. Install it next to the engine, and enable it on each site that uses it (see below) |
+| 0.6.x | 0.7.0 | In-place module install. The quarantine of the uploads, `formidable-quarantine`, is a new and optional module. Install it next to the engine, and enable it on each site that uses it (see below). The upload limits are enforced, and each upload refusal has its own code (see below) |
 | 0.5.x | 0.6.0 | In-place module install of the engine and the JavaScript modules. New and optional: `formidable-forms-import`, the import of the forms and results of Jahia Forms, a module of its own to install next to the engine and enable on the site that migrates, on it alone (see below). To be verified on a real 0.5.0 instance before the release |
 | 0.4.x | 0.5.0 | In-place module install. At the first start the configuration moves to five files, one per theme, the settings carried over, and the 0.5.0 wave of startup migrations renames the prefixed properties (see below). Verified on a real 0.4.0 instance (2026-09-10) |
 | 0.3.x | 0.4.0 | The reinstall procedure below (formidable-elements changed identity), then the 0.4.0 wave of startup migrations runs at the first start. Verified on a real 0.3.0 instance (2026-09-02) |
@@ -63,6 +63,29 @@ only `formidableQuarantineManage` to the manager role when the role lacks it. It
 The download of a held file is off by default. The setting `fileAccess` of
 `org.jahia.modules.formidable.quarantine.files` is `none`, so no reviewer downloads a file until a server
 administrator sets `download` ([The file access](quarantine.md#the-file-access)).
+
+## 0.6.x → 0.7.0: the upload limits are enforced, and each refusal has its own code
+
+Nothing to migrate. Check the forms that take files.
+
+### What changes
+
+- The server now enforces `uploadMaxFileCount`. Before, the setting was read but never checked, so a form took any
+  number of files. A request with more files gets `FMDB-021`.
+- The server accepts a file only when its content and its last extension both match the types of the field. A file
+  with no extension, a file whose last extension is not one of the types (`report.pdf.exe`), and a file whose
+  content Tika does not know (`random.pdf`) are refused with `FMDB-010`, on a field whose types are not `*/*`.
+  See [Allowed file types](configuration.md#allowed-file-types).
+- `FMDB-007` now means a broken or unreadable body only. A file over `uploadMaxFileSizeBytes` gets HTTP 413 and
+  `FMDB-019`, and a request that grows over `uploadMaxRequestSizeBytes` while it is read gets HTTP 413 and
+  `FMDB-003`. The answer of these refusals carries an `upload` object: [Formidable Error Codes](error-codes.md).
+
+### Who is affected
+
+- A form whose visitors send more files than `uploadMaxFileCount`, all file fields together. Raise the setting if
+  that is expected.
+- A form that took files with no extension, or files named after another type than their content.
+- A client or a script that reads `FMDB-007` for a size refusal, or that compares the whole body of a refusal.
 
 ## 0.5.x → 0.6.0: the import of Jahia Forms is a module of its own, optional
 

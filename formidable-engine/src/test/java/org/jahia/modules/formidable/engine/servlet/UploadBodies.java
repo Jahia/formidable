@@ -35,12 +35,20 @@ final class UploadBodies {
     /** An OLE2 container header, the family of doc and xls. */
     static final byte[] OLE2 = ole2();
     /** An MP4 of the mp42 brand, which Tika reads as video/mp4. */
-    static final byte[] MP4 = mp4();
+    static final byte[] MP4 = mp4("ftypmp42");
     /** The first page of an Ogg Theora stream, which Tika reads as video/theora. */
     static final byte[] OGG_THEORA = oggTheora();
     static final byte[] CSV = "name,age\nAda,36\nGrace,45\n".getBytes(StandardCharsets.UTF_8);
     /** A zip with the entries of a Word document, which Tika reads as an OOXML container. */
-    static final byte[] DOCX = docx();
+    static final byte[] DOCX = ooxml("word/document.xml", "<w:document/>");
+    /** A zip with the entries of an Excel workbook, which Tika reads as an OOXML container. */
+    static final byte[] XLSX = ooxml("xl/workbook.xml", "<workbook/>");
+    /** An MP4 of the isom brand, which Tika reads as QuickTime. */
+    static final byte[] MP4_ISOM = mp4("ftypisom");
+    /** An EBML header of the webm doctype. */
+    static final byte[] WEBM = ebml("webm");
+    /** An EBML header of the matroska doctype. */
+    static final byte[] MKV = ebml("matroska");
 
     private UploadBodies() {
     }
@@ -50,16 +58,38 @@ final class UploadBodies {
         private final ByteArrayOutputStream out = new ByteArrayOutputStream();
 
         Body text(String name, String value) {
-            write("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n");
+            write(partHeader(name) + "\r\n\r\n" + value + "\r\n");
             return this;
         }
 
         Body file(String field, String fileName, byte[] data) {
-            write("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + field + "\"; filename=\"" + fileName
-                    + "\"\r\nContent-Type: application/octet-stream\r\n\r\n");
+            write(fileHeader(field, fileName) + "\r\n\r\n");
             out.writeBytes(data);
             write("\r\n");
             return this;
+        }
+
+        /** A file part whose own Content-Length header declares its size, which commons-fileupload checks first. */
+        Body fileDeclaringItsSize(String field, String fileName, byte[] data) {
+            write(fileHeader(field, fileName) + "\r\nContent-Length: " + data.length + "\r\n\r\n");
+            out.writeBytes(data);
+            write("\r\n");
+            return this;
+        }
+
+        /** A part of the given type with no boundary of its own: a multipart/mixed part the library cannot split. */
+        Body partOfType(String field, String contentType) {
+            write(partHeader(field) + "\r\nContent-Type: " + contentType + "\r\n\r\nx\r\n");
+            return this;
+        }
+
+        /** The boundary and the disposition of a part, up to its name. */
+        private static String partHeader(String field) {
+            return "--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + field + "\"";
+        }
+
+        private static String fileHeader(String field, String fileName) {
+            return partHeader(field) + "; filename=\"" + fileName + "\"\r\nContent-Type: application/octet-stream";
         }
 
         /** The body with its closing boundary. */
@@ -161,7 +191,7 @@ final class UploadBodies {
         );
     }
 
-    /** Text of a given size, with a known signature: plain text. */
+    /** Text of a given size, which Tika recognises as plain text by its bytes. */
     static byte[] text(int size) {
         byte[] data = new byte[size];
         Arrays.fill(data, (byte) 'a');
@@ -181,10 +211,19 @@ final class UploadBodies {
         return data;
     }
 
-    private static byte[] mp4() {
+    private static byte[] mp4(String brand) {
         byte[] data = new byte[64];
         data[3] = 0x20;
-        System.arraycopy("ftypmp42".getBytes(StandardCharsets.US_ASCII), 0, data, 4, 8);
+        System.arraycopy(brand.getBytes(StandardCharsets.US_ASCII), 0, data, 4, 8);
+        return data;
+    }
+
+    private static byte[] ebml(String docType) {
+        byte[] data = new byte[64];
+        byte[] header = {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3, (byte) 0x9F, 0x42, (byte) 0x86, (byte) 0x81, 0x01,
+                0x42, (byte) 0x82, (byte) (0x80 | docType.length())};
+        System.arraycopy(header, 0, data, 0, header.length);
+        System.arraycopy(docType.getBytes(StandardCharsets.US_ASCII), 0, data, header.length, docType.length());
         return data;
     }
 
@@ -196,14 +235,14 @@ final class UploadBodies {
         return data;
     }
 
-    private static byte[] docx() {
+    private static byte[] ooxml(String part, String content) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(out)) {
             zip.putNextEntry(new ZipEntry("[Content_Types].xml"));
             zip.write("<Types/>".getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
-            zip.putNextEntry(new ZipEntry("word/document.xml"));
-            zip.write("<w:document/>".getBytes(StandardCharsets.UTF_8));
+            zip.putNextEntry(new ZipEntry(part));
+            zip.write(content.getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         } catch (IOException e) {
             throw new UncheckedIOException(e);

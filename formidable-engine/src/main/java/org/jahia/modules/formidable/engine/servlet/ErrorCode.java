@@ -28,7 +28,7 @@ public enum ErrorCode {
     FMDB_016(429),  // The field-action pre-check endpoint rate limit was hit for this client
     FMDB_017(422),  // One field carrying blocking field actions holds more distinct values than fieldActionMaxValuesPerField; the response names the field
     FMDB_018(503),  // The form holds its uploads in quarantine, and the hold service is not installed or could not store the submission
-    FMDB_019(413),  // One file exceeds its size limit; the response names the field, the file and the limit in bytes
+    FMDB_019(413),  // One part, usually a file, exceeds its size limit; the response gives the limit in bytes, and the declared field and the file when known
     FMDB_020(400),  // One file field carries more files than its limit; the response names the field and the limit
     FMDB_021(400),  // The request carries more files than uploadMaxFileCount; the response gives the limit
     FMDB_500(500);  // Unexpected internal error

@@ -326,7 +326,7 @@ class FormSubmissionPipeline {
         }
     }
 
-    private void guardContentLength(HttpServletRequest req) throws SubmissionException {
+    void guardContentLength(HttpServletRequest req) throws SubmissionException {
         long contentLength = req.getContentLengthLong();
         // Early-reject optimization only: chunked requests legitimately report -1 here.
         // The definitive request-size enforcement still happens later in FormDataParser
@@ -432,7 +432,7 @@ class FormSubmissionPipeline {
         }
     }
 
-    private void collectFormFieldInfo() throws SubmissionException {
+    void collectFormFieldInfo() throws SubmissionException {
         try {
             fieldMetadata = fieldMetadataCollector.collect(formId, locale);
         } catch (RepositoryException e) {
@@ -442,7 +442,7 @@ class FormSubmissionPipeline {
         }
     }
 
-    private void parseMultipart(HttpServletRequest req) throws SubmissionException {
+    void parseMultipart(HttpServletRequest req) throws SubmissionException {
         try {
             parsed = multipartParser.parse(req, uploads, fieldMetadata.toParserMetadata());
         } catch (FormDataParser.ParseException e) {
@@ -455,10 +455,7 @@ class FormSubmissionPipeline {
                 case TOO_MANY_FILES_IN_FIELD -> ErrorCode.FMDB_020;
                 case TOO_MANY_FILES_IN_REQUEST -> ErrorCode.FMDB_021;
             };
-            if (e.upload() != null) {
-                throw new SubmissionException(code, e.getMessage(), e.upload(), e);
-            }
-            throw new SubmissionException(code, e.getMessage(), e);
+            throw new SubmissionException(code, e.getMessage(), e.upload(), e);
         }
     }
 

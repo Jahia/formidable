@@ -71,7 +71,6 @@ describe('accepts', () => {
 	});
 
 	it('reads the last extension only, without case, as the server does', () => {
-		// The server refuses the same names, and also test.exe.pdf when its content is no PDF: the browser cannot read it.
 		const pdfOnly: FileTypes = {tokens: ['application/pdf'], shown: {'application/pdf': ['.pdf']}, recognised: {'application/pdf': ['.pdf']}};
 
 		expect(accepts(file('test.pdf.exe'), pdfOnly)).toBe(false);

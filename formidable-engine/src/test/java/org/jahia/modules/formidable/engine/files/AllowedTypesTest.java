@@ -10,10 +10,14 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AllowedTypesTest {
@@ -194,10 +198,33 @@ class AllowedTypesTest {
     }
 
     @Test
+    void theFamilyRuleHoldsForEveryKindOfTheRegistry() throws Exception {
+        // Verifies what the configuration guide states: plain text passes as any text type its extension names, and a
+        // plain zip as an OpenDocument file.
+        byte[] text = "hello".getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream zipped = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(zipped)) {
+            zip.putNextEntry(new ZipEntry("a.txt"));
+            zip.write(text);
+            zip.closeEntry();
+        }
+        String odt = "application/vnd.oasis.opendocument.text";
+
+        assertEquals(AllowedTypes.Verdict.accepted("text/html"), AllowedTypes.checkUpload(text, "page.html", Set.of("text/html")));
+        assertEquals(AllowedTypes.Verdict.accepted(odt), AllowedTypes.checkUpload(zipped.toByteArray(), "report.odt", Set.of(odt)));
+    }
+
+    @Test
+    void aVerdictIsEitherATypeOrARefusal() {
+        assertThrows(IllegalArgumentException.class, () -> new AllowedTypes.Verdict(null, null));
+        assertThrows(IllegalArgumentException.class, () -> new AllowedTypes.Verdict("text/plain", AllowedTypes.Refusal.CONTENT));
+    }
+
+    @Test
     void anyFileStillLetsEveryUploadThrough() {
         // Verifies */* is untouched by the check: any content under any name, stored as Tika reads it with the name.
         byte[] random = new byte[512];
-        new java.util.Random(7).nextBytes(random);
+        new Random(7).nextBytes(random);
 
         assertEquals(AllowedTypes.Verdict.accepted("application/x-dosexec"),
                 AllowedTypes.checkUpload(random, "tool.exe", Set.of("*/*")));
@@ -214,7 +241,7 @@ class AllowedTypesTest {
         }
         assertTrue(AllowedTypes.hasNoSignature("application/onenote"));
         byte[] random = new byte[512];
-        new java.util.Random(7).nextBytes(random);
+        new Random(7).nextBytes(random);
         assertEquals(AllowedTypes.Verdict.accepted("application/onenote"),
                 AllowedTypes.checkUpload(random, "notes.onetmp", Set.of("application/onenote")));
         assertEquals(AllowedTypes.Refusal.UNKNOWN_CONTENT,

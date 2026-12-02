@@ -5,6 +5,7 @@ import org.apache.commons.fileupload.FileItemStream;
 import org.apache.commons.fileupload.FileUploadBase.FileSizeLimitExceededException;
 import org.apache.commons.fileupload.FileUploadBase.SizeLimitExceededException;
 import org.apache.commons.fileupload.FileUploadException;
+import org.apache.commons.fileupload.InvalidFileNameException;
 import org.apache.commons.fileupload.servlet.ServletFileUpload;
 import org.apache.commons.fileupload.util.Streams;
 import org.apache.commons.io.FilenameUtils;
@@ -35,10 +36,12 @@ import java.util.function.UnaryOperator;
  *   2. Request and per-file size limits (from config), each refused with its own failure type; the files of the
  *      declared file fields counted as they come, the request refused past the file count limit; each file field's
  *      own limits, the lower of its settings and the server's ({@link FileFieldLimits}), on its size and its count
- *   3. Field whitelist — undeclared fields skipped before any read
+ *   3. Field whitelist — undeclared fields skipped before any read, unless a part declares a size over the file
+ *      limit, which commons-fileupload refuses first
  *   4. Text field validation — choice match, format (email/date/color), constraints (required/min/max/length/pattern)
  *   5. Filename sanitization (path components removed; JCR-reserved characters normalized)
- *   6. MIME type detection via Apache Tika, from the content alone
+ *   6. MIME type detection via Apache Tika, from the content alone; a field that accepts any file keeps Tika's
+ *      reading of the content with the name
  *   7. File type check — the content and the last extension must both match the field's 'accept' restricted to the
  *      configuration's allowed types, or all of them when the field declares none; no type at all refuses every
  *      file ({@link AllowedTypes#checkUpload})
@@ -303,14 +306,17 @@ public class FormDataParser {
         }
 
         public ParseException(String message, FailureType failureType, Throwable cause) {
-            super(message, cause);
-            this.failureType = failureType;
-            this.upload = null;
+            this(message, failureType, null, cause);
         }
 
         /** An upload refusal, with what the response names for the browser. */
         public ParseException(String message, FailureType failureType, UploadRefusal upload) {
-            super(message);
+            this(message, failureType, upload, null);
+        }
+
+        /** An upload refusal, with what the response names for the browser and the failure it was read from. */
+        public ParseException(String message, FailureType failureType, UploadRefusal upload, Throwable cause) {
+            super(message, cause);
             this.failureType = failureType;
             this.upload = upload;
         }
@@ -326,8 +332,9 @@ public class FormDataParser {
     }
 
     /**
-     * The files of a request, counted while the stream is read: in all, and per field. A file is a file part with a
-     * name, counted before its content is read, so that the file past a limit is never read.
+     * The files of a request, counted while the stream is read: in all, and per field. A file part with a name is
+     * counted before its content is read, so that the file past a limit is never read; a part with no name is counted
+     * at its first byte, and is no file when it has none.
      */
     static final class FileCounts {
         private final Map<String, Integer> perField = new HashMap<>();
@@ -391,23 +398,41 @@ public class FormDataParser {
             ServletFileUpload upload = new ServletFileUpload();
             upload.setFileSizeMax(config.getUploadMaxFileSizeBytes());
             upload.setSizeMax(config.getUploadMaxRequestSizeBytes());
-            FileItemIterator iterator = upload.getItemIterator(req);
-            while (iterator.hasNext()) {
-                parsePart(iterator.next(), context, parameters, files);
+            FileItemIterator iterator = fromStream(() -> upload.getItemIterator(req));
+            while (Boolean.TRUE.equals(fromStream(iterator::hasNext))) {
+                parsePart(fromStream(iterator::next), context, parameters, files);
             }
-        } catch (ParseException e) {
-            throw e;
         } catch (FileUploadException | IOException e) {
-            throw readFailure(e, null, config);
-        } catch (Exception e) {
-            throw new ParseException(
-                    BROKEN_STREAM,
-                    ParseException.FailureType.TECHNICAL,
-                    e
-            );
+            throw readFailure(e, null, fieldMetadata, config);
+        } catch (InvalidFileNameException e) {
+            throw brokenStream(e);
         }
 
         return new ParseResult(parameters, files);
+    }
+
+    /** A call to commons-fileupload that reads the multipart stream: creating the iterator, or moving it to a part. */
+    @FunctionalInterface
+    private interface StreamStep<T> {
+        T run() throws FileUploadException, IOException;
+    }
+
+    /**
+     * A call to the iterator, which fails with a runtime exception on some bodies a client can send, such as a nested
+     * multipart part with no boundary: that is a broken stream, never a fault of the server.
+     */
+    private static <T> T fromStream(StreamStep<T> step) throws FileUploadException, IOException, ParseException {
+        try {
+            return step.run();
+        } catch (RuntimeException e) {
+            throw brokenStream(e);
+        }
+    }
+
+    /** A broken stream that the client sent; the message names the kind of failure, which the log keeps. */
+    private static ParseException brokenStream(RuntimeException failure) {
+        return new ParseException(BROKEN_STREAM + " (" + failure.getClass().getSimpleName() + ")",
+                ParseException.FailureType.TECHNICAL, failure);
     }
 
     /** What one part is read against: the form's fields, the limits, the files counted so far, the name sanitiser. */
@@ -417,29 +442,22 @@ public class FormDataParser {
     /**
      * A read that failed, as the refusal it stands for. commons-fileupload reports a size limit as the cause of an
      * {@link IOException} thrown by the stream of a part, or as itself when the iterator moves to the next part; either
-     * way the cause names the limit. Anything else is a broken stream.
+     * way the cause names the limit. Anything else is a broken stream. The iterator refuses a part that declares a size
+     * over the limit before the whitelist reads its name, so a name the form does not declare is named nowhere.
      *
-     * @param field the declared file field whose part was read; null when no part was being read
+     * @param field the declared file field whose part was read; null for a text part, or between parts
      */
-    static ParseException readFailure(Exception failure, String field, UploadsConfigService config) {
-        return readFailure(failure, field, config.getUploadMaxFileSizeBytes(), config);
-    }
-
-    /**
-     * {@link #readFailure(Exception, String, UploadsConfigService)} with the size limit of the field whose part was
-     * read, its effective one: the server's when the field has none lower, the only case commons-fileupload stops it.
-     */
-    static ParseException readFailure(Exception failure, String field, long fileLimit, UploadsConfigService config) {
+    static ParseException readFailure(Exception failure, String field, FieldMetadata fieldMetadata,
+                                      UploadsConfigService config) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof FileSizeLimitExceededException tooLarge) {
-                String name = tooLarge.getFieldName() != null ? tooLarge.getFieldName() : field;
-                return fileTooLarge(name, baseName(tooLarge.getFileName()), fileLimit);
+                String name = field != null ? field : declared(tooLarge.getFieldName(), fieldMetadata);
+                // commons-fileupload stops a part at the server's limit only: the field's effective limit then, as
+                // the field has none lower
+                return partTooLarge(name, tooLarge, config.getUploadMaxFileSizeBytes(), failure);
             }
             if (cause instanceof SizeLimitExceededException) {
-                long limit = config.getUploadMaxRequestSizeBytes();
-                return new ParseException("The request exceeds the request limit of " + limit + " bytes"
-                        + (field != null ? ", while field '" + field + "' was read." : "."),
-                        ParseException.FailureType.REQUEST_TOO_LARGE, UploadRefusal.requestTooLarge(limit));
+                return requestTooLarge(field, config.getUploadMaxRequestSizeBytes(), failure);
             }
         }
         return new ParseException(
@@ -451,15 +469,52 @@ public class FormDataParser {
         );
     }
 
-    /** A file over its effective size limit: the log line names the field and the limit, never the file. */
+    /**
+     * A file of a declared field over the field's own size limit, lower than the server's: the log line names the
+     * field and the limit, never the file.
+     */
     private static ParseException fileTooLarge(String field, String sentName, long limit) {
-        return new ParseException("Field '" + field + "': a file exceeds the file limit of " + limit + " bytes.",
+        return new ParseException(fieldMessage(field, "a file exceeds the field's size limit of " + limit + " bytes."),
                 ParseException.FailureType.FILE_TOO_LARGE, UploadRefusal.fileTooLarge(field, sentName, limit));
     }
 
-    /** A file name as the visitor sent it, without the directory an old browser prefixes. */
+    /** A part over the size limit, of a declared field or of none: the file is named only with its field. */
+    private static ParseException partTooLarge(String field, FileSizeLimitExceededException tooLarge, long limit,
+                                               Exception failure) {
+        String fileName = field != null ? baseName(tooLarge.getFileName()) : null;
+        return new ParseException(fieldMessage(field, "a part exceeds the size limit of " + limit + " bytes."),
+                ParseException.FailureType.FILE_TOO_LARGE, UploadRefusal.fileTooLarge(field, fileName, limit), failure);
+    }
+
+    private static ParseException requestTooLarge(String field, long limit, Exception failure) {
+        return new ParseException("The request exceeds the request limit of " + limit + " bytes"
+                + (field != null ? ", while field '" + field + "' was read." : "."),
+                ParseException.FailureType.REQUEST_TOO_LARGE, UploadRefusal.requestTooLarge(limit), failure);
+    }
+
+    /** The name when the form declares it; null otherwise. */
+    private static String declared(String name, FieldMetadata fieldMetadata) {
+        return name != null && fieldMetadata.allowedNames().contains(name) ? name : null;
+    }
+
+    /** The message of a refusal, prefixed with the declared field it is about. */
+    private static String fieldMessage(String field, String text) {
+        return field == null ? "A part of no declared field: " + text : "Field '" + field + "': " + text;
+    }
+
+    /**
+     * A file name as the visitor sent it, without the directory an old browser prefixes; null for a name that
+     * commons-io refuses, such as one holding a NUL character.
+     */
     private static String baseName(String raw) {
-        return raw == null ? null : FilenameUtils.getName(raw);
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return FilenameUtils.getName(raw);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static boolean isFileField(String fieldName, FieldMetadata meta) {
@@ -494,11 +549,14 @@ public class FormDataParser {
 
         if (!item.isFormField()) {
             if (!isFileField(item.getFieldName(), fieldMetadata)) {
-                throw new ParseException("Field '" + item.getFieldName() + "': unexpected file upload.",
+                throw new ParseException(fieldMessage(item.getFieldName(), "unexpected file upload."),
                         ParseException.FailureType.VALIDATION);
             }
 
-            count(item, context);
+            // a part with no name is counted at its first byte (parseFilePart): a field left empty sends none
+            if (!hasNoName(item)) {
+                countFile(item.getFieldName(), context);
+            }
             FormFile file = parseFilePart(item, fieldMetadata.acceptTypes(item.getFieldName()), context);
             if (file != null) {
                 files.add(file);
@@ -508,7 +566,7 @@ public class FormDataParser {
         }
 
         if (isFileField(item.getFieldName(), fieldMetadata)) {
-            throw new ParseException("Field '" + item.getFieldName() + "': expected a file, got a text value.",
+            throw new ParseException(fieldMessage(item.getFieldName(), "expected a file, got a text value."),
                     ParseException.FailureType.VALIDATION);
         }
 
@@ -520,26 +578,24 @@ public class FormDataParser {
         parameters.computeIfAbsent(item.getFieldName(), k -> new ArrayList<>()).add(value);
     }
 
+    private static boolean hasNoName(FileItemStream item) {
+        return item.getName() == null || item.getName().isBlank();
+    }
+
     /**
-     * Counts a file part of a declared file field, before its content is read: a part with a blank name is the empty
-     * input of a field the visitor left empty, and is no file. Refuses the request once it carries more files than
-     * {@code uploadMaxFileCount}, then once the field carries more than its effective limit ({@link FileFieldLimits}):
-     * the request limit first, so a field without a lower limit of its own is never refused for the request's count. The
-     * file past a limit is never read.
+     * Counts one file of a field. Refuses the request once it carries more files than {@code uploadMaxFileCount}, then
+     * once the field carries more than its effective limit ({@link FileFieldLimits}): the request limit first, so a
+     * field without a lower limit of its own is never refused for the request's count.
      */
-    private static void count(FileItemStream item, PartContext context) throws ParseException {
-        if (item.getName() == null || item.getName().isBlank()) {
-            return;
-        }
+    private static void countFile(String field, PartContext context) throws ParseException {
         FileCounts counts = context.counts();
-        counts.add(item.getFieldName());
+        counts.add(field);
         int limit = context.config().getUploadMaxFileCount();
         if (counts.total() > limit) {
             throw new ParseException("The request carries more than " + limit + " files, the request limit; field '"
-                    + item.getFieldName() + "' carries the one past it.",
+                    + field + "' carries the one past it.",
                     ParseException.FailureType.TOO_MANY_FILES_IN_REQUEST, UploadRefusal.tooManyFiles(null, limit));
         }
-        String field = item.getFieldName();
         int fieldLimit = context.fieldMetadata().fileLimits(field).maxFiles(limit);
         if (counts.inField(field) > fieldLimit) {
             throw new ParseException("Field '" + field + "' carries more than " + fieldLimit + " files, its limit.",
@@ -561,17 +617,23 @@ public class FormDataParser {
                 context.fieldMetadata().fileLimits(fieldName).maxFileSizeBytes(config.getUploadMaxFileSizeBytes()));
         byte[] data;
         try (InputStream in = item.openStream()) {
-            data = in.readNBytes((int) limit + 1);
+            int first = in.read();
+            if (first < 0) {
+                log.debug("[FormDataParser] Skipping empty uploaded file part");
+                return null;
+            }
+            if (hasNoName(item)) {
+                countFile(fieldName, context);
+            }
+            byte[] rest = in.readNBytes((int) limit);
+            data = new byte[rest.length + 1];
+            data[0] = (byte) first;
+            System.arraycopy(rest, 0, data, 1, rest.length);
         } catch (IOException e) {
-            throw readFailure(e, fieldName, limit, config);
+            throw readFailure(e, fieldName, context.fieldMetadata(), config);
         }
         if (data.length > limit) {
             throw fileTooLarge(fieldName, baseName(item.getName()), limit);
-        }
-
-        if (data.length == 0) {
-            log.debug("[FormDataParser] Skipping empty uploaded file part");
-            return null;
         }
 
         String detectedMime = checkAllowedType(data, baseName(item.getName()), fieldAllowedTypes,
@@ -585,7 +647,7 @@ public class FormDataParser {
      * Step 7: the file's content and its last extension must both match the types the field accepts — its accept
      * values within the configuration's allowed types, or all of them when it declares none; none at all refuses the
      * file ({@link AllowedTypes#forField}). {@link AllowedTypes#checkUpload} gives the rule and the reason of a refusal.
-     * The warning names the declared field, never the file's name, which the visitor chose.
+     * The message, which the servlet logs, names the declared field, never the file's name, which the visitor chose.
      *
      * @param sentName the file's name as sent, without a directory: read for its extension, as the browser reads it,
      *                 and named in the response
@@ -596,7 +658,7 @@ public class FormDataParser {
         Set<String> allowed = AllowedTypes.forField(fieldAllowedTypes, configuredTypes, null);
         AllowedTypes.Verdict verdict = AllowedTypes.checkUpload(data, sentName, allowed);
         if (verdict.refusal() != null) {
-            throw new ParseException("Field '" + field + "': a file is refused, " + verdict.refusal().reason() + ".",
+            throw new ParseException(fieldMessage(field, "a file is refused, " + verdict.refusal().reason() + "."),
                     ParseException.FailureType.VALIDATION, UploadRefusal.fileType(field, sentName));
         }
         return verdict.type();

@@ -18,14 +18,13 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
@@ -38,10 +37,15 @@ import static org.mockito.Mockito.when;
  */
 class UploadRefusalResponseTest {
 
+    private static final String DOCUMENT = "document";
+    private static final String ATTACHMENTS = "attachments";
+    private static final String UPLOAD = "upload";
+    private static final String ERROR_CODE = "errorCode";
+    private static final String FMDB_003 = ErrorCode.FMDB_003.code();
     private static final long FILE_LIMIT = 1024;
     private static final long REQUEST_LIMIT = 8192;
     private static final FormFieldMetadataCollector.Result FORM = new FormFieldMetadataCollector.Result(
-            Map.of("document", UploadBodies.fileField(), "attachments", UploadBodies.fileField(),
+            Map.of(DOCUMENT, UploadBodies.fileField(), ATTACHMENTS, UploadBodies.fileField(),
                     "limited", UploadBodies.fileField().withFileLimits(new FileFieldLimits(0.0005, 2L, true)),
                     "single", UploadBodies.fileField().withFileLimits(new FileFieldLimits(null, null, false))),
             Map.of(), Map.of(), Map.of());
@@ -65,9 +69,9 @@ class UploadRefusalResponseTest {
                         locale -> mock(org.jahia.services.content.JCRSessionWrapper.class), () -> false) {
                     @Override
                     void run(HttpServletRequest req) throws SubmissionException {
-                        step(this, "guardContentLength", req);
-                        step(this, "collectFormFieldInfo", null);
-                        step(this, "parseMultipart", req);
+                        guardContentLength(req);
+                        collectFormFieldInfo();
+                        parseMultipart(req);
                     }
                 };
             }
@@ -76,27 +80,6 @@ class UploadRefusalResponseTest {
         servlet.setCaptchaConfig(mock(CaptchaConfigService.class));
         servlet.setFieldActionsConfig(mock(FieldActionsConfigService.class));
         return servlet;
-    }
-
-    private static void step(FormSubmissionPipeline pipeline, String name, HttpServletRequest req) throws SubmissionException {
-        try {
-            Method method = req == null
-                    ? FormSubmissionPipeline.class.getDeclaredMethod(name)
-                    : FormSubmissionPipeline.class.getDeclaredMethod(name, HttpServletRequest.class);
-            method.setAccessible(true);
-            if (req == null) {
-                method.invoke(pipeline);
-            } else {
-                method.invoke(pipeline, req);
-            }
-        } catch (InvocationTargetException e) {
-            if (e.getCause() instanceof SubmissionException refusal) {
-                throw refusal;
-            }
-            throw new IllegalStateException(e.getCause());
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private static Answer post(FormSubmitServlet servlet, HttpServletRequest req) throws Exception {
@@ -121,26 +104,26 @@ class UploadRefusalResponseTest {
 
     @TestFactory
     Stream<DynamicTest> eachRefusalHasItsCodeStatusAndDetails() throws Exception {
-        // Verifies the table of plan change 1: one code per refusal, its HTTP status, and the upload object with what
-        // the browser needs (field, file name as sent, limit), next to the {success, errorCode} shape kept as it was.
+        // Verifies one code per refusal, its HTTP status, and the upload object with what the browser needs (field, file
+        // name as sent, limit), next to the {success, errorCode} shape kept as it was.
         UploadsConfigService limits = UploadBodies.limits(FILE_LIMIT, REQUEST_LIMIT, 2, "txt", "pdf");
         UploadsConfigService wideFiles = UploadBodies.limits(REQUEST_LIMIT * 4, REQUEST_LIMIT, 2, "txt", "pdf");
         UploadsConfigService roomy = UploadBodies.limits(FILE_LIMIT, REQUEST_LIMIT, 10, "txt", "pdf");
-        byte[] overRequest = UploadBodies.body().file("document", "big.txt", UploadBodies.text((int) REQUEST_LIMIT * 2)).end();
+        byte[] overRequest = UploadBodies.body().file(DOCUMENT, "big.txt", UploadBodies.text((int) REQUEST_LIMIT * 2)).end();
         return Stream.of(
                 new Case("a file one byte over the file limit", limits,
-                        UploadBodies.declared(UploadBodies.body().file("document", "over.txt",
+                        UploadBodies.declared(UploadBodies.body().file(DOCUMENT, "over.txt",
                                 UploadBodies.text((int) FILE_LIMIT + 1)).end()),
                         413, "FMDB-019", "{\"field\":\"document\",\"fileName\":\"over.txt\",\"maxBytes\":1024}"),
                 new Case("a declared request over the request limit", wideFiles, UploadBodies.declared(overRequest),
-                        413, "FMDB-003", "{\"maxBytes\":8192}"),
+                        413, FMDB_003, "{\"maxBytes\":8192}"),
                 new Case("a chunked request over the request limit", wideFiles, UploadBodies.chunked(overRequest),
-                        413, "FMDB-003", "{\"maxBytes\":8192}"),
+                        413, FMDB_003, "{\"maxBytes\":8192}"),
                 new Case("three files where two are allowed", limits,
                         UploadBodies.declared(UploadBodies.body()
-                                .file("attachments", "a.txt", UploadBodies.text(10))
-                                .file("attachments", "b.txt", UploadBodies.text(10))
-                                .file("document", "c.txt", UploadBodies.text(10)).end()),
+                                .file(ATTACHMENTS, "a.txt", UploadBodies.text(10))
+                                .file(ATTACHMENTS, "b.txt", UploadBodies.text(10))
+                                .file(DOCUMENT, "c.txt", UploadBodies.text(10)).end()),
                         400, "FMDB-021", "{\"maxFiles\":2}"),
                 new Case("a file over the lower limit of its field", limits,
                         UploadBodies.declared(UploadBodies.body().file("limited", "over.txt", UploadBodies.text(525)).end()),
@@ -157,26 +140,59 @@ class UploadRefusalResponseTest {
                                 .file("single", "b.txt", UploadBodies.text(10)).end()),
                         400, "FMDB-020", "{\"field\":\"single\",\"maxFiles\":1}"),
                 new Case("a PDF named test.pdf.exe", limits,
-                        UploadBodies.declared(UploadBodies.body().file("document", "test.pdf.exe", UploadBodies.PDF).end()),
+                        UploadBodies.declared(UploadBodies.body().file(DOCUMENT, "test.pdf.exe", UploadBodies.PDF).end()),
                         400, "FMDB-010", "{\"field\":\"document\",\"fileName\":\"test.pdf.exe\"}"),
                 new Case("random bytes named test.exe.pdf", wideFiles,
-                        UploadBodies.declared(UploadBodies.body().file("document", "test.exe.pdf", UploadBodies.RANDOM).end()),
+                        UploadBodies.declared(UploadBodies.body().file(DOCUMENT, "test.exe.pdf", UploadBodies.RANDOM).end()),
                         400, "FMDB-010", "{\"field\":\"document\",\"fileName\":\"test.exe.pdf\"}"),
                 new Case("a broken stream", limits,
-                        UploadBodies.declared(UploadBodies.body().file("document", "cut.txt", UploadBodies.text(100)).cut()),
+                        UploadBodies.declared(UploadBodies.body().file(DOCUMENT, "cut.txt", UploadBodies.text(100)).cut()),
                         400, "FMDB-007", null)
         ).map(each -> dynamicTest(each.what(), () -> {
             Answer answer = post(each.config(), each.req());
 
             assertEquals(each.status(), answer.status());
             assertFalse(answer.body().getBoolean("success"));
-            assertEquals(each.code(), answer.body().getString("errorCode"));
+            assertEquals(each.code(), answer.body().getString(ERROR_CODE));
             if (each.upload() == null) {
-                assertFalse(answer.body().has("upload"));
+                assertFalse(answer.body().has(UPLOAD));
             } else {
-                assertEquals(new JSONObject(each.upload()).toMap(), answer.body().getJSONObject("upload").toMap());
+                assertEquals(new JSONObject(each.upload()).toMap(), answer.body().getJSONObject(UPLOAD).toMap());
             }
         }));
+    }
+
+    @Test
+    void aDeclaredRequestOverTheLimitIsRefusedBeforeTheBodyIsParsed() throws Exception {
+        // Verifies the early guard alone: the parser fails the test if it is reached.
+        UploadsConfigService limits = UploadBodies.limits(REQUEST_LIMIT * 4, REQUEST_LIMIT, 2, "txt");
+        FormSubmitServlet servlet = servlet(limits, (request, uploads, metadata) -> {
+            throw new AssertionError("the body was parsed");
+        });
+        byte[] overRequest = UploadBodies.body().file(DOCUMENT, "big.txt", UploadBodies.text((int) REQUEST_LIMIT * 2)).end();
+
+        Answer answer = post(servlet, UploadBodies.declared(overRequest));
+
+        assertEquals(413, answer.status());
+        assertEquals(FMDB_003, answer.body().getString(ERROR_CODE));
+        assertEquals(Map.of("maxBytes", (int) REQUEST_LIMIT), answer.body().getJSONObject(UPLOAD).toMap());
+    }
+
+    @Test
+    void anEnricherCannotWriteTheUploadKey() {
+        assertTrue(FormSubmitServlet.RESERVED_KEYS.contains(UPLOAD));
+    }
+
+    @Test
+    void theAnswerTellsTheBrowserNotToSniffItsType() throws Exception {
+        UploadsConfigService limits = UploadBodies.limits(FILE_LIMIT, REQUEST_LIMIT, 2, "txt");
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        when(response.getWriter()).thenReturn(new PrintWriter(new StringWriter()));
+
+        servlet(limits, (request, uploads, metadata) -> FormDataParser.parseAll(request, uploads, metadata, FilenameUtils::getName))
+                .doPost(UploadBodies.declared(UploadBodies.body().file(DOCUMENT, "a.exe", UploadBodies.PDF).end()), response);
+
+        verify(response).setHeader("X-Content-Type-Options", "nosniff");
     }
 
     @Test
@@ -184,7 +200,7 @@ class UploadRefusalResponseTest {
         UploadsConfigService limits = UploadBodies.limits(FILE_LIMIT, REQUEST_LIMIT, 2, "txt");
 
         Answer answer = post(limits, UploadBodies.declared(UploadBodies.body()
-                .file("document", "limit.txt", UploadBodies.text((int) FILE_LIMIT)).end()));
+                .file(DOCUMENT, "limit.txt", UploadBodies.text((int) FILE_LIMIT)).end()));
 
         assertEquals(200, answer.status());
         assertEquals(Map.of("success", true), answer.body().toMap());

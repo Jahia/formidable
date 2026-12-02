@@ -43,7 +43,8 @@ Browser
                                           min/maxDate, min/maxNumber) — plus the logic
                                           rules and the container hierarchy               — 0 byte read
          Step 9   parseMultipart          FIRST AND ONLY read of the request stream
-                   ├─ undeclared fields skipped inline (not read, not stored)
+                   ├─ undeclared fields skipped inline (not read, not stored), unless
+                   │   the part declares a size over uploadMaxFileSizeBytes → FMDB-019
                    ├─ text fields  → validated → Map<String, List<String>>
                    │    ├─ choice fields (select, radio, checkbox): value checked against
                    │    │   allowed options declared in JCR
@@ -52,8 +53,8 @@ Browser
                    │        minDate, maxDate)
                    ├─ request size counted while read (chunked body)  → FMDB-003
                    └─ file parts   → List<FormFile>
-                        ├─ file counted before its content is read      → FMDB-021 past uploadMaxFileCount,
-                        │                                                  then FMDB-020 past the field's count
+                        ├─ file counted before its content is read,     → FMDB-021 past uploadMaxFileCount,
+                        │   a part with no name at its first byte          then FMDB-020 past the field's count
                         ├─ part size while read                         → FMDB-019 past the field's size
                         │   (each field limit: the lower of the field's setting and the server's)
                         ├─ Tika detection from the content alone
@@ -235,7 +236,7 @@ Once every action succeeded, the servlet asks the `SubmissionResponseEnricher` O
 `AcceptedSubmission` — the live form node, its site key, the locale and a snapshot of the validated
 parameters (declared, non-file fields) — and answers a map of top-level keys. An enricher never
 fails a submission: an exception is logged and its entries left out; the keys the servlet writes
-(`success`, `errorCode`, `actionsCompleted`, `actionsTotal`, `messages`, `redirect`, `userMessage`) cannot be
+(`success`, `errorCode`, `actionsCompleted`, `actionsTotal`, `messages`, `redirect`, `userMessage`, `upload`) cannot be
 overwritten; a rejected submission is never enriched. The jExperience module contributes its `jexperience` block
 this way. See [How to enrich the submission response](../extension/how-to-enrich-the-submission-response.md).
 
@@ -510,7 +511,13 @@ commons-fileupload reports a size limit as the cause of an `IOException` that th
 the exception itself when the iterator moves to the next part. The parser reads the cause in both places. An
 upload refusal carries the field, the file name as sent and the limit, which the servlet writes as the `upload`
 object of the answer ([Formidable Error Codes](../administration/error-codes.md)). The log line names the field
-and the limit, never the file name.
+and the limit, never the file name. A part that declares its own size over the limit is refused before the field
+whitelist runs, so the refusal names its field only when the form declares it.
+
+A failure of the server itself while it handles a part, such as a runtime error of the type detection, is no parse
+failure: the servlet answers `FMDB-500` and logs its stack trace. What the client sent stays a broken stream
+(`FMDB-007`): a runtime error of commons-fileupload while it reads the headers of a part, such as a nested
+multipart part with no boundary, and a file name that it refuses, such as one that holds a NUL character.
 
 A file field can lower the server's size and count limits with its own settings. Step 8 reads them with the field,
 and step 9 takes the lower of each setting and the server limit, read at that moment, so a setting saved before an
@@ -557,12 +564,12 @@ All file parts pass through `FormDataParser` which enforces the following contro
 | # | Control | Implementation |
 |---|---|---|
 | 1 | Total request size limit | `upload.setSizeMax()`, read while the body streams; `FMDB-003` |
-| 2 | Field whitelist | Undeclared fields skipped before any read |
-| 3 | File count limit (CVE-2023-24998) | Each file part with a name in a declared file field is counted before its content is read, in total and per field; past `uploadMaxFileCount`, `FMDB-021`, then past the effective count of the field, `FMDB-020`. `upload.setFileCountMax()` is not used: commons-fileupload 1.6.0 reads it in `parseRequest` only, never in the streaming API |
+| 2 | Field whitelist | Undeclared fields skipped before any read, unless the part declares its own size over `uploadMaxFileSizeBytes`, which step 4 refuses first with no field named |
+| 3 | File count limit (CVE-2023-24998) | Each file part with a name in a declared file field is counted before its content is read, in total and per field; a part with no name counts at its first byte, and is no file without one; past `uploadMaxFileCount`, `FMDB-021`, then past the effective count of the field, `FMDB-020`. `upload.setFileCountMax()` is not used: commons-fileupload 1.6.0 reads it in `parseRequest` only, never in the streaming API |
 | 4 | Per-part size limit | `upload.setFileSizeMax()` for the server limit, and the effective limit of the file field, both read while the part streams; `FMDB-019` with the limit that applied |
 | 5 | Filename sanitisation | Filename normalized with Jahia's standard JCR node-name escaping rules; blank results fall back to `upload` |
-| 6 | MIME type detection | Apache Tika content-only detection, `Tika.detect(byte[])`: the client-supplied `Content-Type` and the file name give no hint |
-| 7 | Allowed types | `AllowedTypes.forField`: the field's `accept` values restricted to the configuration's `uploadAllowedTypes` (a value no longer listed is dropped; the warning naming it comes from the field's view, which names the node), or the whole list when the field declares none; an empty result refuses every file. The check then requires both halves. The name must end with an extension of an allowed type (Tika's list, the one the browser receives, without case), or with an extension whose type a wildcard allows. The content must be an allowed type, or the codec of a listed audio or video container (an Ogg video, detected `video/theora`, where `video/ogg` is listed), or the family of the type the extension names (an OOXML container named `.docx`, plain text named `.csv`). Content with no known signature is refused, unless the extension names a type with neither signature nor family in Tika's registry. `*/*` skips the check. Rejections at this step are validation failures (`FMDB-010`), with the field and the file name in the answer ([Allowed file types](../administration/configuration.md#allowed-file-types)) |
+| 6 | MIME type detection | Apache Tika content-only detection, `Tika.detect(byte[])`: the client-supplied `Content-Type` and the file name give no hint. A field whose types hold `*/*` skips the check of step 7, and its file is stored with the type that Tika reads from the content and the name together |
+| 7 | Allowed types | `AllowedTypes.forField`: the field's `accept` values restricted to the configuration's `uploadAllowedTypes` (a value no longer listed is dropped; the warning naming it comes from the field's view, which names the node), or the whole list when the field declares none; an empty result refuses every file. The content and the last extension must then both match those types, and `*/*` skips the check. Rejections at this step are validation failures (`FMDB-010`), with the field and the file name in the answer ([Allowed file types](../administration/configuration.md#allowed-file-types)) |
 
 **One table of file types: Apache Tika's.** The same registry that detects a file's real type (step 6)
 describes every type the field and the editor show — no table of the module maps a type to its extensions or
@@ -616,8 +623,7 @@ Content-only detection is less precise for some formats, and the extension gives
 | A doc or an xls | `application/x-tika-msoffice` | The Word or Excel type |
 
 The check takes the kind from the extension only when Tika's registry declares it a specialization of the
-detected family. The file is then stored with the MIME type of the kind, which is the type that the name-aware
-detection stored.
+detected family. The file is then stored with the MIME type of the kind.
 
 ### Uploaded file lifecycle and temporary-file handling
 
@@ -745,7 +751,7 @@ To add a new action type, see `AGENTS.md` → *Form action pipeline*.
 
 Failed submissions return `{ "success": false, "errorCode": "FMDB-XXX" }`, plus
 `actionsCompleted` / `actionsTotal` when the failure happened inside the action pipeline —
-the client shows that progress under the error message.
+the client shows that progress under the error message. An upload refusal also carries the `upload` object.
 Detailed reasons are written to server logs only. See `docs/administration/error-codes.md` for the full glossary.
 
 ---
