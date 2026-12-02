@@ -79,7 +79,7 @@ public class FormSubmitServlet extends HttpServlet {
 
     /** The body keys the servlet writes itself; an enricher that names one is ignored for that key. */
     static final Set<String> RESERVED_KEYS = Set.of("success", "errorCode", "actionsCompleted", "actionsTotal", "messages",
-            "redirect", "userMessage");
+            "redirect", "userMessage", "upload");
 
     @Reference
     public void setUploadsConfig(UploadsConfigService service) {
@@ -352,8 +352,12 @@ public class FormSubmitServlet extends HttpServlet {
             ex.messages().forEach(message -> messages.put(message.toJson()));
             body.put("messages", messages);
         }
+        if (ex != null && ex.upload() != null) {
+            body.put("upload", ex.upload().toJson());
+        }
         resp.setStatus(status);
         resp.setContentType("application/json");
+        resp.setHeader("X-Content-Type-Options", "nosniff");
         resp.setCharacterEncoding(StandardCharsets.UTF_8.name());
         resp.getWriter().write(body.toString());
     }

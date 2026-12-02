@@ -203,7 +203,7 @@ export default function Form({
 		setCurrentStep: pages.restart,
 		labels: {
 			captchaRequired: t('captchaRequired'),
-			errorCode: t('errorCode'),
+			errorCode: code => t('errorCode', {code}),
 			actionsProgress: (completed, total) => t('actionsProgress', {completed, total}),
 			maintenanceUnavailable: maintenanceText,
 		},

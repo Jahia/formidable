@@ -97,6 +97,23 @@ class UploadsConfigServiceTest {
     }
 
     @Test
+    void theStartLogPrintsTheLimitsInBytes() {
+        // Verifies the start line under 1 MB, which a division into megabytes printed as 0MB.
+        PrintStream previous = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        try (PrintStream capture = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
+            System.setErr(capture);
+            activated(Map.of("uploadMaxFileSizeBytes", 524_288L, "uploadMaxRequestSizeBytes", 786_432L, "uploadMaxFileCount", 4));
+        } finally {
+            System.setErr(previous);
+        }
+
+        String logged = captured.toString(StandardCharsets.UTF_8);
+        assertTrue(logged.contains("UploadsConfigService configured: uploadMaxFileSizeBytes=524288, "
+                + "uploadMaxRequestSizeBytes=786432, uploadMaxFileCount=4, uploadMaxPartCount=1000, "), logged);
+    }
+
+    @Test
     void theQuarantineIsNotMandatoryUnlessTheOperatorSaysSo() {
         // Verifies the operator setting uploadsRequireQuarantine: off by default, so that a platform that does not
         // set it keeps its behaviour, and read as it is written.
@@ -113,9 +130,14 @@ class UploadsConfigServiceTest {
         assertEquals(4096L, configured.getUploadMaxRequestSizeBytes());
         assertEquals(3, configured.getUploadMaxFileCount());
 
-        UploadsConfigService broken = activated(Map.of("uploadMaxFileSizeBytes", 0L, "uploadMaxRequestSizeBytes", -1L, "uploadMaxFileCount", 0));
+        assertEquals(1000, configured.getUploadMaxPartCount());
+        assertEquals(40, activated(Map.of("uploadMaxPartCount", 40)).getUploadMaxPartCount());
+
+        UploadsConfigService broken = activated(Map.of("uploadMaxFileSizeBytes", 0L, "uploadMaxRequestSizeBytes", -1L,
+                "uploadMaxFileCount", 0, "uploadMaxPartCount", 0));
         assertEquals(UploadsConfig.DEFAULT_UPLOAD_MAX_FILE_SIZE_BYTES, broken.getUploadMaxFileSizeBytes());
         assertEquals(UploadsConfig.DEFAULT_UPLOAD_MAX_REQUEST_SIZE_BYTES, broken.getUploadMaxRequestSizeBytes());
         assertEquals(UploadsConfig.DEFAULT_UPLOAD_MAX_FILE_COUNT, broken.getUploadMaxFileCount());
+        assertEquals(UploadsConfig.DEFAULT_UPLOAD_MAX_PART_COUNT, broken.getUploadMaxPartCount());
     }
 }

@@ -326,14 +326,16 @@ class FormSubmissionPipeline {
         }
     }
 
-    private void guardContentLength(HttpServletRequest req) throws SubmissionException {
+    void guardContentLength(HttpServletRequest req) throws SubmissionException {
         long contentLength = req.getContentLengthLong();
         // Early-reject optimization only: chunked requests legitimately report -1 here.
         // The definitive request-size enforcement still happens later in FormDataParser
         // via ServletFileUpload.setSizeMax(...) when the multipart stream is consumed.
-        if (contentLength > uploads.getUploadMaxRequestSizeBytes()) {
+        long limit = uploads.getUploadMaxRequestSizeBytes();
+        if (contentLength > limit) {
             throw new SubmissionException(ErrorCode.FMDB_003,
-                    "Content-Length " + contentLength + " exceeds limit " + uploads.getUploadMaxRequestSizeBytes());
+                    "Content-Length " + contentLength + " exceeds the request limit of " + limit + " bytes",
+                    UploadRefusal.requestTooLarge(limit), null);
         }
     }
 
@@ -430,7 +432,7 @@ class FormSubmissionPipeline {
         }
     }
 
-    private void collectFormFieldInfo() throws SubmissionException {
+    void collectFormFieldInfo() throws SubmissionException {
         try {
             fieldMetadata = fieldMetadataCollector.collect(formId, locale);
         } catch (RepositoryException e) {
@@ -440,7 +442,7 @@ class FormSubmissionPipeline {
         }
     }
 
-    private void parseMultipart(HttpServletRequest req) throws SubmissionException {
+    void parseMultipart(HttpServletRequest req) throws SubmissionException {
         try {
             parsed = multipartParser.parse(req, uploads, fieldMetadata.toParserMetadata());
         } catch (FormDataParser.ParseException e) {
@@ -448,8 +450,13 @@ class FormSubmissionPipeline {
                 case VALIDATION -> ErrorCode.FMDB_010;
                 case TECHNICAL -> ErrorCode.FMDB_007;
                 case CONFIGURATION -> ErrorCode.FMDB_500;
+                case FILE_TOO_LARGE -> ErrorCode.FMDB_019;
+                case REQUEST_TOO_LARGE -> ErrorCode.FMDB_003;
+                case TOO_MANY_FILES_IN_FIELD -> ErrorCode.FMDB_020;
+                case TOO_MANY_FILES_IN_REQUEST -> ErrorCode.FMDB_021;
+                case TOO_MANY_PARTS -> ErrorCode.FMDB_022;
             };
-            throw new SubmissionException(code, e.getMessage(), e);
+            throw new SubmissionException(code, e.getMessage(), e.upload(), e);
         }
     }
 
