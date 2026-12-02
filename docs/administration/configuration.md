@@ -120,6 +120,19 @@ The order of the checks adds two steps to the list above:
 - Step 4 stops a file at the effective limit of its field, with `FMDB-019`. The `maxBytes` of the answer is that
   limit.
 
+What the visitor sees:
+
+- **At selection**, the browser checks the type, the size of each file and the number of files of the field. It
+  does not keep a file that breaks one of them, and keeps the other files. Under the field, one line names each
+  problem, with the file name and the limit in KB or MB, in the number format of the page's language. When no file
+  is left, the field shows its error, and the form cannot be sent until the visitor chooses other files.
+- **When the server refuses**, the form shows a message of its own for each refusal: under the field for a file
+  too large, too many files in the field or a type the field refuses, and above the form for the limits of the whole
+  request. [What the visitor reads](../architecture/form-submission-flow.md#what-the-visitor-reads) lists them.
+- **After a change of a server limit**, a page already rendered keeps the former limits in the browser until the
+  site's cache is flushed, as it does for the allowed types. The server checks the new limits at once, and the
+  visitor reads the server's message instead of the browser's.
+
 ## Allowed file types
 
 `uploadAllowedTypes` lists the file types a file field may accept, comma-separated. Each entry is an

@@ -588,8 +588,12 @@ prefers `.mpga`, known as MP3, shown `.mp3`; `image/jpeg` keeps `.jpg` (seven ty
 examined; MP3 and MOBI change). The island lists the shown extensions, builds the `accept` attribute from the types and every
 recognised extension — so the picker offers `.mov` for `video/quicktime`, whose preferred extension is `.qt` — and
 checks each file before sending: no type left means no file, and a message says the field accepts none. The
-view's fragment is cached on the node alone: after a change of the list, a page already rendered keeps the former
-one until the site's cache is flushed — the server applies the new list at once. Without
+island checks the effective limits of the field too, at each selection: the size of each file, then the number of
+files with the ones the field already keeps. It drops a file that breaks a type or a limit, keeps the others, and
+says what it dropped; a field left with no file blocks the submission ([What the visitor reads](#what-the-visitor-reads)).
+The view's fragment is cached on the node alone: after a change of the list or of a server limit, a page already
+rendered keeps the former ones until the site's cache is flushed — the server applies the new ones at once, and its
+refusal has a message of its own. Without
 the engine's service the field restricts nothing on the client; the server checks anyway. In the editor, the
 `formidableMimeTypes` choicelist labels each allowed type with the wording of the declaring module's bundle
 where it has one (`fmdb_inputFile.accept.<mime/type>`, translated) and otherwise with a label computed from
@@ -755,6 +759,25 @@ Failed submissions return `{ "success": false, "errorCode": "FMDB-XXX" }`, plus
 `actionsCompleted` / `actionsTotal` when the failure happened inside the action pipeline —
 the client shows that progress under the error message. An upload refusal also carries the `upload` object.
 Detailed reasons are written to server logs only. See `docs/administration/error-codes.md` for the full glossary.
+
+### What the visitor reads
+
+The island shows most refusals as the form's error message, with the code under it. A refusal that names a field
+goes under that field, which takes the focus. An upload refusal gets a sentence of its own, built from its `upload`
+object, because the visitor can act on it:
+
+| Code | Where | What it says |
+|---|---|---|
+| `FMDB-019` | Under the file field, when the form shows it; else above the form | The file's name and the limit, in the visitor's units. Without a file name (a text value over the limit), the line of `FMDB-022` |
+| `FMDB-020` | Under the file field | The number of files the field takes |
+| `FMDB-010` with an `upload` object | Under the file field | The file's name and the formats of the field |
+| `FMDB-021` | Above the form | The number of files the request takes |
+| `FMDB-003` | Above the form | That the files are too large together |
+| `FMDB-022` | Above the form | That the form sent too much data |
+
+A refusal under a file field blocks the submission until the visitor changes the files of the field, as the
+browser's own check does. The file name comes back from the request, so the island shows it as text. The same
+sentences, and the ones of the browser's check, are in the locales of `formidable-elements`.
 
 ---
 

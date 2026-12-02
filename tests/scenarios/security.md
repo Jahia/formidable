@@ -110,7 +110,31 @@ before the pipeline is reached.
 
 **Expected:**
 - HTTP 413
-- JSON body contains `FMDB-003`
+- JSON body is `{success: false, errorCode: "FMDB-003", upload: {maxBytes: <uploadMaxRequestSizeBytes>}}`
+
+Implemented in `security/40-direct-http-guards.cy.ts`, with the limit lowered
+to 4 KB for the test. The visitor's side of `FMDB-003`, and the other upload
+refusals, are in `fields/230-file-upload-limits.cy.ts`.
+
+### 2.6 Upload refusals name the field, the file and the limit
+
+**Steps:**
+1. Give a file field a maximum file size and a maximum number of files.
+2. POST multipart data straight to the endpoint, past the browser's checks:
+   a file over the field's size, more files than the field takes, more files
+   than `uploadMaxFileCount`, more parts than `uploadMaxPartCount`, a real
+   PDF named `test.pdf.exe` and bytes of no type named `test.exe.pdf` on a
+   PDF field.
+
+**Expected:**
+- `FMDB-019` (413) with `field`, `fileName` and `maxBytes`, the field's limit
+- `FMDB-020` (400) with `field` and `maxFiles`
+- `FMDB-021` (400) with `maxFiles`
+- `FMDB-022` (413) with `maxParts`
+- `FMDB-010` (400) with `field` and `fileName`, for both names
+- The visitor's page shows each with its own sentence, the file name as text
+
+Implemented in `fields/230-file-upload-limits.cy.ts`.
 
 ---
 
