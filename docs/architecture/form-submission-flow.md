@@ -635,7 +635,9 @@ does not perform any explicit temp-file cleanup after processing.
 More precisely:
 
 - It uses the **streaming API** from Commons FileUpload: `ServletFileUpload#getItemIterator(req)`.
-- For each file part, it opens the part stream and reads it into a `ByteArrayOutputStream`.
+- For each file part, it opens the part stream and reads it into a `byte[]` up to the effective limit of its field,
+  at most 2,147,483,638 bytes. Past that limit, it closes the request body before the part stream, so that the
+  rest of the file is not read, and refuses the file.
 - It then stores the uploaded content in the `FormFile` record as `byte[] data`, not as a `File`
   handle or a disk-backed `FileItem`.
 

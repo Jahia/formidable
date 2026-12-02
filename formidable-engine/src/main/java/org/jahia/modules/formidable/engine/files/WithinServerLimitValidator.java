@@ -104,7 +104,7 @@ public class WithinServerLimitValidator implements ConstraintValidator<WithinSer
     }
 
     /**
-     * The server limit as the message shows it: a number of files, or MB with two decimals at most, rounded down so
+     * The server limit as the message shows it: a number of files, or MB with two decimals at most (six under 0.01 MB), rounded down so
      * that the value shown is one the save accepts.
      */
     static String shownLimit(WithinServerLimit.Limit limit, ServerLimits server, Locale locale) {
@@ -112,12 +112,17 @@ public class WithinServerLimitValidator implements ConstraintValidator<WithinSer
         return switch (limit) {
             case FILE_COUNT -> format.format(server.files());
             case FILE_SIZE -> {
-                format.setMaximumFractionDigits(2);
+                BigDecimal megabytes = megabytes(server.fileSizeBytes(), 2);
+                int decimals = megabytes.signum() == 0 ? 6 : 2;
+                format.setMaximumFractionDigits(decimals);
                 format.setRoundingMode(RoundingMode.DOWN);
-                yield format.format(BigDecimal.valueOf(server.fileSizeBytes())
-                        .divide(BigDecimal.valueOf(FileFieldLimits.BYTES_PER_MB), 2, RoundingMode.DOWN));
+                yield format.format(megabytes(server.fileSizeBytes(), decimals));
             }
         };
+    }
+
+    private static BigDecimal megabytes(long bytes, int decimals) {
+        return BigDecimal.valueOf(bytes).divide(BigDecimal.valueOf(FileFieldLimits.BYTES_PER_MB), decimals, RoundingMode.DOWN);
     }
 
     /** The current server limits, from the engine's service, released once read; null without the service. */

@@ -118,25 +118,45 @@ final class UploadBodies {
 
     /** A request whose Content-Length declares its body. */
     static HttpServletRequest declared(byte[] body) throws IOException {
-        return request(body, body.length);
+        return request(new ByteArrayInputStream(body), body.length);
+    }
+
+    /** A request that declares its body, read from a source that the test reads after the parse to see what was left. */
+    static HttpServletRequest declared(ByteArrayInputStream source, int contentLength) throws IOException {
+        return request(source, contentLength);
     }
 
     /** A request sent chunked: no Content-Length, the size is only known by reading. */
     static HttpServletRequest chunked(byte[] body) throws IOException {
-        return request(body, -1);
+        return request(new ByteArrayInputStream(body), -1);
     }
 
-    private static HttpServletRequest request(byte[] body, int contentLength) throws IOException {
-        ByteArrayInputStream source = new ByteArrayInputStream(body);
+    /** The body refuses a read once closed, as the servlet container's does. */
+    private static HttpServletRequest request(ByteArrayInputStream source, int contentLength) throws IOException {
         ServletInputStream stream = new ServletInputStream() {
+            private boolean closed;
+
             @Override
-            public int read() {
+            public int read() throws IOException {
+                checkOpen();
                 return source.read();
             }
 
             @Override
-            public int read(byte[] buffer, int offset, int length) {
+            public int read(byte[] buffer, int offset, int length) throws IOException {
+                checkOpen();
                 return source.read(buffer, offset, length);
+            }
+
+            @Override
+            public void close() {
+                closed = true;
+            }
+
+            private void checkOpen() throws IOException {
+                if (closed) {
+                    throw new IOException("Stream closed");
+                }
             }
 
             @Override

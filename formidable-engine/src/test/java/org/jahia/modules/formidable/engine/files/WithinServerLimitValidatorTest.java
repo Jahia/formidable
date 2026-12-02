@@ -49,6 +49,7 @@ class WithinServerLimitValidatorTest {
                 new Case("a negative size", WithinServerLimit.Limit.FILE_SIZE, -1.0, false),
                 new Case("a size that is not a number", WithinServerLimit.Limit.FILE_SIZE, Double.NaN, false),
                 new Case("a count under the server limit", WithinServerLimit.Limit.FILE_COUNT, 3L, true),
+                new Case("a count of one, the lowest value", WithinServerLimit.Limit.FILE_COUNT, 1L, true),
                 new Case("a count equal to the server limit", WithinServerLimit.Limit.FILE_COUNT, 10L, true),
                 new Case("a count above the server limit", WithinServerLimit.Limit.FILE_COUNT, 11L, false),
                 new Case("a count of zero", WithinServerLimit.Limit.FILE_COUNT, 0L, false)
@@ -65,6 +66,14 @@ class WithinServerLimitValidatorTest {
         assertEquals("1,43", WithinServerLimitValidator.shownLimit(WithinServerLimit.Limit.FILE_SIZE, odd, Locale.FRENCH));
         assertEquals("12", WithinServerLimitValidator.shownLimit(WithinServerLimit.Limit.FILE_COUNT, odd, Locale.ENGLISH));
         assertTrue(WithinServerLimitValidator.within(WithinServerLimit.Limit.FILE_SIZE, 1.43, odd));
+    }
+
+    @Test
+    void aServerSizeUnderOneHundredthOfAnMbIsShownWithMoreDecimals() {
+        // 8,192 bytes is 0.0078125 MB: two decimals would show 0, a value the save refuses
+        WithinServerLimitValidator.ServerLimits tiny = new WithinServerLimitValidator.ServerLimits(8192, 1);
+        assertEquals("0.007812", WithinServerLimitValidator.shownLimit(WithinServerLimit.Limit.FILE_SIZE, tiny, Locale.ENGLISH));
+        assertTrue(WithinServerLimitValidator.within(WithinServerLimit.Limit.FILE_SIZE, 0.007812, tiny));
     }
 
     static WithinServerLimitValidator validator(WithinServerLimit.Limit limit,

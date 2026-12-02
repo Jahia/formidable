@@ -6,11 +6,13 @@ import org.jahia.modules.formidable.engine.files.FileFieldLimits;
 import org.junit.jupiter.api.Test;
 
 import javax.servlet.http.HttpServletRequest;
+import java.io.ByteArrayInputStream;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The limits of a file field on real multipart bodies: its maximum size of one file and its maximum number of files,
@@ -85,6 +87,20 @@ class FormDataParserFieldLimitsTest {
                 new FileFieldLimits(FIELD_MB, null, true));
 
         assertEquals(UploadRefusal.fileTooLarge(DOCUMENT, OVER, FIELD_BYTES), error.upload());
+    }
+
+    @Test
+    void aFileOverTheFieldLimitIsRefusedWithoutReadingTheRestOfTheRequest() throws Exception {
+        // Verifies the parser stops reading the request at the field's limit: closing the part's stream would
+        // otherwise read the rest of the file from the network before the refusal.
+        byte[] body = UploadBodies.body().file(DOCUMENT, OVER, UploadBodies.text(30_000)).end();
+        try (ByteArrayInputStream source = new ByteArrayInputStream(body)) {
+            FormDataParser.ParseException error = refusal(UploadBodies.declared(source, body.length),
+                    server(SERVER_FILE_BYTES, 10), new FileFieldLimits(FIELD_MB, null, true));
+
+            assertEquals(UploadRefusal.fileTooLarge(DOCUMENT, OVER, FIELD_BYTES), error.upload());
+            assertTrue(source.available() > 20_000, "the rest of the file stays unread: " + source.available());
+        }
     }
 
     @Test

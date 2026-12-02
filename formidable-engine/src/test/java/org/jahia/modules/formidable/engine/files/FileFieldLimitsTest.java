@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** The one function that gives a file field its effective limits: the lower of the field's value and the server's. */
@@ -48,6 +49,7 @@ class FileFieldLimitsTest {
         return Stream.of(
                 new CountCase("an empty value takes the server limit", null, true, SERVER_FILES),
                 new CountCase("a lower value wins", 3L, true, 3),
+                new CountCase("one file, the lowest value", 1L, true, 1),
                 new CountCase("a value above the server limit is lowered", 50L, true, SERVER_FILES),
                 new CountCase("zero reads as empty", 0L, true, SERVER_FILES),
                 new CountCase("a negative value reads as empty", -2L, true, SERVER_FILES),
@@ -65,13 +67,17 @@ class FileFieldLimitsTest {
 
     /** A field node that takes several files, with its own size and count. */
     static JCRNodeWrapper fieldNode(double sizeMb, long files) throws Exception {
+        return fieldNode(sizeMb, files, true);
+    }
+
+    private static JCRNodeWrapper fieldNode(double sizeMb, long files, boolean takesSeveral) throws Exception {
         JCRNodeWrapper field = mock(JCRNodeWrapper.class);
         JCRPropertyWrapper size = mock(JCRPropertyWrapper.class);
         JCRPropertyWrapper count = mock(JCRPropertyWrapper.class);
         JCRPropertyWrapper multiple = mock(JCRPropertyWrapper.class);
         when(size.getDouble()).thenReturn(sizeMb);
         when(count.getLong()).thenReturn(files);
-        when(multiple.getBoolean()).thenReturn(true);
+        when(multiple.getBoolean()).thenReturn(takesSeveral);
         when(field.hasProperty(FileFieldLimits.MAX_FILE_SIZE_MB)).thenReturn(true);
         when(field.hasProperty(FileFieldLimits.MAX_FILES)).thenReturn(true);
         when(field.hasProperty(FileFieldLimits.MULTIPLE)).thenReturn(true);
@@ -84,6 +90,7 @@ class FileFieldLimitsTest {
     @Test
     void theLimitsAreReadFromTheFieldNode() throws Exception {
         assertEquals(new FileFieldLimits(1.5, 4L, true), FileFieldLimits.of(fieldNode(1.5, 4L)));
+        assertEquals(new FileFieldLimits(1.5, 4L, false), FileFieldLimits.of(fieldNode(1.5, 4L, false)));
     }
 
     @Test
@@ -98,6 +105,7 @@ class FileFieldLimitsTest {
         assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field, answering("*")));
         assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field, name -> null));
         assertEquals(new FileFieldLimits(null, null, true), FileFieldLimits.of(field));
+        verify(field).getApplicablePropertyDefinition(FileFieldLimits.MULTIPLE);
     }
 
     private static FileFieldLimits.DefinitionLookup answering(String definitionName) {

@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.servlet.http.HttpServletRequest;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -384,7 +385,8 @@ public class FormDataParser {
 
         Map<String, List<String>> parameters = new HashMap<>();
         List<FormFile> files = new ArrayList<>();
-        PartContext context = new PartContext(fieldMetadata, config, new FileCounts(), nameSanitizer);
+        PartContext context = new PartContext(fieldMetadata, config, new FileCounts(), nameSanitizer,
+                () -> req.getInputStream().close());
 
         try {
             // No setFileCountMax: commons-fileupload checks it in parseRequest only, never in the streaming API this
@@ -433,7 +435,20 @@ public class FormDataParser {
 
     /** What one part is read against: the form's fields, the limits, the files counted so far, the name sanitiser. */
     private record PartContext(FieldMetadata fieldMetadata, UploadsConfigService config, FileCounts counts,
-                               UnaryOperator<String> nameSanitizer) {}
+                               UnaryOperator<String> nameSanitizer, Closeable requestBody) {}
+
+    /**
+     * The refusal of a file over its field's limit, once the request body is closed: closing the part's stream would
+     * read the rest of the file, as commons-fileupload avoids on its own limit.
+     */
+    private static ParseException stopReading(PartContext context, ParseException refusal) {
+        try {
+            context.requestBody().close();
+        } catch (IOException e) {
+            refusal.addSuppressed(e);
+        }
+        return refusal;
+    }
 
     /**
      * A read that failed, as the refusal it stands for. commons-fileupload reports a size limit as the cause of an
@@ -466,7 +481,7 @@ public class FormDataParser {
     }
 
     /**
-     * A file of a declared field over the limit of its read: the field's effective limit, or the size of the largest
+     * A file of a declared field over the limit of its read: the field's effective limit, or one byte under the largest
      * array the JVM holds when that is lower. The log line names the field and the limit, never the file.
      */
     private static ParseException fileTooLarge(String field, String sentName, long limit) {
@@ -636,14 +651,14 @@ public class FormDataParser {
                 countFile(fieldName, context);
             }
             byte[] rest = in.readNBytes((int) limit);
+            if (rest.length >= limit) {
+                throw stopReading(context, fileTooLarge(fieldName, baseName(item.getName()), limit));
+            }
             data = new byte[rest.length + 1];
             data[0] = (byte) first;
             System.arraycopy(rest, 0, data, 1, rest.length);
         } catch (IOException e) {
             throw readFailure(e, fieldName, context.fieldMetadata(), config);
-        }
-        if (data.length > limit) {
-            throw fileTooLarge(fieldName, baseName(item.getName()), limit);
         }
 
         String detectedMime = checkAllowedType(data, baseName(item.getName()), fieldAllowedTypes,
