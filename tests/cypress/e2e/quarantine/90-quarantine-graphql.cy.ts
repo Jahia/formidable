@@ -324,7 +324,7 @@ describe('Quarantine - 90 The GraphQL API answers the managers of a site alone',
 		});
 	});
 
-	it('Q65: a grant and a removal of the manager role apply with no publication of the site', () => {
+	it('Q65: a grant and a removal of the manager role apply at the next login, with no new publication of the site', () => {
 		asUser(LATE_MANAGER);
 		quarantineIsVisible(SITE_A).should('eq', false);
 
