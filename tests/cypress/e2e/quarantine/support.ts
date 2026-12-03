@@ -484,6 +484,11 @@ export const setQuarantineRunSettings = (settings: Partial<QuarantineRunSettings
 export const readQuarantineRunPeriod = (): Cypress.Chainable<number> =>
 	cy.request<{schedule: {periodSeconds: number}}>(QUARANTINE_RUN_PATH).its('body.schedule.periodSeconds');
 
+/** The period of the scheduled run while a spec of the scheduled run runs, in seconds. */
+export const SHORT_PERIOD_SECONDS = 2;
+/** How long a spec waits for the scheduled run: the edit of the configuration, then a few periods. */
+export const SCHEDULED_RUN_TIMEOUT = 60000;
+
 export const setQuarantineRunPeriod = (periodSeconds: number, waitForTheScheduler = true): Cypress.Chainable => {
 	const edited = editConfiguration('org.jahia.modules.formidable.quarantine.run', {periodSeconds: String(periodSeconds)});
 	if (!waitForTheScheduler) {

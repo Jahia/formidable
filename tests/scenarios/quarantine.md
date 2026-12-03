@@ -779,17 +779,15 @@ of the wait, the submission still `held`.
 
 ### Q64 — The product alone holds, checks on schedule and decides — control
 
-Spec `86-quarantine-product-alone.cy.ts`. The site has the engine, the views,
-`formidable-quarantine` and the template set of the tests, and no other test
-module: no stub check and no "run now". The sample hold binds for the whole
-platform, so the spec stops the bundle of the samples while it runs.
+Spec `86-quarantine-product-alone.cy.ts`.
 
 **Steps:**
 1. Create the site with `formidable-elements`, `formidable-engine`,
    `formidable-quarantine` and the template set of the tests, and no other
    module of the tests.
-2. Stop the bundle `formidable-test-module-samples-java`, and set
-   `periodSeconds=2` in the configuration of the run.
+2. Stop the bundle `formidable-test-module-samples-java`, whose sample hold
+   binds for the whole platform, and set `periodSeconds=2` in the
+   configuration of the run.
 3. Create and publish a form with the switch on, the allow-list check in
    "Checks" (extension `txt`, type `text/plain`), and Save to JCR in "Actions
    after release".
@@ -945,8 +943,7 @@ and a form whose two submissions the run sent to review. Site B is a second
 site with the module, and one held submission that no run touches. A manager
 holds the site role `formidable-quarantine-manager` on site A alone. Site A is
 published once, after the first grants: the API reads the permission on the
-live site node. A later grant or removal applies at once, with no publication. An editor and a site administrator of site A
-hold no such role.
+live site node. An editor and a site administrator of site A hold no such role.
 
 ### Q32 — A manager of site A reads A, and site B answers as no site — control
 

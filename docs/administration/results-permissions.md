@@ -172,7 +172,7 @@ The module `formidable-quarantine` creates two site roles of its own, which do n
 | `formidable-quarantine-manager` | The manager screen of the quarantine and its operations on the site. The role gives privileged access, so its holder reads the drafts of the site. |
 | `formidable-quarantine-file-access` | The download of a held file, next to the manager role, when the file access of the form allows it. |
 
-An administrator grants each role on the site, and a grant applies at once, with no publication. See [The manager role](quarantine.md#the-manager-role)
+An administrator grants each role on the site. See [The manager role](quarantine.md#the-manager-role)
 and [The file access](quarantine.md#the-file-access).
 
 ## Content model

@@ -1,12 +1,13 @@
-import {createSite, deleteSite, enableModule} from '@jahia/cypress';
+import {createSite, deleteSite, enableModule, getNodeByPath} from '@jahia/cypress';
 import {FORMIDABLE_MODULE_IDS} from '../../support/constants';
 import {FORMIDABLE_TEST_SITE, createPublishedLiveFormPage, getAllowListCheckNode, getSaveToJcrActionNode} from '../../support/fixtures';
 import {expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
 import {
 	HeldSubmissionRecord,
+	SCHEDULED_RUN_TIMEOUT,
+	SHORT_PERIOD_SECONDS,
 	SubmittedFile,
 	fields,
-	quarantineGraphql,
 	readHeldSubmissions,
 	setQuarantineRunPeriod,
 	setUploadsRequireQuarantine,
@@ -17,15 +18,11 @@ const PRODUCT_MODULE_ID = 'formidable-quarantine';
 const SAMPLES_MODULE_ID = 'formidable-test-module-samples-java';
 const ENGINE_MODULE_IDS = FORMIDABLE_MODULE_IDS.filter(moduleId => moduleId === 'formidable-elements' || moduleId === 'formidable-engine');
 const TEMPLATE_SET_ID = FORMIDABLE_TEST_SITE.config.templateSet;
-const SHORT_PERIOD_SECONDS = 2;
-const SCHEDULED_RUN_TIMEOUT = 60000;
 const UNDECIDED_STATES: Array<HeldSubmissionRecord['state']> = ['held', 'checking', 'releasing'];
 const DECIDED_STATES: Array<HeldSubmissionRecord['state']> = ['completed', 'rejected'];
 
 const NOTE: SubmittedFile = {name: 'note.txt', mimeType: 'text/plain', text: 'A plain text note.'};
 const SCAN: SubmittedFile = {name: 'scan.pdf', mimeType: 'application/pdf', text: '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'};
-
-type InstalledModulesAnswer = {jcr: {nodeByPath: {property: {values: string[]} | null} | null}};
 
 // the sample hold ranks above the product for the whole platform, whatever modules the site lists
 const setSamplesBundle = (state: 'active' | 'stopped'): void => {
@@ -34,15 +31,10 @@ const setSamplesBundle = (state: 'active' | 'stopped'): void => {
 };
 
 const installedModules = (): Cypress.Chainable<string[]> =>
-	quarantineGraphql<InstalledModulesAnswer>(
-		'query($path: String!) { jcr { nodeByPath(path: $path) { property(name: "j:installedModules") { values } } } }',
-		{path: `/sites/${FORMIDABLE_TEST_SITE.key}`}
-	).then(response => {
-		expect(response.status, 'HTTP status of the read of the modules').to.eq(200);
-		expect(response.body.errors, 'GraphQL errors of the read of the modules').to.equal(undefined);
-		const values = response.body.data?.jcr?.nodeByPath?.property?.values;
+	getNodeByPath(`/sites/${FORMIDABLE_TEST_SITE.key}`, ['j:installedModules']).then(result => {
+		const values: string[] | undefined = result?.data?.jcr?.nodeByPath?.properties?.[0]?.values;
 		if (!values) {
-			throw new Error(`The site ${FORMIDABLE_TEST_SITE.key} has no j:installedModules: ${JSON.stringify(response.body)}`);
+			throw new Error(`The site ${FORMIDABLE_TEST_SITE.key} has no j:installedModules: ${JSON.stringify(result)}`);
 		}
 		return values;
 	});

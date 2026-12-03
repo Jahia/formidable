@@ -8,12 +8,13 @@ import {
 	getAllowListCheckNode,
 	getSaveToJcrActionNode
 } from '../../support/fixtures';
-import {SAME_ORIGIN, expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
+import {expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
 import {useFormidableSite} from '../support/useFormidableSite';
 import {
 	FILE_TEXT,
 	HeldSubmissionRecord,
 	fields,
+	quarantineGraphql,
 	readHeldSubmissions,
 	runQuarantine,
 	setUploadsRequireQuarantine,
@@ -64,17 +65,14 @@ const holdAndRun = (formName: string, extensions: string[], mimeTypes: string[],
 const ALONE_WARNING = 'Passes a file only when both its extension and its MIME type are on the lists, and rejects the submission otherwise. '
 	+ 'It reads the name and the type of the file, never its content: an allowed file is not scanned. Put a scanner after this check.';
 
+type EditFormAnswer = {forms: {editForm: {sections: Array<{fieldSets: Array<{name: string; description: string | null}>}>}}};
+
 /** The description of the fieldset of a type in the Content Editor form of the node at the path, read as root. */
 const editorDescriptionOf = (path: string, fieldSetName: string): Cypress.Chainable<string | null | undefined> =>
-	cy.request<{data?: {forms: {editForm: {sections: Array<{fieldSets: Array<{name: string; description: string | null}>}>}}}; errors?: unknown}>({
-		method: 'POST',
-		url: '/modules/graphql',
-		headers: {Origin: SAME_ORIGIN},
-		body: {
-			query: 'query($path: String!) { forms { editForm(uuidOrPath: $path, uiLocale: "en", locale: "en") { sections { fieldSets { name description } } } } }',
-			variables: {path}
-		}
-	}).then(response => {
+	quarantineGraphql<EditFormAnswer>(
+		'query($path: String!) { forms { editForm(uuidOrPath: $path, uiLocale: "en", locale: "en") { sections { fieldSets { name description } } } } }',
+		{path}
+	).then(response => {
 		expect(response.body.errors, 'errors of the query').to.equal(undefined);
 		const fieldSets = (response.body.data?.forms.editForm.sections ?? []).flatMap(section => section.fieldSets);
 		return fieldSets.find(fieldSet => fieldSet.name === fieldSetName)?.description;
