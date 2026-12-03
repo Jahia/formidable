@@ -205,6 +205,10 @@ export interface InputRangeData extends BaseInputData {
 export interface InputFileData extends BaseInputData {
 	accept?: string[];
 	multiple?: boolean;
+	/** The field's maximum size of one file, in MB with decimals; it can only lower the server's. */
+	maxFileSizeMb?: number;
+	/** The field's maximum number of files, when multiple is on; it can only lower the server's. */
+	maxFiles?: number;
 }
 
 export interface TextareaData extends InputWithLength {

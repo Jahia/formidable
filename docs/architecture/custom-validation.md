@@ -187,6 +187,9 @@ DOM
     <div class="fmdb-validation-error" role="status">Use format AB-1234</div>
 ```
 
+The error of a file field whose selection kept no file, and an upload refusal of the server under a file field, have
+no `role="status"`: the field's own region or the focus reads them.
+
 ### Server-side helper
 
 `validationProps.ts` exports `validationDataAttributes()` which converts mixin properties
@@ -273,7 +276,7 @@ Current implementation detail:
 
 | File | Role |
 |---|---|
-| `src/utils/validationUtils.ts` | `resolveValidationMessage`, `showFieldError` (text, or HTML for a field action's message), `clearFieldError`, `clearAllFieldErrors`; `showFieldWarning`, `clearFieldWarning`, `clearAllFieldWarnings` |
+| `src/utils/validationUtils.ts` | `resolveValidationMessage`, `showFieldError` (text, or HTML for a field action's message; with `live: false`, no `role="status"`, for an error that a region or the focus announces), `updateDescribedBy`, `clearFieldError`, `clearAllFieldErrors`; `showFieldWarning`, `clearFieldWarning`, `clearAllFieldWarnings` |
 | `packages/formidable/src/validationProps.ts` | `validationDataAttributes` — server-side helper to convert mixin props to data attributes (UI-contract package, published as `@jahia/formidable-library`, #178, #308) |
 | `src/hooks/useCustomFormValidation.ts` | `useCustomFormValidation` hook + `validateInputs` function |
 | `src/hooks/useFieldActions.ts` | The field actions asked as the visitor leaves a field and settled before the submission (see [Field actions](field-actions.md)) |
