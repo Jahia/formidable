@@ -15,6 +15,8 @@ order.
 
 Specs:
 
+- `tests/cypress/e2e/quarantine/86-quarantine-product-alone.cy.ts` covers Q64:
+  the product alone, with its allow-list check and its scheduled run.
 - `tests/cypress/e2e/quarantine/87-quarantine-file-access.cy.ts` covers Q55 to
   Q62: the file access and the download of a held file.
 - `tests/cypress/e2e/quarantine/88-quarantine-digest.cy.ts` covers Q50 to Q54:
@@ -29,7 +31,10 @@ Specs:
   Q41, Q42, Q43 and Q44: the policy of a form, which releases the values alone
   on a fail, and its switch in the editor.
 - `tests/cypress/e2e/quarantine/93-quarantine-allow-list.cy.ts` covers Q29, Q30
-  and Q31: the allow-list check of the module.
+  and Q31: the allow-list check of the module. It also asserts the help text
+  of the check in Content Editor, which warns that the check alone scans
+  nothing: no code detects a check alone in the list, so this static text is
+  the warning.
 - `tests/cypress/e2e/quarantine/94-quarantine-ownership.cy.ts` covers Q27 and
   Q28: which hold owns a form.
 - `tests/cypress/e2e/quarantine/95-uploads-hold.cy.ts` covers Q07, Q08, Q14,
@@ -769,6 +774,35 @@ move a held submission with "run now" alone.
 **Control:** `RunSchedule.configure` schedules nothing. Q49 fails on the bound
 of the wait, the submission still `held`.
 
+### Q64 — The product alone holds, checks on schedule and decides — control
+
+Spec `86-quarantine-product-alone.cy.ts`. The site has `formidable-quarantine`
+and not the quarantine test module, so no stub check and no "run now".
+
+**Steps:**
+1. Enable `formidable-quarantine` on the site, and not the quarantine test
+   module.
+2. Set `periodSeconds=2` in the configuration of the run.
+3. Create and publish a form with the switch on, the allow-list check in
+   "Checks" (extension `txt`, type `text/plain`), and Save to JCR in "Actions
+   after release".
+4. Submit the form twice as a guest: once with `note.txt` (`text/plain`), once
+   with `scan.pdf` (`application/pdf`).
+5. Wait, for 60 seconds at most, without "run now". Read the held submissions
+   as root through the GraphQL API.
+6. Set `periodSeconds=0` again.
+
+**Expected:**
+- The site lists `formidable-quarantine` and not the quarantine test module
+- `note.txt` becomes `completed`, with the outcome `PASS`
+  (`allowList.allowed`), and one action after release ran
+- `scan.pdf` becomes `rejected`, with the decision `CHECK_FAILED` and the
+  outcome `FAIL` (`allowList.extensionRefused`), and no action after release ran
+- The audit of each holds one record of the run, with no user
+
+**Control:** with `periodSeconds=0`, nothing runs. Q64 fails on the bound of
+the wait, both submissions still `held`.
+
 ---
 
 ## The policy of a form
@@ -1302,3 +1336,4 @@ test, and back to `none` at the end.
 | Q61 | a page of another site cannot make a reviewer download a file |
 | Q62 | a reviewer is warned before a held file reaches the computer |
 | Q63 | the recipient of an e-mail learns that a file was left out of it, and the log says why |
+| Q64 | the product runs alone: its own check and its scheduled run decide a held submission, with no test module |

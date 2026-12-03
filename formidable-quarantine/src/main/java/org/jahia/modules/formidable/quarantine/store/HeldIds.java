@@ -10,7 +10,8 @@ import java.util.regex.Pattern;
 public final class HeldIds {
 
     /** A site key: no path separator, so the key names one child of {@code /sites}. */
-    private static final Pattern SITE_KEY = Pattern.compile("[A-Za-z0-9_-]{1,64}");
+    static final String SITE_KEY_REGEX = "[A-Za-z0-9_-]{1,64}";
+    private static final Pattern SITE_KEY = Pattern.compile(SITE_KEY_REGEX);
     /** A JCR identifier of a form: no path separator. */
     private static final Pattern FORM_ID = Pattern.compile("[A-Fa-f0-9-]{1,64}");
     /** The path of a held submission below the root, as the store writes it: no other node, no relative segment. */

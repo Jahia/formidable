@@ -128,7 +128,7 @@ the check says so in the Page Builder and in the content editor.
 
 The check API follows semantic versioning. Jahia implements the types marked `@ProviderType`, and a check module
 implements the types marked `@ConsumerType`. ADR 0003 decides that the build compares the exported package with its
-last release. The module has no release, so no pom configures that comparison.
+last release.
 
 ## Ownership of a form
 

@@ -37,7 +37,7 @@ public class JcrHeldQueries implements HeldQueries {
     static final String FORM_VARIABLE = "form";
     static final String STATE_VARIABLE = "state";
     /** The characters of a path of a quarantine root: no quote, no bracket, nothing that ends the literal. */
-    private static final Pattern ROOT_PATH = Pattern.compile("/sites/[A-Za-z0-9_-]{1,64}/" + QuarantineTree.ROOT_NAME);
+    private static final Pattern ROOT_PATH = Pattern.compile("/sites/" + HeldIds.SITE_KEY_REGEX + "/" + QuarantineTree.ROOT_NAME);
 
     /** Runs a statement with its bound values: the seam a unit test replaces. */
     interface Runner {

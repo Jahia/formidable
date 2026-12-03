@@ -249,6 +249,9 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 		cy.login();
 		// Instance-global: restored whatever happened.
 		setUploadLimits(UPLOAD_LIMITS_DEFAULT);
+		// The next spec of the shard must not meet a limit of this one: three parts pass once the defaults apply.
+		const [a, b, c] = pdfs(['a.pdf', 'b.pdf', 'c.pdf']);
+		openForm('restored-limits-probe').then(probe => waitForServerLimits(probe, [[LIMITED_NAME, a], [LIMITED_NAME, b], [EXTRA_NAME, c]], 200));
 		cy.logout();
 	});
 

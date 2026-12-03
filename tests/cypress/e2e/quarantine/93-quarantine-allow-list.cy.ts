@@ -1,12 +1,14 @@
 import {enableModule} from '@jahia/cypress';
+import {CONTENT_PATH} from '../../support/constants';
 import {
 	FORMIDABLE_TEST_SITE,
 	QUARANTINE_MODULE_ID,
+	createFormNode,
 	createPublishedLiveFormPage,
 	getAllowListCheckNode,
 	getSaveToJcrActionNode
 } from '../../support/fixtures';
-import {expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
+import {SAME_ORIGIN, expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
 import {useFormidableSite} from '../support/useFormidableSite';
 import {
 	FILE_TEXT,
@@ -60,6 +62,30 @@ const holdAndRun = (formName: string, extensions: string[], mimeTypes: string[],
 	});
 
 /**
+ * The help text of the allow-list check in Content Editor: the warning that the check alone scans nothing
+ * (formidable-quarantine.properties, fmdbq_allowListCheck.ui.tooltip). Nothing detects that the check is alone in the
+ * list, so this static text is the warning, shown every time.
+ */
+const ALONE_WARNING = 'Passes a file only when both its extension and its MIME type are on the lists, and rejects the submission otherwise. '
+	+ 'It reads the name and the type of the file, never its content: an allowed file is not scanned. Put a scanner after this check.';
+
+/** The description of the fieldset of a type in the Content Editor form of the node at the path, read as root. */
+const editorDescriptionOf = (path: string, fieldSetName: string): Cypress.Chainable<string | null | undefined> =>
+	cy.request<{data?: {forms: {editForm: {sections: Array<{fieldSets: Array<{name: string; description: string | null}>}>}}}; errors?: unknown}>({
+		method: 'POST',
+		url: '/modules/graphql',
+		headers: {Origin: SAME_ORIGIN},
+		body: {
+			query: 'query($path: String!) { forms { editForm(uuidOrPath: $path, uiLocale: "en", locale: "en") { sections { fieldSets { name description } } } } }',
+			variables: {path}
+		}
+	}).then(response => {
+		expect(response.body.errors, 'errors of the query').to.equal(undefined);
+		const fieldSets = (response.body.data?.forms.editForm.sections ?? []).flatMap(section => section.fieldSets);
+		return fieldSets.find(fieldSet => fieldSet.name === fieldSetName)?.description;
+	});
+
+/**
  * The allow-list check of formidable-quarantine (fmdbq:allowListCheck), alone in the "Checks" list of a form, on a
  * site with the module. The check reads the name and the MIME type of the file, never a byte: an allowed type is
  * released at the first run, a refused one is rejected. The spec starts the run through "run now" of the quarantine
@@ -100,5 +126,14 @@ describe('Quarantine - 93 The allow-list check releases an allowed type and reje
 			expect(held.checks.map(check => [check.check, check.outcome, check.reason]), 'outcomes')
 				.to.deep.equal([['allowList', 'FAIL', 'allowList.mimeTypeRefused']]);
 		});
+	});
+
+	it('warns the author in Content Editor that the check alone scans nothing', () => {
+		createFormNode('allow-list-editor-form', 'Allow-list editor form', fields(), {
+			qualifiers: [getAllowListCheckNode(TEXT_FILE.extensions, TEXT_FILE.mimeTypes)],
+			deferredActions: [getSaveToJcrActionNode()]
+		});
+		editorDescriptionOf(`${CONTENT_PATH}/allow-list-editor-form/qualifiers/allowList`, 'fmdbq:allowListCheck')
+			.should('eq', ALONE_WARNING);
 	});
 });

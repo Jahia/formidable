@@ -5,14 +5,13 @@ Acceptance scenarios for the quarantine of uploads that no spec covers yet.
 Decision: [ADR 0002](../../../docs/adr/0002-a-switch-on-the-form-holds-its-uploads-until-release.md).
 Tracking: [formidable#489](https://github.com/Jahia/formidable/issues/489).
 
-Every other scenario, `Q01` to `Q38`, is in
+Every other scenario, `Q01` to `Q64`, is in
 [`tests/scenarios/quarantine.md`](../quarantine.md) with the spec that covers
-it. Two scenarios read parts of a product module. The plan of 2026-11-19
-shipped none, so they were dropped.
-[ADR 0003](../../../docs/adr/0003-jahia-ships-the-quarantine-hold-as-an-optional-module.md)
-proposes that Jahia ships a product module, `formidable-quarantine`, which
-later work builds. So both scenarios are open again. They wait here until a spec of that module covers them, and they
-keep their identifiers.
+it. The two scenarios below read parts of the product module
+`formidable-quarantine`
+([ADR 0003](../../../docs/adr/0003-jahia-ships-the-quarantine-hold-as-an-optional-module.md))
+that the module does not have yet. They wait here until a spec of that module
+covers them, and they keep their identifiers.
 
 ## Q17 — Deleting results deletes the held submissions
 
