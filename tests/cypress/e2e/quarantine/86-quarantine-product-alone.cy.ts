@@ -1,4 +1,5 @@
 import {createSite, deleteSite, enableModule} from '@jahia/cypress';
+import {FORMIDABLE_MODULE_IDS} from '../../support/constants';
 import {FORMIDABLE_TEST_SITE, createPublishedLiveFormPage, getAllowListCheckNode, getSaveToJcrActionNode} from '../../support/fixtures';
 import {expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
 import {
@@ -12,23 +13,26 @@ import {
 	submissionWithFile
 } from './support';
 
-/** The product module: the hold, the run, the GraphQL API and the allow-list check. */
 const PRODUCT_MODULE_ID = 'formidable-quarantine';
-/** The modules the site needs besides the product: the engine and the views of the form. */
-const ENGINE_MODULE_IDS = ['formidable-elements', 'formidable-engine'];
-/** The template set of the test site: it renders the pages, and registers no service. */
+const SAMPLES_MODULE_ID = 'formidable-test-module-samples-java';
+const ENGINE_MODULE_IDS = FORMIDABLE_MODULE_IDS.filter(moduleId => moduleId === 'formidable-elements' || moduleId === 'formidable-engine');
 const TEMPLATE_SET_ID = FORMIDABLE_TEST_SITE.config.templateSet;
-/** The period of the scheduled run while this spec runs, in seconds. */
 const SHORT_PERIOD_SECONDS = 2;
-/** How long the spec waits for the scheduled run: the edit of the configuration, then a few periods. */
 const SCHEDULED_RUN_TIMEOUT = 60000;
+const UNDECIDED_STATES: Array<HeldSubmissionRecord['state']> = ['held', 'checking', 'releasing'];
+const DECIDED_STATES: Array<HeldSubmissionRecord['state']> = ['completed', 'rejected'];
 
 const NOTE: SubmittedFile = {name: 'note.txt', mimeType: 'text/plain', text: 'A plain text note.'};
 const SCAN: SubmittedFile = {name: 'scan.pdf', mimeType: 'application/pdf', text: '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'};
 
 type InstalledModulesAnswer = {jcr: {nodeByPath: {property: {values: string[]} | null} | null}};
 
-/** The modules enabled on the test site, as root reads them. Fails on any error of the read. */
+// the sample hold ranks above the product for the whole platform, whatever modules the site lists
+const setSamplesBundle = (state: 'active' | 'stopped'): void => {
+	cy.executeGroovy('groovy/setModuleBundleState.groovy', {__MODULE_ID__: SAMPLES_MODULE_ID, __STATE__: state})
+		.should('not.contain', '.failed');
+};
+
 const installedModules = (): Cypress.Chainable<string[]> =>
 	quarantineGraphql<InstalledModulesAnswer>(
 		'query($path: String!) { jcr { nodeByPath(path: $path) { property(name: "j:installedModules") { values } } } }',
@@ -43,30 +47,21 @@ const installedModules = (): Cypress.Chainable<string[]> =>
 		return values;
 	});
 
-/** The held submission of the form whose one file has that name. */
 const heldWithFile = (held: HeldSubmissionRecord[], fileName: string): HeldSubmissionRecord => {
 	const found = held.filter(submission => submission.items.some(item => item.fileName === fileName));
 	expect(found, `held submissions with ${fileName}`).to.have.length(1);
 	return found[0];
 };
 
-/**
- * The product alone (quarantine plan, acceptance §6 row 1; ADR 0003, Confirmation): a site with the engine, the views,
- * formidable-quarantine and the template set of the tests, and no other test module, so neither the stub checks and
- * "run now" of the quarantine test module nor the hold of the samples. The only check is the allow-list check of the
- * product, and the scheduled run is the only run. The spec reads the state as root through the GraphQL API of the
- * product. Its teardown turns the scheduled run off through the configuration, and waits for it through the "run now"
- * servlet that the quarantine test module installs on the platform, which no request of the test calls.
- *
- * Control scenario: keep the scheduled run off (a period of 0) and run this spec: Q64 fails on the bound of the wait,
- * both submissions still `held`.
- */
-describe('Quarantine - 86 The product alone holds, checks on schedule and releases or rejects', () => {
+const statesOf = (held: HeldSubmissionRecord[]): string => JSON.stringify(held.map(submission => submission.state));
+
+describe('Quarantine - 86 Q64 The product alone holds, checks on schedule and releases or rejects', () => {
 	before(() => {
 		deleteSite(FORMIDABLE_TEST_SITE.key);
 		createSite(FORMIDABLE_TEST_SITE.key, FORMIDABLE_TEST_SITE.config);
 		[...ENGINE_MODULE_IDS, PRODUCT_MODULE_ID].forEach(moduleId => enableModule(moduleId, FORMIDABLE_TEST_SITE.key));
 		setUploadsRequireQuarantine(false);
+		setSamplesBundle('stopped');
 		// the wait comes in the test, on the state of the submissions: with the run off, Q64 fails there
 		setQuarantineRunPeriod(SHORT_PERIOD_SECONDS, false);
 	});
@@ -83,6 +78,7 @@ describe('Quarantine - 86 The product alone holds, checks on schedule and releas
 		cy.login();
 		// waits until the scheduler holds no run, so that no scheduled call touches the submissions of the next spec
 		setQuarantineRunPeriod(0);
+		setSamplesBundle('active');
 	});
 
 	it('Q64: the scheduled run releases an allowed file and rejects another, with the allow-list check alone', () => {
@@ -103,11 +99,18 @@ describe('Quarantine - 86 The product alone holds, checks on schedule and releas
 			});
 			cy.login();
 
-			cy.waitUntil(() => readHeldSubmissions(formId).then(held => held.length === 2
-				&& held.every(submission => ['completed', 'rejected'].includes(submission.state))), {
+			let lastRead: HeldSubmissionRecord[] = [];
+			cy.waitUntil(() => readHeldSubmissions(formId).then(held => {
+				lastRead = held;
+				const unexpected = held.filter(submission => ![...UNDECIDED_STATES, ...DECIDED_STATES].includes(submission.state));
+				if (unexpected.length > 0) {
+					throw new Error(`The scheduled run left a submission outside its path: ${statesOf(held)}`);
+				}
+				return held.length === 2 && held.every(submission => DECIDED_STATES.includes(submission.state));
+			}), {
 				timeout: SCHEDULED_RUN_TIMEOUT,
 				interval: 1000,
-				errorMsg: 'The scheduled run did not decide both held submissions'
+				errorMsg: () => `The scheduled run did not decide both held submissions: ${statesOf(lastRead)}`
 			});
 
 			readHeldSubmissions(formId).then(held => {

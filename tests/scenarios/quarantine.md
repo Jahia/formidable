@@ -24,7 +24,7 @@ Specs:
 - `tests/cypress/e2e/quarantine/89-quarantine-ui.cy.ts` covers Q45 to Q48:
   the manager screen in jContent.
 - `tests/cypress/e2e/quarantine/90-quarantine-graphql.cy.ts` covers Q32 to
-  Q37: the GraphQL API and the permission of a manager per site.
+  Q37 and Q65: the GraphQL API and the permission of a manager per site.
 - `tests/cypress/e2e/quarantine/91-quarantine-scheduled-run.cy.ts` covers Q49:
   the scheduled run.
 - `tests/cypress/e2e/quarantine/92-quarantine-release-values.cy.ts` covers Q40,
@@ -198,6 +198,7 @@ the scenario proves:
 | Q23 | runs a list whose first check is in-process: `CheckChain.refuseInProcessFirst` returns `null` at once, with its first test changed to `if (allowInProcessFirst \|\| files != null)`. The setting `allowInProcessFirst=true` is not a control: spec 98 checks that it is `false` before each test |
 | Q20, Q32, Q34 | opens the quarantine of a site to any user: in `ManagerApi.open`, `!managers.mayManage(siteKey)` replaced by `false`, and in `QuarantineOperations.applyLocked`, `!managers.mayManage(found.get().siteKey())` replaced by `false`. Q32 fails on the answer for site B, Q34 on the visibility for the editor |
 | Q49 | schedules no run: `RunSchedule.configure` with its body replaced by `job.unschedule();`. Q49 fails on the bound of its wait, the submission still `held` |
+| Q64 | keeps the scheduled run off: spec 86 with the period of its run set to 0. Q64 fails on the bound of its wait, both submissions still `held` |
 
 ---
 
@@ -778,13 +779,15 @@ of the wait, the submission still `held`.
 
 Spec `86-quarantine-product-alone.cy.ts`. The site has the engine, the views,
 `formidable-quarantine` and the template set of the tests, and no other test
-module: no stub check, no "run now" and no sample hold.
+module: no stub check and no "run now". The sample hold binds for the whole
+platform, so the spec stops the bundle of the samples while it runs.
 
 **Steps:**
 1. Create the site with `formidable-elements`, `formidable-engine`,
    `formidable-quarantine` and the template set of the tests, and no other
    module of the tests.
-2. Set `periodSeconds=2` in the configuration of the run.
+2. Stop the bundle `formidable-test-module-samples-java`, and set
+   `periodSeconds=2` in the configuration of the run.
 3. Create and publish a form with the switch on, the allow-list check in
    "Checks" (extension `txt`, type `text/plain`), and Save to JCR in "Actions
    after release".
@@ -792,11 +795,11 @@ module: no stub check, no "run now" and no sample hold.
    with `scan.pdf` (`application/pdf`).
 5. Wait, for 60 seconds at most, without "run now". Read the held submissions
    as root through the GraphQL API.
-6. Set `periodSeconds=0` again.
+6. Set `periodSeconds=0` again, and start the bundle of the samples again.
 
 **Expected:**
 - The site lists `formidable-quarantine`, and no module of the tests but the
-  template set
+  template set, and the bundle of the samples is stopped
 - `note.txt` becomes `completed`, with the outcome `PASS`
   (`allowList.allowed`), and one action after release ran
 - `scan.pdf` becomes `rejected`, with the decision `CHECK_FAILED` and the
@@ -938,8 +941,9 @@ of the type `text/plain`, as a guest, and reads the result as root.
 Common to Q32 to Q37: site A is the test site, with the quarantine test module
 and a form whose two submissions the run sent to review. Site B is a second
 site with the module, and one held submission that no run touches. A manager
-holds the site role `formidable-quarantine-manager` on site A alone, and site
-A is published after the grants. An editor and a site administrator of site A
+holds the site role `formidable-quarantine-manager` on site A alone. Site A is
+published once, after the first grants: the API reads the permission on the
+live site node. A later grant or removal applies at once, with no publication. An editor and a site administrator of site A
 hold no such role.
 
 ### Q32 — A manager of site A reads A, and site B answers as no site — control
@@ -1026,6 +1030,20 @@ hold no such role.
   the run alone
 - The same-origin mutation runs: the submission is `rejected`, and its last
   audit record names the manager
+
+### Q65 — A grant and a removal of the manager role apply with no publication
+
+**Steps:**
+1. On site A, already published, create a user with no role, and read the
+   visibility of the quarantine of A as that user.
+2. As root, grant the manager role on A to the user, and publish nothing.
+   Read the visibility as the user.
+3. As root, remove the role, and publish nothing. Read the visibility as the
+   user.
+
+**Expected:**
+- The quarantine of A is hidden at step 1, visible at step 2 and hidden again
+  at step 3
 
 ---
 
@@ -1339,4 +1357,5 @@ test, and back to `none` at the end.
 | Q61 | a page of another site cannot make a reviewer download a file |
 | Q62 | a reviewer is warned before a held file reaches the computer |
 | Q63 | the recipient of an e-mail learns that a file was left out of it, and the log says why |
-| Q64 | the product runs alone: its own check and its scheduled run decide a held submission, with no test module |
+| Q64 | the product runs alone: its own check and its scheduled run decide a held submission, with no test module but the template set |
+| Q65 | a removed manager loses the quarantine at once, with no publication of the site |

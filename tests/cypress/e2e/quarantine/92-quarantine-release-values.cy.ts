@@ -15,7 +15,6 @@ import {SAME_ORIGIN, expectSuccessResponse, postDirectMultipartSubmission, withS
 import {useFormidableSite} from '../support/useFormidableSite';
 import {
 	FILE_FIELD,
-	FILE_NAME,
 	HeldSubmissionRecord,
 	STUB_FILE,
 	clearStubCalls,
@@ -26,10 +25,10 @@ import {
 	resetUploadObservations,
 	runQuarantine,
 	setStubOutage,
-	setUploadsRequireQuarantine
+	setUploadsRequireQuarantine,
+	submissionWithValues
 } from './support';
 
-const BOUNDARY = '----FormidableCypressBoundary';
 const SCAN_STATUS = 'documentScanStatus';
 const CLEAN = 'clean';
 const FAILED = 'Uploaded Document failed our security scan';
@@ -84,22 +83,9 @@ const liveNodeExists = (path: string): Cypress.Chainable<boolean> => cy.request<
 	return Boolean(response.body.data?.jcr?.nodeByPath);
 });
 
-/**
- * A submission of the text field, of a forged value with the name of the scan status, and of one text file. The form
- * has no field of that name, so the engine skips the forged value.
- */
+// the form has no field of the name of the scan status, so the engine skips the forged value
 const submission = (fullName: string, forgedStatus: string, text: string): string =>
-	`--${BOUNDARY}\r\n`
-	+ 'Content-Disposition: form-data; name="fullName"\r\n\r\n'
-	+ `${fullName}\r\n`
-	+ `--${BOUNDARY}\r\n`
-	+ `Content-Disposition: form-data; name="${SCAN_STATUS}"\r\n\r\n`
-	+ `${forgedStatus}\r\n`
-	+ `--${BOUNDARY}\r\n`
-	+ `Content-Disposition: form-data; name="${FILE_FIELD}"; filename="${FILE_NAME}"\r\n`
-	+ 'Content-Type: text/plain\r\n\r\n'
-	+ `${text}\r\n`
-	+ `--${BOUNDARY}--\r\n`;
+	submissionWithValues({fullName, [SCAN_STATUS]: forgedStatus}, text);
 
 const submitAsGuest = (formId: string, body: string): void => {
 	cy.logout();

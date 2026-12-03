@@ -1,4 +1,4 @@
-import {createSite, createUser, deleteSite, deleteUser, enableModule, grantRoles, publishAndWaitJobEnding} from '@jahia/cypress';
+import {createSite, createUser, deleteSite, deleteUser, enableModule, grantRoles, publishAndWaitJobEnding, revokeRoles} from '@jahia/cypress';
 import {FORMIDABLE_MODULE_IDS, GRAPHQL_PATH} from '../../support/constants';
 import {
 	FORMIDABLE_TEST_SITE,
@@ -39,7 +39,8 @@ const PASSWORD = 'Quarantine-GraphQL-90';
 const MANAGER = 'quarGqlManager';
 const EDITOR = 'quarGqlEditor';
 const SITE_ADMIN = 'quarGqlSiteAdmin';
-const USERS = [MANAGER, EDITOR, SITE_ADMIN];
+const LATE_MANAGER = 'quarGqlLateManager';
+const USERS = [MANAGER, EDITOR, SITE_ADMIN, LATE_MANAGER];
 
 const asUser = (name: string): void => {
 	cy.logout();
@@ -321,5 +322,21 @@ describe('Quarantine - 90 The GraphQL API answers the managers of a site alone',
 			expect(page?.offset, 'offset applied').to.eq(0);
 			expect(page?.items.length, 'items').to.eq(page?.totalCount);
 		});
+	});
+
+	it('Q65: a grant and a removal of the manager role apply with no publication of the site', () => {
+		asUser(LATE_MANAGER);
+		quarantineIsVisible(SITE_A).should('eq', false);
+
+		asRoot();
+		grantRoles(SITE_PATH_A, [QUARANTINE_MANAGER_ROLE], LATE_MANAGER, 'USER');
+		asUser(LATE_MANAGER);
+		quarantineIsVisible(SITE_A).should('eq', true);
+
+		asRoot();
+		revokeRoles(SITE_PATH_A, [QUARANTINE_MANAGER_ROLE], LATE_MANAGER, 'USER');
+		asUser(LATE_MANAGER);
+		quarantineIsVisible(SITE_A).should('eq', false);
+		asRoot();
 	});
 });
