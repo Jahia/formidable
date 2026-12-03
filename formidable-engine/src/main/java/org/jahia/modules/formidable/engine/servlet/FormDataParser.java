@@ -11,12 +11,13 @@ import org.apache.commons.fileupload.util.Streams;
 import org.apache.commons.io.FilenameUtils;
 import org.jahia.modules.formidable.engine.config.uploads.UploadsConfigService;
 import org.jahia.modules.formidable.engine.files.AllowedTypes;
+import org.jahia.modules.formidable.engine.files.FileFieldLimits;
 import org.jahia.services.content.JCRContentUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.servlet.http.HttpServletRequest;
-import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -35,7 +36,8 @@ import java.util.function.UnaryOperator;
  *   1. Content-Type validation (must be multipart/form-data)
  *   2. Request and per-file size limits (from config), each refused with its own failure type; every part counted at
  *      its header, the request refused past the part count limit; the files of the declared file fields counted as
- *      they come, the request refused past the file count limit
+ *      they come, the request refused past the file count limit; each file field's own limits, the lower of its
+ *      settings and the server's ({@link FileFieldLimits}), on its size and its count
  *   3. Field whitelist — undeclared fields skipped before any read, unless a part declares a size over the file
  *      limit, which commons-fileupload refuses first
  *   4. Text field validation — choice match, format (email/date/color), constraints (required/min/max/length/pattern)
@@ -53,6 +55,8 @@ public class FormDataParser {
 
     private static final Logger log = LoggerFactory.getLogger(FormDataParser.class);
     private static final String BROKEN_STREAM = "Failed to parse multipart request while reading submitted fields and files.";
+    /** The largest array the JVM allocates: a file is held in memory, so no limit reads past it. */
+    private static final int MAX_ARRAY_SIZE = Integer.MAX_VALUE - 8;
 
     /**
      * Server-side constraints for a single form field, collected from JCR before parsing.
@@ -105,6 +109,8 @@ public class FormDataParser {
      * @param acceptTypes         the file field's accept tokens as stored, read at parse time against the
      *                            configuration's allowed types ({@link AllowedTypes#forField})
      * @param constraints         server-side constraints collected from JCR
+     * @param fileLimits          the file field's own upload limits, read at parse time against the server's
+     *                            ({@link FileFieldLimits}); {@link FileFieldLimits#NONE} for any other field
      */
     public record FieldInfo(
             String nodeType,
@@ -120,11 +126,13 @@ public class FormDataParser {
             Set<String> allowedChoices,
             boolean choicesUnresolvable,
             Set<String> acceptTypes,
-            FieldConstraints constraints
+            FieldConstraints constraints,
+            FileFieldLimits fileLimits
     ) {
         public FieldInfo {
             allowedChoices = allowedChoices == null ? Set.of() : Set.copyOf(allowedChoices);
             acceptTypes = acceptTypes == null ? Set.of() : Set.copyOf(acceptTypes);
+            fileLimits = fileLimits == null ? FileFieldLimits.NONE : fileLimits;
         }
 
         public FieldInfo(
@@ -135,7 +143,7 @@ public class FormDataParser {
         ) {
             this(nodeType, nonSubmittable, choiceField, fileField, emailField, dateField,
                     datetimeLocalField, colorField, numberField, booleanField,
-                    allowedChoices, false, acceptTypes, constraints);
+                    allowedChoices, false, acceptTypes, constraints, FileFieldLimits.NONE);
         }
 
         public FieldInfo(
@@ -144,7 +152,8 @@ public class FormDataParser {
                 Set<String> allowedChoices, Set<String> acceptTypes, FieldConstraints constraints
         ) {
             this(nodeType, nonSubmittable, choiceField, fileField, emailField, dateField,
-                    datetimeLocalField, colorField, false, false, allowedChoices, false, acceptTypes, constraints);
+                    datetimeLocalField, colorField, false, false, allowedChoices, false, acceptTypes, constraints,
+                    FileFieldLimits.NONE);
         }
     }
 
@@ -186,6 +195,12 @@ public class FormDataParser {
         public FieldConstraints constraints(String fieldName) {
             FieldInfo fieldInfo = field(fieldName);
             return fieldInfo != null ? fieldInfo.constraints() : null;
+        }
+
+        /** A field's own upload limits; {@link FileFieldLimits#NONE} for a field the form does not declare. */
+        public FileFieldLimits fileLimits(String fieldName) {
+            FieldInfo fieldInfo = field(fieldName);
+            return fieldInfo != null ? fieldInfo.fileLimits() : FileFieldLimits.NONE;
         }
     }
 
@@ -370,7 +385,8 @@ public class FormDataParser {
 
         Map<String, List<String>> parameters = new HashMap<>();
         List<FormFile> files = new ArrayList<>();
-        PartContext context = new PartContext(fieldMetadata, config, new FileCounts(), nameSanitizer);
+        PartContext context = new PartContext(fieldMetadata, config, new FileCounts(), nameSanitizer,
+                () -> req.getInputStream().close());
 
         try {
             // No setFileCountMax: commons-fileupload checks it in parseRequest only, never in the streaming API this
@@ -419,7 +435,20 @@ public class FormDataParser {
 
     /** What one part is read against: the form's fields, the limits, the files counted so far, the name sanitiser. */
     private record PartContext(FieldMetadata fieldMetadata, UploadsConfigService config, FileCounts counts,
-                               UnaryOperator<String> nameSanitizer) {}
+                               UnaryOperator<String> nameSanitizer, Closeable requestBody) {}
+
+    /**
+     * The refusal of a file over its field's limit, once the request body is closed: closing the part's stream would
+     * read the rest of the file, as commons-fileupload avoids on its own limit.
+     */
+    private static ParseException stopReading(PartContext context, ParseException refusal) {
+        try {
+            context.requestBody().close();
+        } catch (IOException e) {
+            refusal.addSuppressed(e);
+        }
+        return refusal;
+    }
 
     /**
      * A read that failed, as the refusal it stands for. commons-fileupload reports a size limit as the cause of an
@@ -434,7 +463,9 @@ public class FormDataParser {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof FileSizeLimitExceededException tooLarge) {
                 String name = field != null ? field : declared(tooLarge.getFieldName(), fieldMetadata);
-                return partTooLarge(name, tooLarge, config.getUploadMaxFileSizeBytes(), failure);
+                long serverLimit = config.getUploadMaxFileSizeBytes();
+                long limit = name != null ? fieldMetadata.fileLimits(name).maxFileSizeBytes(serverLimit) : serverLimit;
+                return partTooLarge(name, tooLarge, limit, failure);
             }
             if (cause instanceof SizeLimitExceededException) {
                 return requestTooLarge(field, config.getUploadMaxRequestSizeBytes(), failure);
@@ -447,6 +478,15 @@ public class FormDataParser {
                 ParseException.FailureType.TECHNICAL,
                 failure
         );
+    }
+
+    /**
+     * A file of a declared field over the limit of its read: the field's effective limit, or one byte under the largest
+     * array the JVM holds when that is lower. The log line names the field and the limit, never the file.
+     */
+    private static ParseException fileTooLarge(String field, String sentName, long limit) {
+        return new ParseException(fieldMessage(field, "a file exceeds the size limit of " + limit + " bytes."),
+                ParseException.FailureType.FILE_TOO_LARGE, UploadRefusal.fileTooLarge(field, sentName, limit));
     }
 
     /** A part over the size limit, of a declared field or of none: the file is named only with its field. */
@@ -567,7 +607,11 @@ public class FormDataParser {
         }
     }
 
-    /** Counts one file of a field; refuses the request once it carries more files than {@code uploadMaxFileCount}. */
+    /**
+     * Counts one file of a field. Refuses the request once it carries more files than {@code uploadMaxFileCount}, then
+     * once the field carries more than its effective limit ({@link FileFieldLimits}): the request limit first, so a
+     * field whose effective count is {@code uploadMaxFileCount} gets {@code FMDB-021}, never {@code FMDB-020}.
+     */
     private static void countFile(String field, PartContext context) throws ParseException {
         FileCounts counts = context.counts();
         counts.add(field);
@@ -576,6 +620,11 @@ public class FormDataParser {
             throw new ParseException("The request carries more than " + limit + " files, the request limit; field '"
                     + field + "' carries the one past it.",
                     ParseException.FailureType.TOO_MANY_FILES_IN_REQUEST, UploadRefusal.tooManyFiles(null, limit));
+        }
+        int fieldLimit = context.fieldMetadata().fileLimits(field).maxFiles(limit);
+        if (counts.inField(field) > fieldLimit) {
+            throw new ParseException("Field '" + field + "' carries more than " + fieldLimit + " files, its limit.",
+                    ParseException.FailureType.TOO_MANY_FILES_IN_FIELD, UploadRefusal.tooManyFiles(field, fieldLimit));
         }
     }
 
@@ -588,6 +637,9 @@ public class FormDataParser {
         String fieldName     = item.getFieldName();
         String sanitizedName = context.nameSanitizer().apply(item.getName());
 
+        // commons-fileupload stops a part at the server's limit only
+        long limit = Math.min(MAX_ARRAY_SIZE - 1L,
+                context.fieldMetadata().fileLimits(fieldName).maxFileSizeBytes(config.getUploadMaxFileSizeBytes()));
         byte[] data;
         try (InputStream in = item.openStream()) {
             int first = in.read();
@@ -598,10 +650,13 @@ public class FormDataParser {
             if (hasNoName(item)) {
                 countFile(fieldName, context);
             }
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            buf.write(first);
-            in.transferTo(buf);
-            data = buf.toByteArray();
+            byte[] rest = in.readNBytes((int) limit);
+            if (rest.length >= limit) {
+                throw stopReading(context, fileTooLarge(fieldName, baseName(item.getName()), limit));
+            }
+            data = new byte[rest.length + 1];
+            data[0] = (byte) first;
+            System.arraycopy(rest, 0, data, 1, rest.length);
         } catch (IOException e) {
             throw readFailure(e, fieldName, context.fieldMetadata(), config);
         }

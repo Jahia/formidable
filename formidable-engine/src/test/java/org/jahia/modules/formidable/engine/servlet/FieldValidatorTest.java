@@ -352,7 +352,7 @@ class FieldValidatorTest {
                 : null;
         return new FormDataParser.FieldInfo(
                 "fmdb:select", false, true, false, false, false, false, false,
-                false, false, Set.of(), true, Set.of(), constraints);
+                false, false, Set.of(), true, Set.of(), constraints, null);
     }
 
     private static FormDataParser.FieldInfo fieldInfo(

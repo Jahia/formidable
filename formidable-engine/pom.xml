@@ -116,6 +116,14 @@
             <artifactId>osgi.cmpn</artifactId>
             <scope>provided</scope>
         </dependency>
+        <!-- The bean validation API Jahia runs a JCRNodeValidator with (Hibernate Validator 6.2): the save check of a
+             file field's limits. Not managed by the Jahia parent, so its version is the one Hibernate Validator 6.2 uses. -->
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+            <version>2.0.2</version>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>org.osgi</groupId>
             <artifactId>osgi.annotation</artifactId>
@@ -234,6 +242,8 @@
                             org.jahia.services.render.filter,
                             org.json,
                             org.osgi.service.http,
+                            <!-- what the platform exports, whichever version: the save check uses the 1.1 API only -->
+                            javax.validation;version="[1.1,3)",
                             *
                         </Import-Package>
                     </instructions>
