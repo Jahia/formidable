@@ -54,9 +54,10 @@ Browser
                    │        minDate, maxDate)
                    ├─ request size counted while read (chunked body)  → FMDB-003
                    └─ file parts   → List<FormFile>
-                        ├─ file counted before its content is read,     → FMDB-021 past uploadMaxFileCount
-                        │   a part with no name at its first byte
-                        ├─ part size while read                         → FMDB-019 past uploadMaxFileSizeBytes
+                        ├─ file counted before its content is read,     → FMDB-021 past uploadMaxFileCount,
+                        │   a part with no name at its first byte          then FMDB-020 past the field's count
+                        ├─ part size while read                         → FMDB-019 past the field's size
+                        │   (each field limit: the lower of the field's setting and the server's)
                         ├─ Tika detection from the content alone
                         └─ content and last extension both among the allowed types
                            (field accept within the cfg list, or the cfg list)  → FMDB-010
@@ -502,9 +503,9 @@ code:
 | `VALIDATION` | Submitted data that a validation rule refuses, a file type included | `FMDB-010` |
 | `TECHNICAL` | A broken or unreadable multipart stream, with no limit involved | `FMDB-007` |
 | `CONFIGURATION` | Invalid server-side validation metadata or form configuration | `FMDB-500` |
-| `FILE_TOO_LARGE` | A part over `uploadMaxFileSizeBytes` | `FMDB-019` |
+| `FILE_TOO_LARGE` | A file over the effective size limit of its field, or a part over `uploadMaxFileSizeBytes` | `FMDB-019` |
 | `REQUEST_TOO_LARGE` | A streamed body over `uploadMaxRequestSizeBytes` | `FMDB-003` |
-| `TOO_MANY_FILES_IN_FIELD` | Declared for the limit per field; no step raises it yet | `FMDB-020` |
+| `TOO_MANY_FILES_IN_FIELD` | More files in one field than its effective count, one when **Multiple files** is off | `FMDB-020` |
 | `TOO_MANY_FILES_IN_REQUEST` | More files than `uploadMaxFileCount` | `FMDB-021` |
 | `TOO_MANY_PARTS` | More parts than `uploadMaxPartCount` | `FMDB-022` |
 
@@ -519,6 +520,12 @@ A failure of the server itself while it handles a part, such as a runtime error 
 failure: the servlet answers `FMDB-500` and logs its stack trace. What the client sent stays a broken stream
 (`FMDB-007`): a runtime error of commons-fileupload while it reads the headers of a part, such as a nested
 multipart part with no boundary, and a file name that it refuses, such as one that holds a NUL character.
+
+A file field can lower the server's size and count limits with its own settings. Step 8 reads them with the field,
+and step 9 takes the lower of each setting and the server limit, read at that moment, so a setting saved before an
+administrator lowered the server limit gives way to it. The request count comes before the field count. The field's
+view hands the same effective limits to the browser, and the save of the field refuses a setting above the server
+limit ([Upload limits of a file field](../administration/configuration.md#upload-limits-of-a-file-field)).
 
 ---
 
@@ -560,8 +567,8 @@ All file parts pass through `FormDataParser` which enforces the following contro
 |---|---|---|
 | 1 | Total request size limit | `upload.setSizeMax()`, read while the body streams; `FMDB-003` |
 | 2 | Field whitelist | Undeclared fields skipped before any read, unless the part declares its own size over `uploadMaxFileSizeBytes`, which step 4 refuses first with no field named |
-| 3 | Part and file count limits (CVE-2023-24998) | Every part, of any field, declared or not, is counted at its header before any read; past `uploadMaxPartCount`, `FMDB-022`. Each file part with a name in a declared file field is counted before its content is read, in total and per field; a part with no name counts at its first byte, and is no file without one; past `uploadMaxFileCount`, `FMDB-021`. `upload.setFileCountMax()` is not used: commons-fileupload 1.6.0 reads it in `parseRequest` only, never in the streaming API |
-| 4 | Per-part size limit | `upload.setFileSizeMax()`, read while the part streams; `FMDB-019` |
+| 3 | Part and file count limits (CVE-2023-24998) | Every part, of any field, declared or not, is counted at its header before any read; past `uploadMaxPartCount`, `FMDB-022`. Each file part with a name in a declared file field is counted before its content is read, in total and per field; a part with no name counts at its first byte, and is no file without one; past `uploadMaxFileCount`, `FMDB-021`, then past the effective count of the field, `FMDB-020`. `upload.setFileCountMax()` is not used: commons-fileupload 1.6.0 reads it in `parseRequest` only, never in the streaming API |
+| 4 | Per-part size limit | `upload.setFileSizeMax()` for the server limit, and the effective limit of the file field, both read while the part streams; `FMDB-019` with the limit that applied |
 | 5 | Filename sanitisation | Filename normalized with Jahia's standard JCR node-name escaping rules; blank results fall back to `upload` |
 | 6 | MIME type detection | Apache Tika content-only detection, `Tika.detect(byte[])`: the client-supplied `Content-Type` and the file name give no hint. A field whose types hold `*/*` skips the check of step 7, and its file is stored with the type that Tika reads from the content and the name together |
 | 7 | Allowed types | `AllowedTypes.forField`: the field's `accept` values restricted to the configuration's `uploadAllowedTypes` (a value no longer listed is dropped; the warning naming it comes from the field's view, which names the node), or the whole list when the field declares none; an empty result refuses every file. The content and the last extension must then both match those types, and `*/*` skips the check. Rejections at this step are validation failures (`FMDB-010`), with the field and the file name in the answer ([Allowed file types](../administration/configuration.md#allowed-file-types)) |
@@ -628,7 +635,9 @@ does not perform any explicit temp-file cleanup after processing.
 More precisely:
 
 - It uses the **streaming API** from Commons FileUpload: `ServletFileUpload#getItemIterator(req)`.
-- For each file part, it opens the part stream and reads it into a `ByteArrayOutputStream`.
+- For each file part, it opens the part stream and reads it into a `byte[]` up to the effective limit of its field,
+  at most 2,147,483,638 bytes. Past that limit, it closes the request body before the part stream, so that the
+  rest of the file is not read, and refuses the file.
 - It then stores the uploaded content in the `FormFile` record as `byte[] data`, not as a `File`
   handle or a disk-backed `FileItem`.
 

@@ -4,6 +4,7 @@ import org.jahia.modules.formidable.engine.actions.field.FieldActionCollector;
 import org.jahia.modules.formidable.engine.actions.field.ResolvedFieldAction;
 import org.jahia.modules.formidable.engine.api.FmdbMixin;
 import org.jahia.modules.formidable.engine.api.FmdbNodeName;
+import org.jahia.modules.formidable.engine.files.FileFieldLimits;
 import org.jahia.modules.formidable.engine.servlet.FormDataParser;
 import org.jahia.services.content.JCRNodeIteratorWrapper;
 import org.jahia.services.content.JCRPropertyWrapper;
@@ -80,6 +81,29 @@ class FormFieldMetadataCollectorTest {
         assertNotNull(info);
         assertTrue(info.fileField());
         assertEquals(Set.of("application/pdf", "image/*"), info.acceptTypes());
+    }
+
+    @Test
+    void collectsTheUploadLimitsOfAFileFieldOnly() throws Exception {
+        // Verifies the one path from a saved field to the parser: the limits the node holds reach its FieldInfo, and a
+        // text field gets none.
+        JCRNodeWrapper fileField = node(
+                "attachments",
+                "fmdb:inputFile",
+                Set.of("fmdbmix:formElement", FmdbMixin.FILE_FIELD),
+                Map.of(FileFieldLimits.MAX_FILE_SIZE_MB, doubleProperty(1.5),
+                        FileFieldLimits.MAX_FILES, longProperty(4),
+                        FileFieldLimits.MULTIPLE_FILES, booleanProperty(true)),
+                List.of()
+        );
+        JCRNodeWrapper textField = node("fullName", "fmdb:inputText", Set.of("fmdbmix:formElement"), Map.of(), List.of());
+
+        FormFieldMetadataCollector.Result result = FormFieldMetadataCollector.collectFromFormNode(
+                formNodeWithFields(fileField, textField)
+        );
+
+        assertEquals(new FileFieldLimits(1.5, 4L, true), result.fieldInfos().get("attachments").fileLimits());
+        assertEquals(FileFieldLimits.NONE, result.fieldInfos().get("fullName").fileLimits());
     }
 
     @Test
@@ -855,6 +879,12 @@ class FormFieldMetadataCollectorTest {
     private static JCRPropertyWrapper booleanProperty(boolean value) throws Exception {
         JCRPropertyWrapper property = mock(JCRPropertyWrapper.class);
         when(property.getBoolean()).thenReturn(value);
+        return property;
+    }
+
+    private static JCRPropertyWrapper doubleProperty(double value) throws Exception {
+        JCRPropertyWrapper property = mock(JCRPropertyWrapper.class);
+        when(property.getDouble()).thenReturn(value);
         return property;
     }
 

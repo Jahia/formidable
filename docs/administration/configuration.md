@@ -89,6 +89,42 @@ The answer of each refusal names what the browser needs to explain it, in an `up
 [Formidable Error Codes](error-codes.md). The server log has one warning per refusal. The warning names the limit,
 and the field when the form declares it. It never names a file or a value.
 
+### Upload limits of a file field
+
+An editor can lower two limits on each file field, in the **Constraints** group of the **Field settings** section
+of the field:
+
+| Setting | Property | What it bounds | Empty |
+|---|---|---|---|
+| **Maximum file size (MB)** | `maxFileSizeMb` (double) | The size of one file of the field, in MB with decimals. One MB is 1,048,576 bytes, as in `uploadMaxFileSizeBytes`. | `uploadMaxFileSizeBytes` applies. |
+| **Maximum number of files** | `maxFiles` (long) | The number of files of the field. It applies when **Multiple files** is on. A field whose **Multiple files** is off takes one file, whatever this value. | `uploadMaxFileCount` applies. |
+
+A field limit can only lower a server limit:
+
+- **On save**, when the editor sets or changes a limit, the editor refuses a size under one byte, a number of files
+  under one, and a value above the server limit. The message names the current server limit, in MB or in files. The
+  tooltip of each setting names the server setting, because the editor cannot show the current value there.
+- **At each submission**, the server takes the lower of the field value and the server limit. A value saved before
+  an administrator lowered the server limit is therefore lowered too, and the field keeps working. The editor can
+  still save the other settings of the field: the save checks only a limit that it sets or changes. An import and a
+  publication do not run the save check. A copy does: the pasted field sets its limits again, so the paste of a
+  field whose limit is above the server limit is refused until an editor lowers that limit on the source field.
+
+The engine computes these effective limits in one place (`FileFieldLimits`). The server checks them while it reads
+the request, and the field's view gives them to the browser as `maxFileSizeBytes` and `maxFiles`, next to the
+accepted types. A page already rendered keeps the limits it was rendered with until the site's cache is flushed,
+and the server still checks each file against the current limits. With the default server limits, an empty field
+takes files of up to 10 MB. It takes up to 10 files when **Multiple files** is on, and one file otherwise.
+
+The order of the checks extends two steps of the list above:
+
+- Step 4 also counts the files per field. Once the request is within `uploadMaxFileCount`, a field that carries more
+  files than its effective limit gets `FMDB-020`, before the server reads the file after the limit. The request
+  limit comes first: a field whose effective count is `uploadMaxFileCount` is never refused with `FMDB-020`.
+- Step 5 stops a file at the effective limit of its field, with `FMDB-019`, and so does the refusal of a part that
+  declares its size. The `maxBytes` of the answer is that limit. The server holds a file in memory, so it also
+  stops a file at 2,147,483,638 bytes, about 2 GiB, whatever `uploadMaxFileSizeBytes` says.
+
 ## Allowed file types
 
 `uploadAllowedTypes` lists the file types a file field may accept, comma-separated. Each entry is an

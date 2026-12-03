@@ -5,6 +5,7 @@ import org.jahia.modules.formidable.engine.api.FormAction;
 import org.jahia.modules.formidable.engine.config.captcha.CaptchaConfigService;
 import org.jahia.modules.formidable.engine.config.fieldactions.FieldActionsConfigService;
 import org.jahia.modules.formidable.engine.config.uploads.UploadsConfigService;
+import org.jahia.modules.formidable.engine.files.FileFieldLimits;
 import org.jahia.modules.formidable.engine.options.FormidableOptionsSourceService;
 import org.jahia.services.content.JCRTemplate;
 import org.json.JSONObject;
@@ -38,13 +39,19 @@ class UploadRefusalResponseTest {
 
     private static final String DOCUMENT = "document";
     private static final String ATTACHMENTS = "attachments";
+    private static final String LIMITED = "limited";
+    private static final String SINGLE = "single";
+    private static final String A_TXT = "a.txt";
+    private static final String B_TXT = "b.txt";
     private static final String UPLOAD = "upload";
     private static final String ERROR_CODE = "errorCode";
     private static final String FMDB_003 = ErrorCode.FMDB_003.code();
     private static final long FILE_LIMIT = 1024;
     private static final long REQUEST_LIMIT = 8192;
     private static final FormFieldMetadataCollector.Result FORM = new FormFieldMetadataCollector.Result(
-            Map.of(DOCUMENT, UploadBodies.fileField(), ATTACHMENTS, UploadBodies.fileField()),
+            Map.of(DOCUMENT, UploadBodies.fileField(), ATTACHMENTS, UploadBodies.fileField(),
+                    LIMITED, UploadBodies.fileField(new FileFieldLimits(0.0005, 2L, true)),
+                    SINGLE, UploadBodies.fileField(new FileFieldLimits(null, null, false))),
             Map.of(), Map.of(), Map.of());
 
     private record Answer(int status, JSONObject body) {
@@ -107,6 +114,7 @@ class UploadRefusalResponseTest {
         // name as sent, limit), next to the {success, errorCode} shape kept as it was.
         UploadsConfigService limits = UploadBodies.limits(FILE_LIMIT, REQUEST_LIMIT, 2, "txt", "pdf");
         UploadsConfigService wideFiles = UploadBodies.limits(REQUEST_LIMIT * 4, REQUEST_LIMIT, 2, "txt", "pdf");
+        UploadsConfigService roomy = UploadBodies.limits(FILE_LIMIT, REQUEST_LIMIT, 10, "txt", "pdf");
         byte[] overRequest = UploadBodies.body().file(DOCUMENT, "big.txt", UploadBodies.text((int) REQUEST_LIMIT * 2)).end();
         return Stream.of(
                 new Case("a file one byte over the file limit", limits,
@@ -119,10 +127,24 @@ class UploadRefusalResponseTest {
                         413, FMDB_003, "{\"maxBytes\":8192}"),
                 new Case("three files where two are allowed", limits,
                         UploadBodies.declared(UploadBodies.body()
-                                .file(ATTACHMENTS, "a.txt", UploadBodies.text(10))
-                                .file(ATTACHMENTS, "b.txt", UploadBodies.text(10))
+                                .file(ATTACHMENTS, A_TXT, UploadBodies.text(10))
+                                .file(ATTACHMENTS, B_TXT, UploadBodies.text(10))
                                 .file(DOCUMENT, "c.txt", UploadBodies.text(10)).end()),
                         400, "FMDB-021", "{\"maxFiles\":2}"),
+                new Case("a file over the lower limit of its field", limits,
+                        UploadBodies.declared(UploadBodies.body().file(LIMITED, "over.txt", UploadBodies.text(525)).end()),
+                        413, "FMDB-019", "{\"field\":\"limited\",\"fileName\":\"over.txt\",\"maxBytes\":524}"),
+                new Case("three files in a field of two", roomy,
+                        UploadBodies.declared(UploadBodies.body()
+                                .file(LIMITED, A_TXT, UploadBodies.text(10))
+                                .file(LIMITED, B_TXT, UploadBodies.text(10))
+                                .file(LIMITED, "c.txt", UploadBodies.text(10)).end()),
+                        400, "FMDB-020", "{\"field\":\"limited\",\"maxFiles\":2}"),
+                new Case("two files in a field that takes one", roomy,
+                        UploadBodies.declared(UploadBodies.body()
+                                .file(SINGLE, A_TXT, UploadBodies.text(10))
+                                .file(SINGLE, B_TXT, UploadBodies.text(10)).end()),
+                        400, "FMDB-020", "{\"field\":\"single\",\"maxFiles\":1}"),
                 new Case("a PDF named test.pdf.exe", limits,
                         UploadBodies.declared(UploadBodies.body().file(DOCUMENT, "test.pdf.exe", UploadBodies.PDF).end()),
                         400, "FMDB-010", "{\"field\":\"document\",\"fileName\":\"test.pdf.exe\"}"),
@@ -144,24 +166,6 @@ class UploadRefusalResponseTest {
                 assertEquals(new JSONObject(each.upload()).toMap(), answer.body().getJSONObject(UPLOAD).toMap());
             }
         }));
-    }
-
-    @Test
-    void tooManyFilesInAFieldIsDeclaredForTheFieldLimit() throws Exception {
-        // Verifies the code the per-field limit will use, declared now: the parser's failure type maps to FMDB-020 and
-        // 400, with the field and its limit.
-        UploadsConfigService limits = UploadBodies.limits(FILE_LIMIT, REQUEST_LIMIT, 10, "txt");
-        FormSubmitServlet servlet = servlet(limits, (request, uploads, metadata) -> {
-            throw new FormDataParser.ParseException("Field 'attachments' carries more than 3 files.",
-                    FormDataParser.ParseException.FailureType.TOO_MANY_FILES_IN_FIELD,
-                    UploadRefusal.tooManyFiles(ATTACHMENTS, 3));
-        });
-
-        Answer answer = post(servlet, UploadBodies.declared(UploadBodies.body().text("x", "y").end()));
-
-        assertEquals(400, answer.status());
-        assertEquals("FMDB-020", answer.body().getString(ERROR_CODE));
-        assertEquals(Map.of("field", ATTACHMENTS, "maxFiles", 3), answer.body().getJSONObject(UPLOAD).toMap());
     }
 
     @Test

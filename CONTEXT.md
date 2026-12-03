@@ -268,8 +268,8 @@ org.jahia.modules.formidable.engine
 │   ├── FormSubmissionPipeline.java      ← the 12 steps, plus 9a (separateSensitiveValues) and 11b (runFieldActions)
 │   ├── DeferredActionsService.java, DetachedRequest.java  ← the run of the actions after release, for a hold, with no HTTP request
 │   └── FormDataParser.java, FieldValidator.java, FormFieldMetadataCollector.java
-├── files/                              ← file types, from Apache Tika's registry only (docs/architecture/form-submission-flow.md)
-│   └── AllowedTypes (what a file field accepts, for its view and the parser), FileTypeService (extensions, labels)
+├── files/                              ← file types, from Apache Tika's registry only (docs/architecture/form-submission-flow.md), and the upload limits of a file field (docs/administration/configuration.md)
+│   └── AllowedTypes (what a file field accepts, for its view and the parser), FileTypeService (extensions, labels), FileFieldLimits (the effective limits), UploadLimitsService (for the view), FileFieldLimitsNodeValidator (the save check)
 ├── config/                              ← the five configuration themes, one PID and one shipped .cfg each, and two lists as one factory configuration per entry (docs/administration/configuration.md)
 │   ├── ThemeLifecycle.java              ← what the themes share: the snapshot in force, the one-time migration handshake, then the completion
 │   ├── MissingSettingsCompletion.java   ← appends to a theme's file the settings it lacks, at their defaults, at every start (additive only)
