@@ -83,7 +83,6 @@ const liveNodeExists = (path: string): Cypress.Chainable<boolean> => cy.request<
 	return Boolean(response.body.data?.jcr?.nodeByPath);
 });
 
-// the form has no field of the name of the scan status, so the engine skips the forged value
 const submission = (fullName: string, forgedStatus: string, text: string): string =>
 	submissionWithValues({fullName, [SCAN_STATUS]: forgedStatus}, text);
 

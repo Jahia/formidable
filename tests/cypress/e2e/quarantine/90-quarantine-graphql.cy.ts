@@ -34,7 +34,7 @@ const SITE_B = 'FormidableQuarantineSiteB';
 const SITE_PATH_A = `/sites/${SITE_A}`;
 const NO_SUCH_SITE = 'FormidableNoSuchSite';
 
-/** The users of the spec: the manager holds the site role on site A alone; the editor and the site administrator of A do not hold it. */
+/** The users of the spec: the manager holds the site role on site A alone; the editor and the site administrator of A do not hold it; the late manager holds it only during Q65. */
 const PASSWORD = 'Quarantine-GraphQL-90';
 const MANAGER = 'quarGqlManager';
 const EDITOR = 'quarGqlEditor';
@@ -85,7 +85,7 @@ const readSubmission = (siteKey: string, id: string): Cypress.Chainable<Cypress.
 
 /**
  * The GraphQL API of formidable-quarantine and the permission of a manager per site (tests/scenarios/quarantine.md,
- * Q32 to Q37). The query and the mutation formidableQuarantine(siteKey) check the permission formidableQuarantineManage
+ * Q32 to Q37 and Q65). The query and the mutation formidableQuarantine(siteKey) check the permission formidableQuarantineManage
  * on the live site node first: a user who does not hold it gets null, the answer of a site that does not exist. Every read
  * and every operation stays below the quarantine root of that site, so an identifier of site B names nothing in the
  * quarantine of site A. Each operation writes the audit record with the name of the user of the request.

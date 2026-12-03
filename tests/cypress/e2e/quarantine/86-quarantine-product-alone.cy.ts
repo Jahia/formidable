@@ -76,9 +76,9 @@ describe('Quarantine - 86 Q64 The product alone holds, checks on schedule and re
 
 	after(() => {
 		cy.login();
+		setSamplesBundle('active');
 		// waits until the scheduler holds no run, so that no scheduled call touches the submissions of the next spec
 		setQuarantineRunPeriod(0);
-		setSamplesBundle('active');
 	});
 
 	it('Q64: the scheduled run releases an allowed file and rejects another, with the allow-list check alone', () => {

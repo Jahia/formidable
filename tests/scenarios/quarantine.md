@@ -132,9 +132,11 @@ Specs:
   `FILE_WITHHELD`, `IN_PROCESS_FIRST`, `INTEGRITY_FAILED` or `ACTION_FAILED`.
   The GraphQL API answers the outcomes and the decision.
 - **Manager**: a user that holds the site role `formidable-quarantine-manager`
-  on the site, published. The role grants the permission
-  `formidableQuarantineManage` of the quarantine module, which the API checks
-  on the live site node, `jContentAccess`, `additionalAccordionAccess` and
+  on the site. The site is published once, so that its live node exists; a
+  grant or a removal then applies at once, with no publication. The role
+  grants the permission `formidableQuarantineManage` of the quarantine module,
+  which the API checks on the live site node, `jContentAccess`,
+  `additionalAccordionAccess` and
   privileged access, so that it opens jContent and the manager screen. A server administrator is a manager of
   every site that exists.
 - **Operation**: the mutation `formidableQuarantine(siteKey) { operate(id,
@@ -938,7 +940,7 @@ of the type `text/plain`, as a guest, and reads the result as root.
 
 ## The GraphQL API and the permission per site
 
-Common to Q32 to Q37: site A is the test site, with the quarantine test module
+Common to Q32 to Q37 and Q65: site A is the test site, with the quarantine test module
 and a form whose two submissions the run sent to review. Site B is a second
 site with the module, and one held submission that no run touches. A manager
 holds the site role `formidable-quarantine-manager` on site A alone. Site A is
@@ -1043,7 +1045,8 @@ hold no such role.
 
 **Expected:**
 - The quarantine of A is hidden at step 1, visible at step 2 and hidden again
-  at step 3
+  at step 3. Each read is a new login of the user, so a permission that a
+  session already holds is not covered
 
 ---
 
@@ -1358,4 +1361,4 @@ test, and back to `none` at the end.
 | Q62 | a reviewer is warned before a held file reaches the computer |
 | Q63 | the recipient of an e-mail learns that a file was left out of it, and the log says why |
 | Q64 | the product runs alone: its own check and its scheduled run decide a held submission, with no test module but the template set |
-| Q65 | a removed manager loses the quarantine at once, with no publication of the site |
+| Q65 | a removed manager loses the quarantine at the next login, with no publication of the site |
