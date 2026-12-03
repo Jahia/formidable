@@ -1,4 +1,10 @@
-import {createPublishedLiveFormPage, FORMIDABLE_TEST_SITE, getInputTextNode} from '../../support/fixtures';
+import {
+	createPublishedLiveFormPage,
+	FORMIDABLE_TEST_SITE,
+	getInputTextNode,
+	setUploadLimits,
+	UPLOAD_LIMITS_DEFAULT
+} from '../../support/fixtures';
 import {
 	expectErrorResponse,
 	expectSuccessResponse,
@@ -63,6 +69,13 @@ describe('Security - direct HTTP submission guards', () => {
 			authenticatedCaptchaFormId = formId;
 		});
 
+		cy.logout();
+	});
+
+	after(() => {
+		cy.login();
+		// Instance-global: restored whatever happened.
+		setUploadLimits(UPLOAD_LIMITS_DEFAULT);
 		cy.logout();
 	});
 
@@ -143,6 +156,29 @@ describe('Security - direct HTTP submission guards', () => {
 		}).then(response => {
 			expectErrorResponse(response, 400, 'FMDB-004');
 		});
+	});
+
+	it('rejects a request whose Content-Length is over the request limit, before reading it (scenario 2.5)', () => {
+		const requestLimit = 4096;
+		setUploadLimits({uploadMaxRequestSizeBytes: requestLimit});
+		cy.logout();
+		const oversized = () => postDirectMultipartSubmission({
+			formId: publicFormId,
+			fields: {fullName: 'M'.repeat(2 * requestLimit)},
+			headers: withSameOriginHeaders()
+		});
+
+		// The configuration reaches the service a moment after the provisioning call returns.
+		cy.waitUntil(() => oversized().then(response => response.status === 413),
+			{timeout: 30000, interval: 1000, errorMsg: 'the lowered request limit never applied'});
+		oversized().then(response => {
+			expect(response.status).to.eq(413);
+			// the one refusal of this spec that names a limit: the upload object says which, and nothing else
+			expect(response.body).to.deep.equal({success: false, errorCode: 'FMDB-003', upload: {maxBytes: requestLimit}});
+		});
+		// the next tests of the spec send requests: they get the default limits back
+		cy.login();
+		setUploadLimits(UPLOAD_LIMITS_DEFAULT);
 	});
 
 	it('shows a line while authoring saying the form takes the submissions of signed-in visitors only', () => {

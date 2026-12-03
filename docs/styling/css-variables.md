@@ -40,6 +40,7 @@ described in [Custom validation](../architecture/custom-validation.md) and
 | `--fmdb-field-action-checking-gap` | `0.375em` | Space between the glyph and the text |
 | `--fmdb-field-action-checking-glyph-size` | `1em` | Size of the turning glyph (follows the font size) |
 | `--fmdb-field-action-checking-turn` | `1s` | Duration of one turn of the glyph (none under `prefers-reduced-motion`) |
+| `--fmdb-file-selection-problem-indent` | `1rem` | Indent of each problem line in the region of a file field that says which files were not added |
 
 A softer look, for instance:
 

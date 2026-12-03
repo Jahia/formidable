@@ -37,7 +37,14 @@ describe('Form fields - 29 Fake TXT uploads rejected by backend MIME detection',
 					.shouldHaveSelectedFileCount(1);
 
 				form.submit();
-				form.waitForSubmit().shouldHaveErrorMessage('FMDB-010');
+				// The server's FMDB-010 names the field and the file: the refusal goes under the field, which blocks
+				// the submission until its file changes, and no box above the form competes with it.
+				fileInput.getContainer().find('.fmdb-validation-error', {timeout: 20000}).should('contain.text', fileName);
+				fileInput.getInput().should($input => {
+					expect(($input[0] as HTMLInputElement).validationMessage)
+						.to.contain(`The type of the file "${fileName}" is not allowed.`);
+				});
+				form.getErrorMessage().should('not.exist');
 			});
 		});
 	}
