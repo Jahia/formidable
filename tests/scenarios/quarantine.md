@@ -133,9 +133,9 @@ Specs:
   The GraphQL API answers the outcomes and the decision.
 - **Manager**: a user that holds the site role `formidable-quarantine-manager`
   on the site. The site is published once, so that its live node exists; a
-  grant or a removal then applies at once, with no publication. The role
-  grants the permission `formidableQuarantineManage` of the quarantine module,
-  which the API checks on the live site node, `jContentAccess`,
+  grant or a removal then applies from the next login, with no publication.
+  The role grants the permission `formidableQuarantineManage` of the quarantine
+  module, which the API checks on the live site node, `jContentAccess`,
   `additionalAccordionAccess` and
   privileged access, so that it opens jContent and the manager screen. A server administrator is a manager of
   every site that exists.
@@ -1031,7 +1031,7 @@ live site node. An editor and a site administrator of site A hold no such role.
 - The same-origin mutation runs: the submission is `rejected`, and its last
   audit record names the manager
 
-### Q65 — A grant and a removal of the manager role apply with no publication
+### Q65 — A grant and a removal of the manager role apply at the next login, with no new publication of the site
 
 **Steps:**
 1. On site A, already published, create a user with no role, and read the

@@ -249,11 +249,10 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 		cy.login();
 		// Instance-global: restored whatever happened.
 		setUploadLimits(UPLOAD_LIMITS_DEFAULT);
-		// each server limit of this spec refuses this probe, so the next spec of the shard meets none of them
 		const [a, b, c, d] = pdfs(['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf']);
 		const large = pdf('large.pdf', 2_100_000);
-		const overServerLimits: Array<[string, TestFile]> = [[LIMITED_NAME, a], [LIMITED_NAME, b], [EXTRA_NAME, c], [EXTRA_NAME, d], [EXTRA_NAME, large]];
-		openForm('restored-limits-probe').then(probe => waitForServerLimits(probe, overServerLimits, 200));
+		const refusedByEveryServerLimitOfTheSpec: Array<[string, TestFile]> = [[LIMITED_NAME, a], [LIMITED_NAME, b], [EXTRA_NAME, c], [EXTRA_NAME, d], [EXTRA_NAME, large]];
+		openForm('restored-limits-probe').then(probe => waitForServerLimits(probe, refusedByEveryServerLimitOfTheSpec, 200));
 		cy.logout();
 	});
 

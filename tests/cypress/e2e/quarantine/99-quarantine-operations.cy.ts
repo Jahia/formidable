@@ -270,7 +270,7 @@ describe('Quarantine - 99 A manager retries, releases, resumes or rejects a held
 				grantRoles(created.formPath, ['fmdb-results-reader'], READER, 'USER');
 				grantRoles(SITE_PATH, [QUARANTINE_MANAGER_ROLE], MANAGER, 'USER');
 				publishAndWaitJobEnding(created.formPath);
-				// the API checks the permission on the live site node, which exists once the site is published; a grant applies at once
+				// the API checks the permission on the live site node, which exists once the site is published; a grant applies from the next login
 				publishAndWaitJobEnding(SITE_PATH);
 
 				// three inconclusive files: the run sends each submission to review

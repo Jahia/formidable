@@ -116,7 +116,7 @@ describe('Quarantine - 90 The GraphQL API answers the managers of a site alone',
 		grantRoles(SITE_PATH_A, [QUARANTINE_MANAGER_ROLE], MANAGER, 'USER');
 		grantRoles(SITE_PATH_A, ['editor'], EDITOR, 'USER');
 		grantRoles(SITE_PATH_A, ['site-administrator'], SITE_ADMIN, 'USER');
-		// the API checks the permission on the live site node, which exists once the site is published; a grant applies at once
+		// the API checks the permission on the live site node, which exists once the site is published; a grant applies from the next login
 		publishAndWaitJobEnding(SITE_PATH_A);
 
 		// site A: two inconclusive files, which the run sends to review

@@ -497,7 +497,8 @@ named `formidableQuarantine(siteKey)`:
   site role once, and loses its privileged access then.
 - Each field `formidableQuarantine(siteKey)` checks the permission on the site node of the live workspace, under the
   session of the user, before it reads anything. A site with no live node has no manager. A grant and a removal of
-  the role both apply at once, with no publication: the platform writes the role of a site to the live workspace too.
+  the role both apply from the next login of the user, with no publication: the platform writes the role of a site
+  to the live workspace too.
 - A failure of the repository during the check answers an error, never the answer of a user who does not manage the
   site.
 - The API security filter of the platform admits only privileged users to `/modules/graphql`. The role gives
