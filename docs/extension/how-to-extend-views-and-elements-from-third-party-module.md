@@ -510,6 +510,10 @@ Examples:
 
 This lets the submission pipeline react to semantics instead of hard-coding your concrete node type name.
 
+A file field type gets the upload limits of a field when it declares the properties of `fmdb:inputFile`:
+`maxFileSizeMb (double)`, `maxFiles (long)` and `multiple (boolean)`. A type that declares `multiple` takes one file
+while a field has no value for it, whatever its default. A type that does not declare it takes several files.
+
 Two more markers are not value kinds. `fmdbmix:profileMappableField` says the field can be mapped to a
 jCustomer profile property. Declare it on every field whose value a profile could hold (never on a file
 field): when `formidable-jexperience-engine` is deployed, the field gets the **jExperience** section of

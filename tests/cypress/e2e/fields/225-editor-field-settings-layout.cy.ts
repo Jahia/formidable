@@ -194,11 +194,15 @@ const LAYOUTS: Record<string, Layout> = {
 		content: ['required', 'optionsMode'],
 		settings: [['helpAndPresentation', ['helpText']], ['validationMessages', ['msgValueMissing']]]
 	},
-	// A file field is what it accepts and how many: both stay in Content.
+	// A file field is what it accepts and how many: both stay in Content. Its upload limits go to Constraints.
 	'fmdb:inputFile': {
 		content: ['required', 'accept', 'multiple'],
 		noFieldActions: true,
-		settings: [['helpAndPresentation', ['helpText']], ['validationMessages', ['msgValueMissing']]]
+		settings: [
+			['helpAndPresentation', ['helpText']],
+			['constraints', ['maxFileSizeMb', 'maxFiles']],
+			['validationMessages', ['msgValueMissing']]
+		]
 	},
 	'fmdb:inputColor': {
 		settings: [
