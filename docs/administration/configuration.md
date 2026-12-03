@@ -49,7 +49,8 @@ timeout or bound is refused and the default applies, with a warning naming the s
 ## Upload limits
 
 Four settings of `org.jahia.modules.formidable.uploads` bound a submission. They apply to every form and every
-file field of the platform, and only the server enforces them.
+file field of the platform, and the server enforces them. The browser also checks the file size and the file count
+of each field at selection, as [the limits of a file field](#upload-limits-of-a-file-field) state.
 
 | Setting | Default | What it bounds | Refusal |
 |---|---|---|---|
@@ -124,6 +125,21 @@ The order of the checks extends two steps of the list above:
 - Step 5 stops a file at the effective limit of its field, with `FMDB-019`, and so does the refusal of a part that
   declares its size. The `maxBytes` of the answer is that limit. The server holds a file in memory, so it also
   stops a file at 2,147,483,638 bytes, about 2 GiB, whatever `uploadMaxFileSizeBytes` says.
+
+What the visitor sees:
+
+- **At selection**, the browser checks the type, the size of each file and the number of files of the field. It
+  does not keep a file that breaks one of them, and keeps the other files. Under the field, one line names each
+  problem: the refused extensions, each file too large with the limit in KB or MB in the number format of the
+  page's language, or the number of files the field takes. When no file
+  is left, the field shows its error, and the form cannot be sent until the visitor chooses other files. On a field
+  that is not required, closing the file picker without a file lifts the error too.
+- **When the server refuses**, the form shows a message of its own for each refusal: under the field for a file
+  too large, too many files in the field or a type the field refuses, and above the form for the limits of the whole
+  request. [What the visitor reads](../architecture/form-submission-flow.md#what-the-visitor-reads) lists them.
+- **After a change of a server limit**, a page already rendered keeps the former limits in the browser until the
+  site's cache is flushed, as it does for the allowed types. The server checks the new limits at once, and the
+  visitor reads the server's message instead of the browser's.
 
 ## Allowed file types
 

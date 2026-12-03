@@ -37,6 +37,38 @@ submission flows involving the supported field types.
   both the island-props path (checkbox group) and the server-rendered path
   (text input), and coexistence with inline validation errors.
 
+- `230-file-upload-limits.cy.ts` - the upload limits of a file field (its
+  maximum file size and number of files, set on the field node) and of the
+  server:
+  - at selection, one line per problem in the field's region: a type refused,
+    a file too large with its name and the limit in the visitor's units, more
+    files than the field takes, counting the files it already keeps;
+  - the field kept no file: its error blocks the submission and takes the
+    focus, and a right selection lifts it;
+  - a field left with no file loses its error when the visitor dismisses the
+    picker, and the field works again after a form reset;
+  - a removal focuses the next remove button, else the previous one, else the
+    input, and says what it removed;
+  - a field without limits of its own is checked at selection against the
+    server's limits;
+  - the double extensions with real bytes: `test.pdf.exe` holding a PDF and
+    `test.exe.pdf` holding bytes of no type;
+  - French: units (`512 ko`), quotes and no-break spaces;
+  - a direct request for each upload refusal, its status and its `upload`
+    object: `FMDB-019`, `FMDB-020`, `FMDB-010`, `FMDB-021`, `FMDB-003`,
+    `FMDB-022`;
+  - what the visitor reads: `FMDB-019`, `FMDB-020` and `FMDB-010` under the
+    field, the file name as text, for files put in the field without the
+    browser's check; `FMDB-021` (in English and French), `FMDB-003` and
+    `FMDB-022` above the form, each with its own sentence and its code;
+  - a refusal under the field holds while the refused file stays selected,
+    lifts when the files change without it, and the form then sends;
+  - saving a field limit above the server's limit is refused with a message
+    that names the server's limit, and a limit at the server's is saved;
+  - after the server limit is lowered below a stored field limit, saving that
+    same value again is refused, and so is a paste of the field, until the
+    field's limit is lowered.
+
 ## Not covered here
 
 - Inline validation behavior and validation flow are documented in
