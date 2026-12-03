@@ -79,7 +79,7 @@ describe('Quarantine - 89 The manager screen in jContent', () => {
 		[MANAGER, EDITOR].forEach(name => createUser(name, PASSWORD));
 		grantRoles(SITE_PATH, [QUARANTINE_MANAGER_ROLE], MANAGER, 'USER');
 		grantRoles(SITE_PATH, ['editor'], EDITOR, 'USER');
-		// the API checks the permission on the live site node: the grants apply once the site is published
+		// the API checks the permission on the live site node, which exists once the site is published; a grant applies at once
 		publishAndWaitJobEnding(SITE_PATH);
 
 		// three inconclusive files, which the run sends to review

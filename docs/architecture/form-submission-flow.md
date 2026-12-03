@@ -307,8 +307,8 @@ A failure of a contextual action is the opaque `FMDB-008`, as for a plain action
 `guardContentLength` is an optimization, not the definitive size limit. When a client submits
 the request with `Transfer-Encoding: chunked`, `getContentLengthLong()` returns `-1`, so step 3
 cannot reject the request before the body is read. In that case the authoritative request-size
-enforcement still happens at step 9, where `ServletFileUpload.setSizeMax(...)` aborts oversized
-multipart bodies during streaming. Both cases answer `FMDB-003` with HTTP 413.
+enforcement still happens at step 9, where the parser aborts a body over `uploadMaxRequestSizeBytes`
+while it streams. Both cases answer `FMDB-003` with HTTP 413.
 
 ### Routing query params and security header
 
@@ -612,7 +612,7 @@ and carried over from the single file of earlier builds is in [Configuration fil
 
 ### Why the parser detects the type from the content alone
 
-The parser detects the type with `Tika.detect(byte[])`, and reads the last extension of the name apart. With the
+The parser detects the type with Apache Tika from the content alone, and reads the last extension of the name apart. With the
 name as a hint, Tika let a name decide when the content told nothing: random bytes named `test.exe.pdf` were
 detected as `application/pdf`. A real PDF named `test.pdf.exe` was accepted too, because no step read the
 extension.

@@ -19,8 +19,9 @@ import java.util.Map;
  * Creates the site role {@value Managers#ROLE} at activation, as the engine creates {@code fmdb-results-reader}: a
  * role of the group {@code site-role}, granted on a site node ({@code jnt:virtualsite}), that grants the permission
  * {@value Managers#PERMISSION}, which the module declares in its {@code permissions.xml}. An administrator grants the
- * role to a user or a group on the site, and publishes the site: the GraphQL API and the operations check the
- * permission on the live site node, so a grant and a revocation both apply once the site is published.
+ * role to a user or a group on the site: the GraphQL API and the operations check the permission on the live site
+ * node, and the platform writes the role of a site to the live workspace too, so a grant and a revocation both apply
+ * at once.
  *
  * <p>The role gives privileged access and the permissions {@value #JCONTENT_ACCESS} and {@value #ADDITIONAL_ACCORDION}:
  * the jContent shell admits only a member of the group {@code privileged}, which the holder of a privileged role joins

@@ -159,7 +159,7 @@ describe('Quarantine - 87 The file access and the download of a held file', () =
 		grantRoles(SITE_PATH, [QUARANTINE_MANAGER_ROLE], MANAGER, 'USER');
 		grantRoles(SITE_PATH, [QUARANTINE_MANAGER_ROLE, QUARANTINE_FILE_ACCESS_ROLE], REVIEWER, 'USER');
 		grantRoles(SITE_PATH, [QUARANTINE_FILE_ACCESS_ROLE], FILES_ONLY, 'USER');
-		// the permissions are checked on the live site node: the grants apply once the site is published
+		// the API checks the permission on the live site node, which exists once the site is published; a grant applies at once
 		publishAndWaitJobEnding(SITE_PATH);
 		setSiteFileAccess(null);
 

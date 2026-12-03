@@ -18,16 +18,27 @@ export const FILE_TEXT = 'A note attached to the claim.';
 /** The SHA-256 of FILE_TEXT, computed outside Jahia (`shasum -a 256`). */
 export const FILE_SHA256 = 'f7c11b5f5115eb9d0f4f8619af8870daf212b37948739f8534e4088a078e7ffd';
 
-/** A submission of the text field and one small text file of that text, as a browser posts it. */
-export const submissionWithText = (fullName: string, text: string): string =>
+/** A file of a submission, as a browser posts it: its name, its declared type and its text. */
+export interface SubmittedFile {
+	name: string;
+	mimeType: string;
+	text: string;
+}
+
+/** A submission of the text field and one file, as a browser posts it. */
+export const submissionWithFile = (fullName: string, file: SubmittedFile): string =>
 	`--${BOUNDARY}\r\n`
 	+ 'Content-Disposition: form-data; name="fullName"\r\n\r\n'
 	+ `${fullName}\r\n`
 	+ `--${BOUNDARY}\r\n`
-	+ `Content-Disposition: form-data; name="${FILE_FIELD}"; filename="${FILE_NAME}"\r\n`
-	+ 'Content-Type: text/plain\r\n\r\n'
-	+ `${text}\r\n`
+	+ `Content-Disposition: form-data; name="${FILE_FIELD}"; filename="${file.name}"\r\n`
+	+ `Content-Type: ${file.mimeType}\r\n\r\n`
+	+ `${file.text}\r\n`
 	+ `--${BOUNDARY}--\r\n`;
+
+/** A submission of the text field and one small text file of that text, as a browser posts it. */
+export const submissionWithText = (fullName: string, text: string): string =>
+	submissionWithFile(fullName, {name: FILE_NAME, mimeType: 'text/plain', text});
 
 /** A submission of named text values and one small text file of that text, as a browser posts it. */
 export const submissionWithValues = (values: Record<string, string>, text: string): string =>

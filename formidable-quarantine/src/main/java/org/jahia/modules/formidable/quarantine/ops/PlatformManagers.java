@@ -16,7 +16,7 @@ import javax.jcr.RepositoryException;
 
 /**
  * {@link Managers} on the platform: the permission is checked on the site node of the live workspace, in a session of
- * the current user, so that the roles granted on the published site decide. The root of a published site is readable;
+ * the current user, where the platform writes the roles of the site at once. The root of a published site is readable;
  * a site with no live node has no manager. A server administrator manages every site that exists. A failure of the
  * repository is thrown, never read as "not a manager".
  */

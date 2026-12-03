@@ -1,38 +1,47 @@
-import {enableModule} from '@jahia/cypress';
-import {FORMIDABLE_TEST_SITE, QUARANTINE_MODULE_ID, createPublishedLiveFormPage, getAllowListCheckNode, getSaveToJcrActionNode} from '../../support/fixtures';
+import {createSite, deleteSite, enableModule} from '@jahia/cypress';
+import {FORMIDABLE_TEST_SITE, createPublishedLiveFormPage, getAllowListCheckNode, getSaveToJcrActionNode} from '../../support/fixtures';
 import {expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
-import {useFormidableSite} from '../support/useFormidableSite';
-import {FILE_FIELD, HeldSubmissionRecord, fields, quarantineGraphql, readHeldSubmissions, setQuarantineRunPeriod, setUploadsRequireQuarantine} from './support';
+import {
+	HeldSubmissionRecord,
+	SubmittedFile,
+	fields,
+	quarantineGraphql,
+	readHeldSubmissions,
+	setQuarantineRunPeriod,
+	setUploadsRequireQuarantine,
+	submissionWithFile
+} from './support';
 
-/** The product module: the hold, the run, the GraphQL API and the allow-list check, with no check module of the tests. */
+/** The product module: the hold, the run, the GraphQL API and the allow-list check. */
 const PRODUCT_MODULE_ID = 'formidable-quarantine';
+/** The modules the site needs besides the product: the engine and the views of the form. */
+const ENGINE_MODULE_IDS = ['formidable-elements', 'formidable-engine'];
+/** The template set of the test site: it renders the pages, and registers no service. */
+const TEMPLATE_SET_ID = FORMIDABLE_TEST_SITE.config.templateSet;
 /** The period of the scheduled run while this spec runs, in seconds. */
 const SHORT_PERIOD_SECONDS = 2;
 /** How long the spec waits for the scheduled run: the edit of the configuration, then a few periods. */
 const SCHEDULED_RUN_TIMEOUT = 60000;
 
-const BOUNDARY = '----FormidableProductAloneBoundary';
+const NOTE: SubmittedFile = {name: 'note.txt', mimeType: 'text/plain', text: 'A plain text note.'};
+const SCAN: SubmittedFile = {name: 'scan.pdf', mimeType: 'application/pdf', text: '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'};
 
-/** A submission of the text field and one file of that name, type and text, as a browser posts it. */
-const submissionOfFile = (fileName: string, mimeType: string, text: string): string =>
-	`--${BOUNDARY}\r\n`
-	+ 'Content-Disposition: form-data; name="fullName"\r\n\r\n'
-	+ 'Ada\r\n'
-	+ `--${BOUNDARY}\r\n`
-	+ `Content-Disposition: form-data; name="${FILE_FIELD}"; filename="${fileName}"\r\n`
-	+ `Content-Type: ${mimeType}\r\n\r\n`
-	+ `${text}\r\n`
-	+ `--${BOUNDARY}--\r\n`;
+type InstalledModulesAnswer = {jcr: {nodeByPath: {property: {values: string[]} | null} | null}};
 
-const NOTE = {name: 'note.txt', mimeType: 'text/plain', text: 'A plain text note.'};
-const SCAN = {name: 'scan.pdf', mimeType: 'application/pdf', text: '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'};
-
-/** The modules enabled on the test site, as root reads them. */
+/** The modules enabled on the test site, as root reads them. Fails on any error of the read. */
 const installedModules = (): Cypress.Chainable<string[]> =>
-	quarantineGraphql<{jcr: {nodeByPath: {property: {values: string[]} | null} | null}}>(
+	quarantineGraphql<InstalledModulesAnswer>(
 		'query($path: String!) { jcr { nodeByPath(path: $path) { property(name: "j:installedModules") { values } } } }',
 		{path: `/sites/${FORMIDABLE_TEST_SITE.key}`}
-	).then(response => response.body.data?.jcr?.nodeByPath?.property?.values ?? []);
+	).then(response => {
+		expect(response.status, 'HTTP status of the read of the modules').to.eq(200);
+		expect(response.body.errors, 'GraphQL errors of the read of the modules').to.equal(undefined);
+		const values = response.body.data?.jcr?.nodeByPath?.property?.values;
+		if (!values) {
+			throw new Error(`The site ${FORMIDABLE_TEST_SITE.key} has no j:installedModules: ${JSON.stringify(response.body)}`);
+		}
+		return values;
+	});
 
 /** The held submission of the form whose one file has that name. */
 const heldWithFile = (held: HeldSubmissionRecord[], fileName: string): HeldSubmissionRecord => {
@@ -42,27 +51,35 @@ const heldWithFile = (held: HeldSubmissionRecord[], fileName: string): HeldSubmi
 };
 
 /**
- * The product alone (quarantine plan, acceptance §6 row 1): a site with formidable-quarantine and none of the
- * quarantine test module, a form whose only check is the allow-list check that ships with the product, and the
- * scheduled run as the only run. No "run now" is called: the spec reads the state as root through the GraphQL API of
- * the product. The samples module stays on the site, as on every test site; its hold claims only a form whose list
- * holds a sample check, so the hold of formidable-quarantine owns this form.
+ * The product alone (quarantine plan, acceptance §6 row 1; ADR 0003, Confirmation): a site with the engine, the views,
+ * formidable-quarantine and the template set of the tests, and no other test module, so neither the stub checks and
+ * "run now" of the quarantine test module nor the hold of the samples. The only check is the allow-list check of the
+ * product, and the scheduled run is the only run. The spec reads the state as root through the GraphQL API of the
+ * product. Its teardown turns the scheduled run off through the configuration, and waits for it through the "run now"
+ * servlet that the quarantine test module installs on the platform, which no request of the test calls.
  *
- * Control scenario: set SHORT_PERIOD_SECONDS to 0, so that the scheduled run stays off, and run this spec: Q64 fails
- * on the bound of the wait, both submissions still `held`.
+ * Control scenario: keep the scheduled run off (a period of 0) and run this spec: Q64 fails on the bound of the wait,
+ * both submissions still `held`.
  */
 describe('Quarantine - 86 The product alone holds, checks on schedule and releases or rejects', () => {
-	useFormidableSite();
-
 	before(() => {
-		enableModule(PRODUCT_MODULE_ID, FORMIDABLE_TEST_SITE.key);
+		deleteSite(FORMIDABLE_TEST_SITE.key);
+		createSite(FORMIDABLE_TEST_SITE.key, FORMIDABLE_TEST_SITE.config);
+		[...ENGINE_MODULE_IDS, PRODUCT_MODULE_ID].forEach(moduleId => enableModule(moduleId, FORMIDABLE_TEST_SITE.key));
 		setUploadsRequireQuarantine(false);
-		// no wait for the scheduler here: the control build schedules nothing, and Q64 must fail on its assertion
+		// the wait comes in the test, on the state of the submissions: with the run off, Q64 fails there
 		setQuarantineRunPeriod(SHORT_PERIOD_SECONDS, false);
 	});
 
+	beforeEach(() => {
+		cy.login();
+	});
+
+	afterEach(() => {
+		cy.logout();
+	});
+
 	after(() => {
-		// the afterEach of useFormidableSite logged out
 		cy.login();
 		// waits until the scheduler holds no run, so that no scheduled call touches the submissions of the next spec
 		setQuarantineRunPeriod(0);
@@ -71,7 +88,8 @@ describe('Quarantine - 86 The product alone holds, checks on schedule and releas
 	it('Q64: the scheduled run releases an allowed file and rejects another, with the allow-list check alone', () => {
 		installedModules().then(modules => {
 			expect(modules, 'modules of the site').to.include(PRODUCT_MODULE_ID);
-			expect(modules, 'modules of the site').not.to.include(QUARANTINE_MODULE_ID);
+			expect(modules.filter(moduleId => moduleId.startsWith('formidable-test-module')), 'test modules of the site')
+				.to.deep.equal([TEMPLATE_SET_ID]);
 		});
 
 		createPublishedLiveFormPage('quarantine-product-alone-form', 'Quarantine product alone form', fields(), undefined, undefined, {
@@ -80,7 +98,7 @@ describe('Quarantine - 86 The product alone holds, checks on schedule and releas
 		}).then(({formId}) => {
 			cy.logout();
 			[NOTE, SCAN].forEach(file => {
-				postDirectMultipartSubmission({formId, body: submissionOfFile(file.name, file.mimeType, file.text), headers: withSameOriginHeaders()})
+				postDirectMultipartSubmission({formId, body: submissionWithFile('Ada', file), headers: withSameOriginHeaders()})
 					.then(expectSuccessResponse);
 			});
 			cy.login();

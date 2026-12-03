@@ -61,11 +61,7 @@ const holdAndRun = (formName: string, extensions: string[], mimeTypes: string[],
 		return theHeldSubmission(formId);
 	});
 
-/**
- * The help text of the allow-list check in Content Editor: the warning that the check alone scans nothing
- * (formidable-quarantine.properties, fmdbq_allowListCheck.ui.tooltip). Nothing detects that the check is alone in the
- * list, so this static text is the warning, shown every time.
- */
+/** The help text of the allow-list check in Content Editor, the one warning that the check alone scans nothing. */
 const ALONE_WARNING = 'Passes a file only when both its extension and its MIME type are on the lists, and rejects the submission otherwise. '
 	+ 'It reads the name and the type of the file, never its content: an allowed file is not scanned. Put a scanner after this check.';
 

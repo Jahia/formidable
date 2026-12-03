@@ -776,12 +776,14 @@ of the wait, the submission still `held`.
 
 ### Q64 — The product alone holds, checks on schedule and decides — control
 
-Spec `86-quarantine-product-alone.cy.ts`. The site has `formidable-quarantine`
-and not the quarantine test module, so no stub check and no "run now".
+Spec `86-quarantine-product-alone.cy.ts`. The site has the engine, the views,
+`formidable-quarantine` and the template set of the tests, and no other test
+module: no stub check, no "run now" and no sample hold.
 
 **Steps:**
-1. Enable `formidable-quarantine` on the site, and not the quarantine test
-   module.
+1. Create the site with `formidable-elements`, `formidable-engine`,
+   `formidable-quarantine` and the template set of the tests, and no other
+   module of the tests.
 2. Set `periodSeconds=2` in the configuration of the run.
 3. Create and publish a form with the switch on, the allow-list check in
    "Checks" (extension `txt`, type `text/plain`), and Save to JCR in "Actions
@@ -793,7 +795,8 @@ and not the quarantine test module, so no stub check and no "run now".
 6. Set `periodSeconds=0` again.
 
 **Expected:**
-- The site lists `formidable-quarantine` and not the quarantine test module
+- The site lists `formidable-quarantine`, and no module of the tests but the
+  template set
 - `note.txt` becomes `completed`, with the outcome `PASS`
   (`allowList.allowed`), and one action after release ran
 - `scan.pdf` becomes `rejected`, with the decision `CHECK_FAILED` and the
