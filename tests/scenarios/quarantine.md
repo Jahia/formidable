@@ -754,9 +754,10 @@ without the quarantine module and without the quarantine test module.
 
 ## The scheduled run
 
-Spec `91-quarantine-scheduled-run.cy.ts`. The test lab turns the scheduled run off
-(`periodSeconds=0` in `tests/provisioning-manifest-*.yml`), so the other specs
-move a held submission with "run now" alone.
+Specs `91-quarantine-scheduled-run.cy.ts` and `86-quarantine-product-alone.cy.ts`.
+The test lab turns the scheduled run off (`periodSeconds=0` in
+`tests/provisioning-manifest-*.yml`), so the specs other than these two move a
+held submission with "run now" alone.
 
 ### Q49 — The scheduled run releases a held submission — control
 

@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -117,6 +118,19 @@ class PlatformManagersTest {
         assertTrue(new PlatformManagers(request).mayManage("siteA"));
 
         assertEquals(List.of("live"), request.workspaces, "the sessions asked for");
+    }
+
+    @Test
+    void aKeyThatIsNotASiteKeyManagesNothingAndOpensNoSession() throws Exception {
+        FakeRequest request = new FakeRequest();
+        JCRNodeWrapper site = node(true, true);
+        when(request.session.getNode(anyString())).thenReturn(site);
+        PlatformManagers managers = new PlatformManagers(request);
+
+        assertFalse(managers.mayManage("siteA/../siteB"));
+        assertFalse(managers.mayManage(""));
+        assertFalse(managers.mayAccessFiles(null));
+        assertEquals(List.of(), request.workspaces);
     }
 
     @Test

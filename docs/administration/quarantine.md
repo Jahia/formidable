@@ -193,8 +193,9 @@ The role does not give access to the files of a held submission. The download ne
 
 To give a person the role, grant `formidable-quarantine-manager` to the user or the group on the site.
 
-The module checks the permission on the site in the live workspace. A grant and a removal of the role both apply at
-once, with no publication: the platform writes the role of a site to the live workspace too. A server administrator
+The module checks the permission on the site in the live workspace, so the site must be published once for its live
+node to exist. After that, a grant and a removal of the role both apply at once, with no publication: the platform
+writes the role of a site to the live workspace too. A server administrator
 manages the quarantine of every site.
 
 When the role exists, the module does not change its access. It adds back `formidableQuarantineManage` if the role

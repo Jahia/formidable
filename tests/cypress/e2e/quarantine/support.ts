@@ -473,13 +473,6 @@ export const setQuarantineRunSettings = (settings: Partial<QuarantineRunSettings
 	{timeout: 30000, interval: 500, errorMsg: 'The run of formidable-quarantine did not read its new settings'});
 };
 
-/**
- * The period of the scheduled run of formidable-quarantine, in seconds; 0 turns it off. The test lab turns it off
- * (tests/provisioning-manifest-*.yml), so that "run now" alone moves a held submission in a spec. A spec that turns it
- * on turns it off again in its after(). The configuration admin applies the edit after the call returns: the helper
- * waits until "run now" answers the period that the scheduler of the server holds, unless waitForTheScheduler is
- * false. "run now" answers -1 when it cannot read the scheduler: the wait matches the period read, never that.
- */
 /** The period of the scheduled run as the scheduler of the server holds it: 0 when it is off, -1 when unread. */
 export const readQuarantineRunPeriod = (): Cypress.Chainable<number> =>
 	cy.request<{schedule: {periodSeconds: number}}>(QUARANTINE_RUN_PATH).its('body.schedule.periodSeconds');
@@ -489,6 +482,13 @@ export const SHORT_PERIOD_SECONDS = 2;
 /** How long a spec waits for the scheduled run: the edit of the configuration, then a few periods. */
 export const SCHEDULED_RUN_TIMEOUT = 60000;
 
+/**
+ * The period of the scheduled run of formidable-quarantine, in seconds; 0 turns it off. The test lab turns it off
+ * (tests/provisioning-manifest-*.yml), so that "run now" alone moves a held submission in a spec. A spec that turns it
+ * on turns it off again in its after(). The configuration admin applies the edit after the call returns: the helper
+ * waits until "run now" answers the period that the scheduler of the server holds, unless waitForTheScheduler is
+ * false. "run now" answers -1 when it cannot read the scheduler: the wait matches the period read, never that.
+ */
 export const setQuarantineRunPeriod = (periodSeconds: number, waitForTheScheduler = true): Cypress.Chainable => {
 	const edited = editConfiguration('org.jahia.modules.formidable.quarantine.run', {periodSeconds: String(periodSeconds)});
 	if (!waitForTheScheduler) {

@@ -67,7 +67,6 @@ const ALONE_WARNING = 'Passes a file only when both its extension and its MIME t
 
 type EditFormAnswer = {forms: {editForm: {sections: Array<{fieldSets: Array<{name: string; description: string | null}>}>}}};
 
-/** The description of the fieldset of a type in the Content Editor form of the node at the path, read as root. */
 const editorDescriptionOf = (path: string, fieldSetName: string): Cypress.Chainable<string | null | undefined> =>
 	quarantineGraphql<EditFormAnswer>(
 		'query($path: String!) { forms { editForm(uuidOrPath: $path, uiLocale: "en", locale: "en") { sections { fieldSets { name description } } } } }',

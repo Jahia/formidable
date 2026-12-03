@@ -24,10 +24,9 @@ const DECIDED_STATES: Array<HeldSubmissionRecord['state']> = ['completed', 'reje
 const NOTE: SubmittedFile = {name: 'note.txt', mimeType: 'text/plain', text: 'A plain text note.'};
 const SCAN: SubmittedFile = {name: 'scan.pdf', mimeType: 'application/pdf', text: '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'};
 
-// the sample hold ranks above the product for the whole platform, whatever modules the site lists
 const setSamplesBundle = (state: 'active' | 'stopped'): void => {
 	cy.executeGroovy('groovy/setModuleBundleState.groovy', {__MODULE_ID__: SAMPLES_MODULE_ID, __STATE__: state})
-		.should('not.contain', '.failed');
+		.then(result => expect(result, `${SAMPLES_MODULE_ID} set to ${state} (see the Jahia log on failure)`).not.to.contain('.failed'));
 };
 
 const installedModules = (): Cypress.Chainable<string[]> =>
@@ -47,6 +46,7 @@ const heldWithFile = (held: HeldSubmissionRecord[], fileName: string): HeldSubmi
 
 const statesOf = (held: HeldSubmissionRecord[]): string => JSON.stringify(held.map(submission => submission.state));
 
+/** tests/scenarios/quarantine.md, Q64 and its control. */
 describe('Quarantine - 86 Q64 The product alone holds, checks on schedule and releases or rejects', () => {
 	before(() => {
 		deleteSite(FORMIDABLE_TEST_SITE.key);
@@ -54,7 +54,6 @@ describe('Quarantine - 86 Q64 The product alone holds, checks on schedule and re
 		[...ENGINE_MODULE_IDS, PRODUCT_MODULE_ID].forEach(moduleId => enableModule(moduleId, FORMIDABLE_TEST_SITE.key));
 		setUploadsRequireQuarantine(false);
 		setSamplesBundle('stopped');
-		// the wait comes in the test, on the state of the submissions: with the run off, Q64 fails there
 		setQuarantineRunPeriod(SHORT_PERIOD_SECONDS, false);
 	});
 
@@ -69,7 +68,6 @@ describe('Quarantine - 86 Q64 The product alone holds, checks on schedule and re
 	after(() => {
 		cy.login();
 		setSamplesBundle('active');
-		// waits until the scheduler holds no run, so that no scheduled call touches the submissions of the next spec
 		setQuarantineRunPeriod(0);
 	});
 
