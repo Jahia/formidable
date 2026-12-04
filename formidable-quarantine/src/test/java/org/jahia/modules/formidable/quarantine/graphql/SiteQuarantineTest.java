@@ -472,7 +472,7 @@ class SiteQuarantineTest {
                 "allowList.extensionRefused", false, null, 0, NOW));
         held.outcomes.put("item0/goneCheck", new OutcomeRecord("item0", "goneCheck", SHA, OutcomeRecord.PASS,
                 null, false, null, 0, NOW));
-        SiteQuarantine site = site().withTracer((record, outcomes) -> Map.of("item0", List.of(new CheckTrace.Traced("virusScan", CheckTrace.Status.NOT_APPLICABLE),
+        SiteQuarantine site = site().withTracer((heldRecord, outcomes) -> Map.of("item0", List.of(new CheckTrace.Traced("virusScan", CheckTrace.Status.NOT_APPLICABLE),
                     new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED),
                     new CheckTrace.Traced("lastCheck", CheckTrace.Status.AFTER_STOP))));
 
@@ -493,8 +493,8 @@ class SiteQuarantineTest {
     void theChecksAreTracedOnceAndOnlyWhenAFieldReadsThem() {
         Held held = stores.hold(FORM, "VERDICT:PASS\nOne", "VERDICT:PASS\nTwo");
         List<String> traced = new ArrayList<>();
-        SiteQuarantine site = site().withTracer((record, outcomes) -> {
-            traced.add(record.path());
+        SiteQuarantine site = site().withTracer((heldRecord, outcomes) -> {
+            traced.add(heldRecord.path());
             return Map.of("item0", List.of(new CheckTrace.Traced("virusScan", CheckTrace.Status.WAITING)),
                     "item1", List.of(new CheckTrace.Traced("virusScan", CheckTrace.Status.WAITING)));
         });
@@ -514,7 +514,7 @@ class SiteQuarantineTest {
         String sha = Sha256.hex("VERDICT:PASS\nSame".getBytes(StandardCharsets.UTF_8));
         held.outcomes.put("item0/remoteCheck", new OutcomeRecord("item0", "remoteCheck", sha, OutcomeRecord.FAIL,
                 "MALWARE", false, null, 1, NOW));
-        SiteQuarantine site = site().withTracer((record, outcomes) -> Map.of(
+        SiteQuarantine site = site().withTracer((heldRecord, outcomes) -> Map.of(
                 "item0", List.of(new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED)),
                 "item1", List.of(new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED))));
 
@@ -542,7 +542,7 @@ class SiteQuarantineTest {
         held.outcomes.put("item3/otherCheck", new OutcomeRecord("item3", "otherCheck", Sha256.hex(other),
                 OutcomeRecord.PASS, null, false, null, 1, NOW));
         List<CheckTrace.Traced> recorded = List.of(new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED));
-        SiteQuarantine site = site().withTracer((record, outcomes) ->
+        SiteQuarantine site = site().withTracer((heldRecord, outcomes) ->
                 Map.of("item0", recorded, "item1", recorded, "item2", recorded, "item3", recorded));
 
         List<GqlFile> files = site.submission(idOf(held)).getFiles();
@@ -559,7 +559,7 @@ class SiteQuarantineTest {
     @Test
     void aRecordedCheckWithNoRecordToShowReadsUnknown() {
         Held held = stores.hold(FORM, "VERDICT:PASS\nOne");
-        SiteQuarantine site = site().withTracer((record, outcomes) -> Map.of(
+        SiteQuarantine site = site().withTracer((heldRecord, outcomes) -> Map.of(
                 "item0", List.of(new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED))));
 
         GqlCheckOutcome check = site.submission(idOf(held)).getFiles().get(0).getChecks().get(0);
@@ -572,7 +572,7 @@ class SiteQuarantineTest {
         Held held = stores.hold(FORM, "VERDICT:PASS\nOne");
         held.outcomes.put("item0/remoteCheck", new OutcomeRecord("item0", "remoteCheck", SHA, OutcomeRecord.PASS,
                 null, false, null, 0, NOW));
-        SiteQuarantine site = site().withTracer((record, outcomes) -> {
+        SiteQuarantine site = site().withTracer((heldRecord, outcomes) -> {
             throw new RepositoryException("/sites/acme/secret-path");
         });
 
