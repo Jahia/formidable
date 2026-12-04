@@ -4,9 +4,11 @@ import graphql.annotations.annotationTypes.GraphQLDescription;
 import graphql.annotations.annotationTypes.GraphQLField;
 import graphql.annotations.annotationTypes.GraphQLName;
 import graphql.annotations.annotationTypes.GraphQLNonNull;
+import org.jahia.modules.formidable.quarantine.chain.CheckTrace;
 import org.jahia.modules.formidable.quarantine.ops.QuarantineOperations;
 import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.DecisionRecord;
+import org.jahia.modules.formidable.quarantine.store.HeldDetails;
 import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
@@ -15,6 +17,7 @@ import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -130,23 +133,46 @@ public class GqlHeldSubmission {
 
     @GraphQLField
     @GraphQLNonNull
-    @GraphQLDescription("The files, in the order of the submission, with the outcome of each check")
+    @GraphQLDescription("The files, in the order of the submission, with each check of the list of the form")
     public List<@GraphQLNonNull GqlFile> getFiles() {
-        List<OutcomeRecord> outcomes = site.details(held.path()).outcomes();
+        HeldDetails details = site.details(held.path());
         Map<String, String> types = site.form(held.formId()).checkTypes();
+        Map<String, List<CheckTrace.Traced>> traces = site.traces(held, details);
         return site.guarded("read the files", () -> {
             List<GqlFile> files = new ArrayList<>();
             for (ItemRecord item : held.items()) {
-                List<GqlCheckOutcome> checks = new ArrayList<>();
-                for (OutcomeRecord outcome : outcomes) {
-                    if (outcome.itemName().equals(item.name())) {
-                        checks.add(new GqlCheckOutcome(outcome, types.get(outcome.checkName())));
-                    }
-                }
-                files.add(new GqlFile(item, checks));
+                files.add(new GqlFile(item, checksOf(item, details.outcomes(),
+                        traces.getOrDefault(item.name(), List.of()), types)));
             }
             return files;
         });
+    }
+
+    /**
+     * The checks of the trace, in the order of the list, each with its outcomes or why it has none; then the outcomes
+     * of the checks that the list no longer holds.
+     */
+    private static List<GqlCheckOutcome> checksOf(ItemRecord item, List<OutcomeRecord> outcomes,
+                                                  List<CheckTrace.Traced> trace, Map<String, String> types) {
+        Map<String, List<OutcomeRecord>> recorded = new LinkedHashMap<>();
+        for (OutcomeRecord outcome : outcomes) {
+            if (outcome.itemName().equals(item.name())) {
+                recorded.computeIfAbsent(outcome.checkName(), name -> new ArrayList<>()).add(outcome);
+            }
+        }
+        List<GqlCheckOutcome> checks = new ArrayList<>();
+        for (CheckTrace.Traced traced : trace) {
+            List<OutcomeRecord> own = recorded.remove(traced.checkName());
+            String type = types.get(traced.checkName());
+            if (own == null) {
+                checks.add(new GqlCheckOutcome(traced.checkName(), type, GqlCheckStatus.of(traced.status())));
+            } else {
+                own.forEach(outcome -> checks.add(new GqlCheckOutcome(outcome, type)));
+            }
+        }
+        recorded.values().forEach(rest -> rest.forEach(outcome ->
+                checks.add(new GqlCheckOutcome(outcome, types.get(outcome.checkName())))));
+        return checks;
     }
 
     @GraphQLField

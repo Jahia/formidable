@@ -10,7 +10,7 @@ import {
     type QuarantineOperation,
     stateOfStored
 } from '../quarantine.utils';
-import {Reason, StateChip, VerdictChip} from './Chips';
+import {CheckStatusText, Reason, StateChip, VerdictChip} from './Chips';
 import {DETAIL_ID} from './SubmissionsTable';
 import {isolated, safeName} from '../download';
 
@@ -86,7 +86,13 @@ const FileChecks = ({file, name, downloadLabel, language, downloads}: FileChecks
     const {t} = useTranslation('formidable-quarantine');
     const columns: DataTableColumn<CheckRow>[] = [
         {key: 'name', label: t('quarantine.detail.check'), width: '34%'},
-        {key: 'verdict', label: t('quarantine.detail.verdict'), width: '33%', render: ({value}) => <VerdictChip verdict={value as string}/>},
+        {
+            key: 'verdict',
+            label: t('quarantine.detail.verdict'),
+            width: '33%',
+            // a check of the list with no outcome says why, in words: it never ran, so it has no verdict
+            render: ({data}) => (data.verdict ? <VerdictChip verdict={data.verdict}/> : <CheckStatusText status={data.status}/>)
+        },
         {key: 'reasonCode', label: t('quarantine.detail.reason'), render: ({value}) => (value ? <code>{value as string}</code> : '')}
     ];
     return (

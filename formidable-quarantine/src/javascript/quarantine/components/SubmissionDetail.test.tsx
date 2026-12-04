@@ -15,9 +15,9 @@ const SUBMISSION: HeldDetail = {
     attempts: 1, reason: null,
     files: [
         {item: 'item0', name: 'cv.pdf', mimeType: 'application/pdf', size: 10, bytesPresent: true,
-            checks: [{name: 'remoteCheck', verdict: 'PASS', reasonCode: null}]},
+            checks: [{name: 'remoteCheck', status: 'RECORDED', verdict: 'PASS', reasonCode: null}]},
         {item: 'item1', name: null, mimeType: null, size: null, bytesPresent: true,
-            checks: [{name: 'remoteCheck', verdict: 'PASS', reasonCode: null}]}
+            checks: [{name: 'remoteCheck', status: 'RECORDED', verdict: 'PASS', reasonCode: null}]}
     ],
     decision: null, audit: [], publicValues: null, sensitiveFields: [], allowedOperations: [], fileAccess: 'NONE',
     canAccessFiles: false
@@ -54,6 +54,23 @@ describe('SubmissionDetail', () => {
         const markup = render(SUBMISSION);
         expect(markup).toContain('aria-label="quarantine.detail.checksTable {&quot;name&quot;:&quot;cv.pdf&quot;}"');
         expect(markup).toContain('aria-label="quarantine.detail.checksTable {&quot;name&quot;:&quot;item1&quot;}"');
+    });
+
+    it('lists every check of the list, and says why a check has no verdict instead of showing one', () => {
+        const submission: HeldDetail = {...SUBMISSION, files: [{...SUBMISSION.files[0], checks: [
+            {name: 'virusScan', status: 'NOT_APPLICABLE', verdict: null, reasonCode: null},
+            {name: 'allowedFiles', status: 'RECORDED', verdict: 'FAIL', reasonCode: 'allowList.extensionRefused'},
+            {name: 'sandbox', status: 'AFTER_STOP', verdict: null, reasonCode: null}
+        ]}]};
+        const dom = domOf(render(submission));
+
+        expect(Array.from(dom.querySelectorAll<HTMLElement>('[data-sel-role="quarantine-check-status"]'))
+            .map(status => [status.dataset.status, status.textContent])).toEqual([
+            ['NOT_APPLICABLE', 'quarantine.checkStatus.NOT_APPLICABLE'],
+            ['AFTER_STOP', 'quarantine.checkStatus.AFTER_STOP']
+        ]);
+        expect(Array.from(dom.querySelectorAll<HTMLElement>('[data-sel-role="quarantine-verdict"]'))
+            .map(verdict => verdict.dataset.verdict)).toEqual(['FAIL']);
     });
 
     it('shows no Download button unless the API allows it for the submission', () => {

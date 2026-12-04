@@ -1,6 +1,7 @@
 package org.jahia.modules.formidable.quarantine.run;
 
 import org.jahia.modules.formidable.engine.api.DeferredActions;
+import org.jahia.modules.formidable.quarantine.api.CheckSettings;
 import org.jahia.modules.formidable.quarantine.api.Qualifier;
 import org.jahia.modules.formidable.quarantine.api.QuarantineRunException;
 import org.jahia.modules.formidable.quarantine.api.QuarantineRunInProgressException;
@@ -8,12 +9,15 @@ import org.jahia.modules.formidable.quarantine.api.QuarantineRunStoppedException
 import org.jahia.modules.formidable.quarantine.api.QuarantineRunner;
 import org.jahia.modules.formidable.quarantine.api.RunReport;
 import org.jahia.modules.formidable.quarantine.api.RunnerSettings;
+import org.jahia.modules.formidable.quarantine.chain.ChainCheck;
+import org.jahia.modules.formidable.quarantine.chain.CheckTrace;
 import org.jahia.modules.formidable.quarantine.digest.ReviewDigest;
 import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.AuditRecord;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
+import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStore;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
 import org.jahia.modules.formidable.quarantine.store.RunLock;
@@ -28,6 +32,7 @@ import org.osgi.service.metatype.annotations.Designate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.jcr.ItemNotFoundException;
 import javax.jcr.RepositoryException;
 import java.time.Clock;
 import java.time.Duration;
@@ -146,6 +151,28 @@ public class QuarantineRun implements QuarantineRunner {
 
     public void removeQualifier(Qualifier qualifier) {
         qualifiers.remove(qualifier.getNodeType(), qualifier);
+    }
+
+    /**
+     * Why each check of the list of the form has an outcome for each item of a held submission, or has none, for a
+     * manager. The list is the one of the live form now, which a contributor may have changed since the run.
+     *
+     * @param outcomes the outcomes the store recorded for the held submission
+     * @param decided  true when the held submission has a decision
+     * @return the trace of each item, by its name; empty when the form is gone
+     * @throws RepositoryException when the list of the form cannot be read
+     */
+    public Map<String, List<CheckTrace.Traced>> trace(HeldRecord held, List<OutcomeRecord> outcomes, boolean decided)
+            throws RepositoryException {
+        List<CheckSettings> list;
+        try {
+            list = checkList.of(held.formId());
+        } catch (ItemNotFoundException gone) {
+            return Map.of();
+        }
+        List<ChainCheck> checks = list.stream().map(check -> new ChainCheck(check, qualifiers.get(check.nodeType())))
+                .toList();
+        return CheckTraces.of(held, outcomes, checks, decided);
     }
 
     @Activate

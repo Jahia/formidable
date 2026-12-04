@@ -36,6 +36,14 @@
 			"PENDING": "Ausstehend",
 			"FAILED": "Prüffehler"
 		},
+		"checkStatus": {
+			"NOT_APPLICABLE": "Gilt nicht für diese Datei",
+			"AFTER_STOP": "Nicht ausgeführt: eine frühere Prüfung hat diese Datei nicht bestanden",
+			"NOT_RUN": "Nicht ausgeführt: über die Übermittlung wurde vor dieser Prüfung entschieden",
+			"WAITING": "Noch nicht ausgeführt",
+			"NO_QUALIFIER": "Nicht ausgeführt: kein Dienst bearbeitet diesen Prüfungstyp",
+			"UNKNOWN": "Unbekannt: die Prüfung konnte nicht sagen, ob sie gilt"
+		},
 		"reason": {
 			"CHECK_FAILED": "Prüfung nicht bestanden",
 			"INCONCLUSIVE": "Unklar",

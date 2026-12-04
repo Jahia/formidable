@@ -36,6 +36,14 @@
 			"PENDING": "Pendiente",
 			"FAILED": "Error de control"
 		},
+		"checkStatus": {
+			"NOT_APPLICABLE": "No se aplica a este archivo",
+			"AFTER_STOP": "No ejecutado: un control anterior no aprobó este archivo",
+			"NOT_RUN": "No ejecutado: el envío se decidió antes de este control",
+			"WAITING": "Aún no ejecutado",
+			"NO_QUALIFIER": "No ejecutado: ningún servicio gestiona este tipo de control",
+			"UNKNOWN": "Desconocido: el control no pudo decir si se aplica"
+		},
 		"reason": {
 			"CHECK_FAILED": "Control fallido",
 			"INCONCLUSIVE": "No concluyente",

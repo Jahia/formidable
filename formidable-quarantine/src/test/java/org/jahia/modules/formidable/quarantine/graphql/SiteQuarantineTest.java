@@ -1,6 +1,7 @@
 package org.jahia.modules.formidable.quarantine.graphql;
 
 import graphql.GraphQLContext;
+import org.jahia.modules.formidable.quarantine.chain.CheckTrace;
 import org.jahia.modules.formidable.quarantine.files.FileAccess;
 import org.jahia.modules.formidable.quarantine.files.FileAccessSource;
 import org.jahia.modules.formidable.quarantine.ops.InMemoryOperations;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.function.Executable;
 import org.mockito.invocation.Invocation;
 import org.slf4j.Logger;
 
+import javax.jcr.RepositoryException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
@@ -459,6 +461,48 @@ class SiteQuarantineTest {
         GqlCheckOutcome pending = files.get(1).getChecks().get(0);
         assertNull(pending.getType(), "a check the form no longer lists");
         assertTrue(pending.isTicketPending(), "a ticket is pending, and never answered");
+    }
+
+    @Test
+    void theFilesListEveryCheckOfTheListInItsOrderWithWhyACheckHasNoOutcome() {
+        Held held = stores.hold(FORM, "VERDICT:FAIL\nOne");
+        held.outcomes.put("item0/remoteCheck", new OutcomeRecord("item0", "remoteCheck", SHA, OutcomeRecord.FAIL,
+                "allowList.extensionRefused", false, null, 0, NOW));
+        held.outcomes.put("item0/goneCheck", new OutcomeRecord("item0", "goneCheck", SHA, OutcomeRecord.PASS,
+                null, false, null, 0, NOW));
+        List<Boolean> decided = new ArrayList<>();
+        SiteQuarantine site = site().withTracer((record, outcomes, isDecided) -> {
+            decided.add(isDecided);
+            return Map.of("item0", List.of(new CheckTrace.Traced("virusScan", CheckTrace.Status.NOT_APPLICABLE),
+                    new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED),
+                    new CheckTrace.Traced("lastCheck", CheckTrace.Status.AFTER_STOP)));
+        });
+
+        List<GqlCheckOutcome> checks = site.submission(idOf(held)).getFiles().get(0).getChecks();
+
+        assertEquals(List.of("virusScan", "remoteCheck", "lastCheck", "goneCheck"),
+                checks.stream().map(GqlCheckOutcome::getName).toList(), "the list, then a check it no longer holds");
+        assertEquals(List.of(GqlCheckStatus.NOT_APPLICABLE, GqlCheckStatus.RECORDED, GqlCheckStatus.AFTER_STOP,
+                GqlCheckStatus.RECORDED), checks.stream().map(GqlCheckOutcome::getStatus).toList());
+        assertNull(checks.get(0).getVerdict(), "no outcome, no verdict");
+        assertNull(checks.get(0).getSha256());
+        assertEquals("FAIL", checks.get(1).getVerdict());
+        assertEquals(List.of(false), decided, "a submission with no decision");
+    }
+
+    @Test
+    void aTraceThatFailsLeavesTheRecordedOutcomesAlone() {
+        Held held = stores.hold(FORM, "VERDICT:PASS\nOne");
+        held.outcomes.put("item0/remoteCheck", new OutcomeRecord("item0", "remoteCheck", SHA, OutcomeRecord.PASS,
+                null, false, null, 0, NOW));
+        SiteQuarantine site = site().withTracer((record, outcomes, isDecided) -> {
+            throw new RepositoryException("/sites/acme/secret-path");
+        });
+
+        List<GqlCheckOutcome> checks = site.submission(idOf(held)).getFiles().get(0).getChecks();
+
+        assertEquals(List.of("remoteCheck"), checks.stream().map(GqlCheckOutcome::getName).toList());
+        assertFalse(loggedArguments().contains("/sites/acme/secret-path"), "the class alone is logged");
     }
 
     @Test

@@ -9,7 +9,7 @@ import org.jahia.modules.formidable.quarantine.store.ItemRecord;
 import java.util.List;
 
 @GraphQLName("FmdbqFile")
-@GraphQLDescription("One file of a held submission, and the outcome of each check for it: never a byte")
+@GraphQLDescription("One file of a held submission, and each check for it: never a byte")
 public class GqlFile {
 
     private final ItemRecord item;
@@ -67,7 +67,8 @@ public class GqlFile {
 
     @GraphQLField
     @GraphQLNonNull
-    @GraphQLDescription("The last outcome of each check that ran on the file")
+    @GraphQLDescription("Each check of the list of the form, in its order, with its outcome or why it has none; then the "
+            + "outcome of each check that the list no longer holds")
     public List<@GraphQLNonNull GqlCheckOutcome> getChecks() {
         return checks;
     }

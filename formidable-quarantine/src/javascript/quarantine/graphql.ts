@@ -64,6 +64,7 @@ const HELD_DETAIL = gql`
             bytesPresent
             checks {
                 name
+                status
                 verdict
                 reasonCode
             }
@@ -161,9 +162,11 @@ export interface ListData {
     formidableQuarantine: {siteKey: string; submissions: SubmissionPage} | null;
 }
 
+/** One check of the list of the form for one file: RECORDED with its verdict, or why it has none. */
 export interface CheckOutcome {
     name: string;
-    verdict: string;
+    status: string;
+    verdict: string | null;
     reasonCode: string | null;
 }
 

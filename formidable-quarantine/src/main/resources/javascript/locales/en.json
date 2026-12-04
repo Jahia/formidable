@@ -36,6 +36,14 @@
 			"PENDING": "Pending",
 			"FAILED": "Check error"
 		},
+		"checkStatus": {
+			"NOT_APPLICABLE": "Does not apply to this file",
+			"AFTER_STOP": "Not run: an earlier check did not pass this file",
+			"NOT_RUN": "Not run: the submission was decided before this check",
+			"WAITING": "Not run yet",
+			"NO_QUALIFIER": "Not run: no service handles this type of check",
+			"UNKNOWN": "Unknown: the check could not say whether it applies"
+		},
 		"reason": {
 			"CHECK_FAILED": "Check failed",
 			"INCONCLUSIVE": "Inconclusive",

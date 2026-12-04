@@ -219,11 +219,14 @@ const HELD_FIELDS = `
 	id state createdAt changedAt attempts nextAttempt completedActions fields sensitiveFields valuesPresent
 	files {
 		item fieldName name mimeType size sha256 bytesPresent
-		checks {name type verdict reasonCode retryable ticketPending attempts sha256 at}
+		checks {name status type verdict reasonCode retryable ticketPending attempts sha256 at}
 	}
 	decision {reason item check sha256 failedAction at}
 	audit {operation user from to at}
 	allowedOperations`;
+
+/** Where one check of the list stands for one file: RECORDED with an outcome, otherwise why it has none. */
+export type CheckStatus = 'RECORDED' | 'NOT_APPLICABLE' | 'AFTER_STOP' | 'NOT_RUN' | 'WAITING' | 'NO_QUALIFIER' | 'UNKNOWN';
 
 /** One held submission, as the GraphQL API answers it. */
 export interface GraphqlHeldSubmission {
@@ -247,6 +250,7 @@ export interface GraphqlHeldSubmission {
 		bytesPresent: boolean;
 		checks: Array<{
 			name: string;
+			status: CheckStatus;
 			type: string | null;
 			verdict: HeldOutcome['outcome'];
 			reasonCode: string | null;
@@ -283,7 +287,8 @@ const recordOf = (held: GraphqlHeldSubmission, siteKey: string): HeldSubmissionR
 		sha256: file.sha256,
 		binaryPresent: file.bytesPresent
 	})),
-	checks: held.files.flatMap(file => file.checks.map(check => ({
+	// the outcomes alone: a check with none says why in the trace
+	checks: held.files.flatMap(file => file.checks.filter(check => check.status === 'RECORDED').map(check => ({
 		item: file.item,
 		check: check.name,
 		outcome: check.verdict,
@@ -294,6 +299,7 @@ const recordOf = (held: GraphqlHeldSubmission, siteKey: string): HeldSubmissionR
 		sha256: check.sha256,
 		at: check.at
 	}))),
+	trace: held.files.flatMap(file => file.checks.map(check => ({item: file.item, check: check.name, status: check.status}))),
 	decision: held.decision,
 	audit: held.audit
 });
@@ -356,6 +362,8 @@ export interface HeldSubmissionRecord {
 	valuesPresent: boolean;
 	items: HeldItem[];
 	checks: HeldOutcome[];
+	/** Each check of the list of the form for each file, in the order of the list: its outcome, or why it has none. */
+	trace: Array<{item: string; check: string; status: CheckStatus}>;
 	decision: HeldDecision | null;
 	audit: HeldAuditRecord[];
 }

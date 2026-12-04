@@ -1,5 +1,6 @@
 package org.jahia.modules.formidable.quarantine.graphql;
 
+import org.jahia.modules.formidable.quarantine.chain.CheckTrace;
 import org.jahia.modules.formidable.quarantine.files.FileAccess;
 import org.jahia.modules.formidable.quarantine.files.FileAccessSource;
 import org.jahia.modules.formidable.quarantine.ops.Managers;
@@ -14,6 +15,7 @@ import org.jahia.modules.formidable.quarantine.store.HeldDetails;
 import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
+import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStore;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
 import org.jahia.modules.graphql.provider.dxm.BaseGqlClientException;
@@ -71,6 +73,17 @@ final class SiteQuarantine {
         QuarantineRetention.Report purge(String siteKey, Integer olderThanDays) throws QuarantineStoreException;
     }
 
+    /** Traces the checks of a held submission, as {@code QuarantineRun.trace}. */
+    @FunctionalInterface
+    interface CheckTracer {
+
+        /** No trace: the files show the recorded outcomes alone. */
+        CheckTracer NONE = (held, outcomes, decided) -> Map.of();
+
+        Map<String, List<CheckTrace.Traced>> trace(HeldRecord held, List<OutcomeRecord> outcomes, boolean decided)
+                throws RepositoryException;
+    }
+
     /** The services of the module that a request reads and changes the quarantine through. */
     record Services(QuarantineStore store, CheckStore checkStore, HeldQueries queries, Operator operator,
                     Purger purger, Managers managers, FormReader forms) {
@@ -88,6 +101,8 @@ final class SiteQuarantine {
     private final Logger log;
     /** The file access of the platform, the site and the forms; none unless the API sets it. */
     private FileAccessSource fileAccess = FileAccessSource.NONE;
+    /** The trace of the checks; none unless the API sets it. */
+    private CheckTracer tracer = CheckTracer.NONE;
     /** Whether the user may download the files of the site, read once per request. */
     private Boolean mayAccessFiles;
     private FileAccess siteAccess;
@@ -116,6 +131,29 @@ final class SiteQuarantine {
 
     String siteKey() {
         return siteKey;
+    }
+
+    /** Sets the trace of the checks that the field {@code files} reads. */
+    SiteQuarantine withTracer(CheckTracer tracer) {
+        this.tracer = tracer;
+        return this;
+    }
+
+    /**
+     * Why each check of the list of the form has an outcome for each item of the held submission, or has none. A
+     * failure gives no trace, and the files show the recorded outcomes alone.
+     */
+    Map<String, List<CheckTrace.Traced>> traces(HeldRecord held, HeldDetails details) {
+        try {
+            return tracer.trace(held, details.outcomes(), details.decision() != null);
+        } catch (RepositoryException | RuntimeException e) {
+            // the class alone, as every failure of the API
+            if (log.isWarnEnabled()) {
+                log.warn("Could not trace the checks of {} in site {}: {}", held.path(), siteKey,
+                        e.getClass().getName());
+            }
+            return Map.of();
+        }
     }
 
     /** Sets the file access that the fields {@code fileAccess} and {@code canAccessFiles} read. */

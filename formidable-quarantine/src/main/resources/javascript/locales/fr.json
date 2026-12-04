@@ -36,6 +36,14 @@
 			"PENDING": "En attente",
 			"FAILED": "Erreur de contrôle"
 		},
+		"checkStatus": {
+			"NOT_APPLICABLE": "Ne s'applique pas à ce fichier",
+			"AFTER_STOP": "Non exécuté : un contrôle précédent n'a pas validé ce fichier",
+			"NOT_RUN": "Non exécuté : la soumission a été décidée avant ce contrôle",
+			"WAITING": "Pas encore exécuté",
+			"NO_QUALIFIER": "Non exécuté : aucun service ne traite ce type de contrôle",
+			"UNKNOWN": "Inconnu : le contrôle n'a pas pu dire s'il s'applique"
+		},
 		"reason": {
 			"CHECK_FAILED": "Contrôle en échec",
 			"INCONCLUSIVE": "Non concluant",

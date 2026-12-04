@@ -281,7 +281,11 @@ The list shows the held submissions of the site:
 - The time of the submission, oldest first or newest first.
 - The form, the state, the number of attempts, the reason and the files of each submission.
 
-The detail of a submission shows its files with the verdict of each check, the decision, and the audit. It shows the
+The detail of a submission shows its files with each check of the list of the form, in its order, the decision, and
+the audit. A check with a verdict shows it. A check with none says why: it does not apply to the file, an earlier
+check did not pass the file, the submission was decided before its turn, the run has not called it yet, or no service
+handles its type. The list is the one of the live form now: a check removed since the run shows its verdict after the
+list. It shows the
 public values when the form sets **Show the values to the managers**. It shows the names of the sensitive fields,
 and never their values.
 

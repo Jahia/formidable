@@ -1,7 +1,7 @@
 import React from 'react';
 import {Check, Chip, Clock, Close, Warning} from '@jahia/moonstone';
 import {useTranslation} from 'react-i18next';
-import {isState, isVerdict, KNOWN_REASONS, STATE_COLORS, VERDICT_COLORS} from '../quarantine.utils';
+import {isCheckStatus, isState, isVerdict, KNOWN_REASONS, STATE_COLORS, VERDICT_COLORS} from '../quarantine.utils';
 
 /** The state of a held submission: always its text, the colour only adds to it. */
 export const StateChip = ({state}: {state: string}) => {
@@ -38,6 +38,16 @@ export const VerdictChip = ({verdict}: {verdict: string}) => {
     return (
         <span data-sel-role="quarantine-verdict" data-verdict={verdict}>
             <Chip label={t(`quarantine.verdict.${verdict}`)} color={VERDICT_COLORS[verdict]} icon={VERDICT_ICONS[verdict]}/>
+        </span>
+    );
+};
+
+/** Why a check of the list has no outcome for a file: a sentence, with no chip, so that it does not read as a verdict. */
+export const CheckStatusText = ({status}: {status: string}) => {
+    const {t} = useTranslation('formidable-quarantine');
+    return (
+        <span className="fmdbq-secondary" data-sel-role="quarantine-check-status" data-status={status}>
+            {isCheckStatus(status) ? t(`quarantine.checkStatus.${status}`) : status}
         </span>
     );
 };
