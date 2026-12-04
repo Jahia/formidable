@@ -40,8 +40,8 @@ The module needs `formidable-engine` and `graphql-dxm-provider` on the platform.
 4. Add at least one check to the **Quarantine checks** list of the form.
 5. Add the actions that need the files to the **Actions after release** list of the form.
 6. Publish the form.
-7. Grant the [manager role](#the-manager-role) to the people who review the held submissions, and publish the site.
-   Each of them receives the [review digest](#the-review-digest).
+7. Grant the [manager role](#the-manager-role) to the people who review the held submissions. Each of them receives
+   the [review digest](#the-review-digest).
 
 A form with the switch on refuses a submission with a file when the module cannot keep it. The visitor gets the
 error [FMDB-018](error-codes.md) in these cases:
@@ -190,13 +190,12 @@ is missing. The role grants these permissions on a site:
 The role does not give access to the files of a held submission. The download needs a
 [second role](#the-file-access).
 
-To give a person the role:
+To give a person the role, grant `formidable-quarantine-manager` to the user or the group on the site.
 
-1. Grant `formidable-quarantine-manager` to the user or the group on the site.
-2. Publish the site.
-
-The module checks the permission on the site in the live workspace. A grant and a removal of the role both apply
-only once the site is published. A server administrator manages the quarantine of every site.
+The module checks the permission on the site in the live workspace, so the site must be published once for its live
+node to exist. After that, a grant and a removal of the role both apply from the next login of the user, with no
+publication: the platform writes the role of a site to the live workspace too. A server administrator
+manages the quarantine of every site.
 
 When the role exists, the module does not change its access. It adds back `formidableQuarantineManage` if the role
 lacks it, and nothing else. A role without privileged access still reaches the API of the quarantine, but its holder
@@ -213,8 +212,8 @@ verdicts of each file. To let a reviewer download a file, three conditions must 
 
 The module creates the site role `formidable-quarantine-file-access`, with the title **Quarantine file access**, when
 the role is missing. The role grants `formidableQuarantineFileAccess` alone, with no privileged access. The module
-never changes this role once the role exists. Grant the role on the site next to the manager role, then publish the
-site.
+never changes this role once the role exists. Grant the role on the site next to the manager role. A grant and a
+removal apply from the next login of the user, as for the manager role.
 
 ### The setting `fileAccess`
 
@@ -234,7 +233,7 @@ To turn on the download for one form:
 1. Set `fileAccess=download` in `org.jahia.modules.formidable.quarantine.files`.
 2. Leave **File access of the reviewers** empty in the site settings, or set it to **Download**.
 3. Leave **File access of the reviewers** empty in the quarantine policy of the form, or set it to **Download**.
-4. Grant `formidable-quarantine-file-access` to the reviewer on the site, and publish the site.
+4. Grant `formidable-quarantine-file-access` to the reviewer on the site.
 
 The manager screen shows a warning before each download. Each download writes a record to the audit of the
 submission, with the user, the file and the time. Before it sends a byte, the module computes the SHA-256 of the
@@ -372,7 +371,7 @@ The download is `POST /modules/formidable-quarantine/download`. A refused downlo
 | `Held submission <path>: the bytes of <item> differ from the SHA-256 of intake, the release is refused` | The file changed. The submission goes to review with `INTEGRITY_FAILED`. |
 | `Held submission <path>: the actions after release stopped, to resume from index <n>: ...` | An action after release failed. A manager can resume the release. |
 | `Review digest of site <site>: the mail service is not configured or not enabled, no e-mail` | The mail server of Jahia is off. |
-| `Review digest of site <site>: no manager of the site has an e-mail address, no e-mail` | Grant the manager role, and publish the site, or enter an e-mail address in the profile of a manager. |
+| `Review digest of site <site>: no manager of the site has an e-mail address, no e-mail` | Grant the manager role, or enter an e-mail address in the profile of a manager. |
 | `Review digest of site <site>: the e-mail addresses of <n> managers are not addresses, left out` | Correct the e-mail address in the profile of each manager. |
 | `Review digest of site <site>: the e-mail to a manager failed with <class>` | The mail service refused one e-mail. The other managers still get theirs. |
 | `Review digest: serverUrl is not an http or https URL with a host and no user, ...` | Correct `serverUrl`. The link uses the server name of the site. |

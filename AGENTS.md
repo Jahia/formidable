@@ -224,7 +224,7 @@ yarn format
 
 ## Test Conventions
 
-- Test suites: `tests/cypress/e2e/{fields,validation,security,actions,integrity,logics}/`
+- Test suites: `tests/cypress/e2e/{fields,validation,security,actions,integrity,logics,migrations,quarantine}/`
 - Page objects: `tests/cypress/page-object/` (Form.ts, Fieldset.ts, per-element wrappers in `elements/`)
 - Typed JCR node factories per element type: `tests/cypress/support/fixtures/` (`tests/cypress/fixtures/` holds raw files, groovy scripts and XML imports)
 - Tests create JCR content via `addNode()`, navigate into the jContent preview iframe, assert against `fmdb-` CSS selectors

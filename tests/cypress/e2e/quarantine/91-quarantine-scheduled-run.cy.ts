@@ -10,6 +10,8 @@ import {expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHead
 import {useFormidableSite} from '../support/useFormidableSite';
 import {
 	HeldSubmissionRecord,
+	SCHEDULED_RUN_TIMEOUT,
+	SHORT_PERIOD_SECONDS,
 	STUB_FILE,
 	fields,
 	readHeldSubmissions,
@@ -19,10 +21,6 @@ import {
 	submissionWithText
 } from './support';
 
-/** The period of the scheduled run while this spec runs, in seconds. */
-const SHORT_PERIOD_SECONDS = 2;
-/** How long the spec waits for the scheduled run: the edit of the configuration, then a few periods. */
-const SCHEDULED_RUN_TIMEOUT = 60000;
 
 /**
  * The scheduled run of formidable-quarantine (tests/scenarios/quarantine.md, Q49; docs/architecture/quarantine.md,

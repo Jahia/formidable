@@ -52,11 +52,20 @@ describe('pageRange and offsetInsideList', () => {
 
 describe('formatSize', () => {
     it('writes the size with the unit and the number of the language', () => {
-        expect(formatSize(500, 'en')).toBe('500 byte');
+        expect(formatSize(500, 'en')).toBe('500 bytes');
         expect(formatSize(2048, 'en')).toBe('2 kB');
         expect(formatSize(1.5 * 1024 * 1024, 'en')).toBe('1.5 MB');
         // French writes a narrow no-break space before the unit
         expect(formatSize(1.5 * 1024 * 1024, 'fr')).toBe('1,5 Mo');
+    });
+
+    it('writes a size under one kilobyte with the plural of the language', () => {
+        expect(formatSize(63, 'en')).toBe('63 bytes');
+        expect(formatSize(1, 'en')).toBe('1 byte');
+        // the long form of French writes a no-break space before the unit
+        expect(formatSize(63, 'fr')).toBe('63 octets');
+        expect(formatSize(63, 'de')).toBe('63 Byte');
+        expect(formatSize(63, 'es')).toBe('63 bytes');
     });
 
     it('writes nothing for a size the API does not know', () => {
