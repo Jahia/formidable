@@ -42,9 +42,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * The review digest: one e-mail per pass that moved submissions to review, to the addresses of the site, with the
- * form, the time of intake and the reason of each, never a value; nothing for an empty list, a mail service that is
- * off, or a pass that moved none.
+ * The review digest: after a pass that moved submissions to review, one e-mail to each manager of the site, with the
+ * form, the time of intake and the reason of each, never a value; nothing for a site with no manager that has an
+ * address, a mail service that is off, or a pass that moved none.
  */
 class ReviewDigestSenderTest {
 
@@ -81,7 +81,8 @@ class ReviewDigestSenderTest {
         log = mock(Logger.class);
         when(mail.isEnabled()).thenReturn(true);
         when(mail.defaultSender()).thenReturn("noreply@example.com");
-        when(sources.site(SITE)).thenReturn(Optional.of(site(SITE_TITLE, List.of(MANAGERS))));
+        when(sources.site(SITE)).thenReturn(Optional.of(site(SITE_TITLE)));
+        when(sources.managerAddresses(SITE)).thenReturn(List.of(MANAGERS));
         when(sources.formTitle(SITE, FORM, Locale.ENGLISH)).thenReturn(Optional.of("Contact"));
         sender = newSender(Map.of());
     }
@@ -95,8 +96,8 @@ class ReviewDigestSenderTest {
         return created;
     }
 
-    private static DigestSite site(String title, List<String> addresses) {
-        return new DigestSite(title, addresses, Locale.ENGLISH, SERVER);
+    private static DigestSite site(String title) {
+        return new DigestSite(title, Locale.ENGLISH, SERVER);
     }
 
     /**
@@ -123,6 +124,12 @@ class ReviewDigestSenderTest {
         return message.getValue();
     }
 
+    private List<MailMessage> sentAll(int count) {
+        ArgumentCaptor<MailMessage> message = ArgumentCaptor.forClass(MailMessage.class);
+        verify(mail, times(count)).sendMessage(message.capture());
+        return message.getAllValues();
+    }
+
     @Test
     void aPassThatMovedOneSubmissionToReviewSendsOneDigestWithItsFormDateAndReason() throws Exception {
         sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
@@ -142,8 +149,7 @@ class ReviewDigestSenderTest {
 
     @Test
     void aSiteInFrenchGetsItsDigestInFrenchWithTheFrenchTitleOfTheForm() throws Exception {
-        when(sources.site(SITE)).thenReturn(Optional.of(new DigestSite(SITE_TITLE, List.of(MANAGERS), Locale.FRENCH,
-                SERVER)));
+        when(sources.site(SITE)).thenReturn(Optional.of(new DigestSite(SITE_TITLE, Locale.FRENCH, SERVER)));
         when(sources.formTitle(SITE, FORM, Locale.FRENCH)).thenReturn(Optional.of("Nous contacter"));
 
         sender.afterRun(report(toReview(HELD, CHECK_FAILED), toReview(HELD_2, CHECK_FAILED)));
@@ -211,7 +217,7 @@ class ReviewDigestSenderTest {
 
     @Test
     void aDigestWhoseCountIsBelowItsEntriesIsRefused() {
-        DigestSite site = site(SITE_TITLE, List.of(MANAGERS));
+        DigestSite site = site(SITE_TITLE);
         List<DigestEntry> entries = List.of(new DigestEntry("A", null, null), new DigestEntry("B", null, null));
         DigestTexts texts = DigestTexts.ofTheModule();
 
@@ -220,7 +226,7 @@ class ReviewDigestSenderTest {
 
     @Test
     void theTitlesThatAnEditorWroteAreEscapedInTheHtmlBody() throws Exception {
-        when(sources.site(SITE)).thenReturn(Optional.of(site("A & \"B\" <i>", List.of(MANAGERS))));
+        when(sources.site(SITE)).thenReturn(Optional.of(site("A & \"B\" <i>")));
         when(sources.formTitle(SITE, FORM, Locale.ENGLISH))
                 .thenReturn(Optional.of("<script>alert('x')</script>"));
 
@@ -235,8 +241,7 @@ class ReviewDigestSenderTest {
 
     @Test
     void aLineBreakInTheTitleOfTheSiteNeverReachesTheSubject() throws Exception {
-        when(sources.site(SITE)).thenReturn(Optional.of(site("Digitall\r\nBcc: someone@example.com",
-                List.of(MANAGERS))));
+        when(sources.site(SITE)).thenReturn(Optional.of(site("Digitall\r\nBcc: someone@example.com")));
 
         sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
 
@@ -245,28 +250,73 @@ class ReviewDigestSenderTest {
     }
 
     @Test
-    void anEmptyAddressListSendsNothing() throws Exception {
-        when(sources.site(SITE)).thenReturn(Optional.of(site(SITE_TITLE, List.of())));
+    void eachManagerGetsAnEMailOfItsOwnWithItsAddressAloneAndTheSameDigest() throws Exception {
+        when(sources.managerAddresses(SITE)).thenReturn(List.of("ada@example.com", "grace@example.com"));
+
+        sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
+
+        List<MailMessage> messages = sentAll(2);
+        assertEquals(List.of("ada@example.com", "grace@example.com"), messages.stream().map(MailMessage::getTo)
+                .toList());
+        for (MailMessage message : messages) {
+            assertNull(message.getCc(), "a copy to another recipient");
+            assertNull(message.getBcc(), "a blind copy to another recipient");
+            assertEquals(messages.get(0).getSubject(), message.getSubject());
+            assertEquals(messages.get(0).getTextBody(), message.getTextBody());
+        }
+    }
+
+    @Test
+    void anAddressThatTwoManagersShareGetsOneEMail() throws Exception {
+        when(sources.managerAddresses(SITE)).thenReturn(List.of("Team@Example.com", "team@example.com ", MANAGERS));
+
+        sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
+
+        assertEquals(List.of("Team@Example.com", MANAGERS), sentAll(2).stream().map(MailMessage::getTo).toList());
+    }
+
+    @Test
+    void aFailedEMailToOneManagerIsLoggedAndTheNextManagerStillGetsItsOwn() throws Exception {
+        when(sources.managerAddresses(SITE)).thenReturn(List.of("ada@example.com", "grace@example.com"));
+        when(log.isWarnEnabled()).thenReturn(true);
+        when(log.isInfoEnabled()).thenReturn(true);
+        doThrow(new IllegalStateException("refused ada@example.com")).doNothing().when(mail)
+                .sendMessage(any(MailMessage.class));
+
+        sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
+
+        assertEquals("grace@example.com", sentAll(2).get(1).getTo());
+        verify(log).warn(contains("the e-mail to a manager failed"), eq(SITE),
+                eq(IllegalStateException.class.getName()));
+        verify(log, never()).warn(anyString(), eq(SITE), contains("ada@"));
+        verify(log).info(contains("queued for {} of {} managers"), eq(SITE), eq(1), eq(1), eq(2));
+    }
+
+    @Test
+    void aSiteWithNoManagerThatHasAnAddressSendsNothingAndIsLogged() throws Exception {
+        when(sources.managerAddresses(SITE)).thenReturn(List.of());
 
         sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
 
         verify(mail, never()).sendMessage(any(MailMessage.class));
+        verify(log).info(contains("no manager of the site has an e-mail address"), eq(SITE));
     }
 
     @Test
     void aValueThatIsNotAnAddressIsLeftOutAndCannotAddAHeader() throws Exception {
-        when(sources.site(SITE)).thenReturn(Optional.of(site(SITE_TITLE,
-                List.of(" managers@example.com ", "not an address", "a@example.com\nBcc: b@example.com"))));
+        when(sources.managerAddresses(SITE)).thenReturn(
+                List.of(" managers@example.com ", "not an address", "a@example.com\nBcc: b@example.com"));
 
         sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
 
         assertEquals(MANAGERS, sent().getTo());
+        verify(log).warn(contains("are not addresses"), eq(SITE), eq(2));
     }
 
     @Test
     void anAddressWhoseLocalPartStartsEndsOrDoublesADotIsLeftOut() throws Exception {
-        when(sources.site(SITE)).thenReturn(Optional.of(site(SITE_TITLE,
-                List.of("john..doe@example.com", ".x@example.com", "x.@example.com", "jo.doe@example.com"))));
+        when(sources.managerAddresses(SITE)).thenReturn(
+                List.of("john..doe@example.com", ".x@example.com", "x.@example.com", "jo.doe@example.com"));
 
         sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
 
@@ -392,15 +442,25 @@ class ReviewDigestSenderTest {
     }
 
     @Test
-    void aFailureToSendIsLoggedAndNeverThrown() throws Exception {
-        doThrow(new IllegalStateException("smtp")).when(mail).sendMessage(any(MailMessage.class));
+    void anUnexpectedFailureToReadTheManagersIsLoggedAndNeverThrown() throws Exception {
+        when(sources.managerAddresses(SITE)).thenThrow(new IllegalStateException("broken acl"));
         when(log.isWarnEnabled()).thenReturn(true);
         RunReport report = report(toReview(HELD, CHECK_FAILED));
 
         sender.afterRun(report);
 
-        verify(mail).sendMessage(any(MailMessage.class));
+        verify(mail, never()).sendMessage(any(MailMessage.class));
         verify(log).warn(contains("no e-mail"), eq(SITE), eq(IllegalStateException.class.getName()));
+    }
+
+    @Test
+    void managersThatCannotBeReadSendNothingAndThrowNothing() throws Exception {
+        when(sources.managerAddresses(SITE)).thenThrow(new RepositoryException("down"));
+
+        sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
+
+        verify(mail, never()).sendMessage(any(MailMessage.class));
+        verify(log).warn(contains("could not be read"), eq(SITE), eq("down"));
     }
 
     @Test
@@ -408,7 +468,7 @@ class ReviewDigestSenderTest {
         ReviewDigestSender configured = newSender(Map.of(SERVER_URL, "https://cms.example.com/"));
 
         assertEquals("https://cms.example.com/dx/jahia/jcontent/digitall/fr/apps/formidableQuarantine",
-                configured.link(SITE, new DigestSite(SITE_TITLE, List.of(), Locale.FRENCH, "ignored")));
+                configured.link(SITE, new DigestSite(SITE_TITLE, Locale.FRENCH, "ignored")));
     }
 
     @Test
@@ -416,7 +476,7 @@ class ReviewDigestSenderTest {
         ReviewDigestSender configured = newSender(Map.of(SERVER_URL, "https://cms.example.com:8443/dx/"));
 
         assertEquals("https://cms.example.com:8443/dx/jahia/jcontent/digitall/en/apps/formidableQuarantine",
-                configured.link(SITE, site(SITE_TITLE, List.of())));
+                configured.link(SITE, site(SITE_TITLE)));
     }
 
     @Test
@@ -426,7 +486,7 @@ class ReviewDigestSenderTest {
             ReviewDigestSender configured = newSender(Map.of(SERVER_URL, refused));
 
             assertEquals("https://www.digitall.example/dx/jahia/jcontent/digitall/en/apps/formidableQuarantine",
-                    configured.link(SITE, site(SITE_TITLE, List.of())), refused);
+                    configured.link(SITE, site(SITE_TITLE)), refused);
         }
         verify(log, times(7)).warn(contains("serverUrl is not an http or https URL"));
         verify(log, never()).warn(contains("s3cret"));
@@ -434,15 +494,14 @@ class ReviewDigestSenderTest {
 
     @Test
     void aSiteWithNoServerNameAndNoServerUrlGetsADigestWithNoLink() throws Exception {
-        when(sources.site(SITE)).thenReturn(Optional.of(new DigestSite(SITE_TITLE, List.of(MANAGERS),
-                Locale.ENGLISH, " ")));
+        when(sources.site(SITE)).thenReturn(Optional.of(new DigestSite(SITE_TITLE, Locale.ENGLISH, " ")));
 
         sender.afterRun(report(toReview(HELD, CHECK_FAILED)));
 
         MailMessage message = sent();
         assertFalse(message.getHtmlBody().contains("href="), message.getHtmlBody());
         assertFalse(message.getTextBody().contains("Open the quarantine"), message.getTextBody());
-        assertNull(sender.link(SITE, new DigestSite(SITE_TITLE, List.of(), Locale.ENGLISH, null)));
+        assertNull(sender.link(SITE, new DigestSite(SITE_TITLE, Locale.ENGLISH, null)));
         verify(log, times(2)).info(contains("no link"), eq(SITE));
     }
 
@@ -452,6 +511,6 @@ class ReviewDigestSenderTest {
         atRoot.configure(Configs.of(DigestConfig.class, Map.of()));
 
         assertEquals("https://www.digitall.example/jahia/jcontent/digitall/en/apps/formidableQuarantine",
-                atRoot.link(SITE, site(SITE_TITLE, List.of())));
+                atRoot.link(SITE, site(SITE_TITLE)));
     }
 }

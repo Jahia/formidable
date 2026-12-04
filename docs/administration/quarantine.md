@@ -40,8 +40,8 @@ The module needs `formidable-engine` and `graphql-dxm-provider` on the platform.
 4. Add at least one check to the **Quarantine checks** list of the form.
 5. Add the actions that need the files to the **Actions after release** list of the form.
 6. Publish the form.
-7. Grant the [manager role](#the-manager-role) to the people who review the held submissions.
-8. Optional: enter the [addresses of the review digest](#the-review-digest) in the site settings.
+7. Grant the [manager role](#the-manager-role) to the people who review the held submissions. Each of them receives
+   the [review digest](#the-review-digest).
 
 A form with the switch on refuses a submission with a file when the module cannot keep it. The visitor gets the
 error [FMDB-018](error-codes.md) in these cases:
@@ -170,7 +170,6 @@ once the site settings are saved, with no publication.
 | Setting | What it does |
 |---|---|
 | **Retention of the finished submissions (days)** | This setting lowers `retentionDays` for the site. A value above the platform value is ignored, and so is a negative value. |
-| **Addresses of the review digest** | These addresses receive the [review digest](#the-review-digest). Empty sends no digest. |
 | **File access of the reviewers** | This setting lowers the [file access](#the-file-access) of the platform for the site. Empty keeps the platform value. |
 
 ## The manager role
@@ -242,8 +241,21 @@ file again. If the file changed since the submission, the module refuses the dow
 
 ## The review digest
 
-After a run that moved submissions of a site to review, the module sends one e-mail to the addresses of the site.
-A run that moved no submission to review sends nothing. A manager operation sends no e-mail.
+After a run that moved submissions of a site to review, the module sends an e-mail to each manager of the site. A
+run that moved no submission to review sends nothing. A manager operation sends no e-mail.
+
+A manager is a user who holds the [manager role](#the-manager-role) on the site, directly or through a
+group. The e-mail goes to the e-mail address in the profile of the user. Each manager gets an e-mail of their own, so
+no manager sees the address of another. These users get no e-mail:
+
+- a user with no e-mail address in their profile;
+- a user whose account is locked;
+- a user who turned off the e-mail notifications in their profile;
+- the members of `guest`, `users` and `site-users`, when the role is granted to one of these groups;
+- a server administrator who does not hold the role on the site.
+
+No setting of the site adds a recipient. To send the digest to a shared mailbox, give the address of that mailbox to
+a user, and grant the manager role to that user.
 
 The e-mail names the site and the number of submissions that entered review. For each submission, the e-mail gives
 the title of the form, the time of the submission in UTC, and the reason code, such as `FILE_WITHHELD`. The list
@@ -263,7 +275,8 @@ To set up the digest:
 
 1. Configure and enable the mail server of Jahia. The module sends the e-mail through the mail service of Jahia,
    from its default sender.
-2. In the site settings, enter one address per value in **Addresses of the review digest**.
+2. Grant the [manager role](#the-manager-role) to the users or the groups who review the held submissions.
+3. Check that each manager has an e-mail address in their profile.
 
 If the mail service is missing or not enabled, the module sends no e-mail and logs it once. The run is not affected
 when the digest fails.
@@ -363,6 +376,8 @@ The download is `POST /modules/formidable-quarantine/download`. A refused downlo
 | `Held submission <path>: the bytes of <item> differ from the SHA-256 of intake, the release is refused` | The file changed. The submission goes to review with `INTEGRITY_FAILED`. |
 | `Held submission <path>: the actions after release stopped, to resume from index <n>: ...` | An action after release failed. A manager can resume the release. |
 | `Review digest of site <site>: the mail service is not configured or not enabled, no e-mail` | The mail server of Jahia is off. |
-| `Review digest of site <site>: <n> values of digestAddresses are not e-mail addresses, left out` | Correct the addresses in the site settings. |
+| `Review digest of site <site>: no manager of the site has an e-mail address, no e-mail` | Grant the manager role, or enter an e-mail address in the profile of a manager. |
+| `Review digest of site <site>: the e-mail addresses of <n> managers are not addresses, left out` | Correct the e-mail address in the profile of each manager. |
+| `Review digest of site <site>: the e-mail to a manager failed with <class>` | The mail service refused one e-mail. The other managers still get theirs. |
 | `Review digest: serverUrl is not an http or https URL with a host and no user, ...` | Correct `serverUrl`. The link uses the server name of the site. |
 | `The fileAccess of <level> is not none or download: it reads as none` | Correct the stored value of `fileAccess`. |
