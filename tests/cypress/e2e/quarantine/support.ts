@@ -18,16 +18,24 @@ export const FILE_TEXT = 'A note attached to the claim.';
 /** The SHA-256 of FILE_TEXT, computed outside Jahia (`shasum -a 256`). */
 export const FILE_SHA256 = 'f7c11b5f5115eb9d0f4f8619af8870daf212b37948739f8534e4088a078e7ffd';
 
-/** A submission of the text field and one small text file of that text, as a browser posts it. */
-export const submissionWithText = (fullName: string, text: string): string =>
+export interface SubmittedFile {
+	name: string;
+	mimeType: string;
+	text: string;
+}
+
+export const submissionWithFile = (fullName: string, file: SubmittedFile): string =>
 	`--${BOUNDARY}\r\n`
 	+ 'Content-Disposition: form-data; name="fullName"\r\n\r\n'
 	+ `${fullName}\r\n`
 	+ `--${BOUNDARY}\r\n`
-	+ `Content-Disposition: form-data; name="${FILE_FIELD}"; filename="${FILE_NAME}"\r\n`
-	+ 'Content-Type: text/plain\r\n\r\n'
-	+ `${text}\r\n`
+	+ `Content-Disposition: form-data; name="${FILE_FIELD}"; filename="${file.name}"\r\n`
+	+ `Content-Type: ${file.mimeType}\r\n\r\n`
+	+ `${file.text}\r\n`
 	+ `--${BOUNDARY}--\r\n`;
+
+export const submissionWithText = (fullName: string, text: string): string =>
+	submissionWithFile(fullName, {name: FILE_NAME, mimeType: 'text/plain', text});
 
 /** A submission of named text values and one small text file of that text, as a browser posts it. */
 export const submissionWithValues = (values: Record<string, string>, text: string): string =>
@@ -465,6 +473,15 @@ export const setQuarantineRunSettings = (settings: Partial<QuarantineRunSettings
 	{timeout: 30000, interval: 500, errorMsg: 'The run of formidable-quarantine did not read its new settings'});
 };
 
+/** The period of the scheduled run as the scheduler of the server holds it: 0 when it is off, -1 when unread. */
+export const readQuarantineRunPeriod = (): Cypress.Chainable<number> =>
+	cy.request<{schedule: {periodSeconds: number}}>(QUARANTINE_RUN_PATH).its('body.schedule.periodSeconds');
+
+/** The period of the scheduled run while a spec of the scheduled run runs, in seconds. */
+export const SHORT_PERIOD_SECONDS = 2;
+/** How long a spec waits for the scheduled run: the edit of the configuration, then a few periods. */
+export const SCHEDULED_RUN_TIMEOUT = 60000;
+
 /**
  * The period of the scheduled run of formidable-quarantine, in seconds; 0 turns it off. The test lab turns it off
  * (tests/provisioning-manifest-*.yml), so that "run now" alone moves a held submission in a spec. A spec that turns it
@@ -472,10 +489,6 @@ export const setQuarantineRunSettings = (settings: Partial<QuarantineRunSettings
  * waits until "run now" answers the period that the scheduler of the server holds, unless waitForTheScheduler is
  * false. "run now" answers -1 when it cannot read the scheduler: the wait matches the period read, never that.
  */
-/** The period of the scheduled run as the scheduler of the server holds it: 0 when it is off, -1 when unread. */
-export const readQuarantineRunPeriod = (): Cypress.Chainable<number> =>
-	cy.request<{schedule: {periodSeconds: number}}>(QUARANTINE_RUN_PATH).its('body.schedule.periodSeconds');
-
 export const setQuarantineRunPeriod = (periodSeconds: number, waitForTheScheduler = true): Cypress.Chainable => {
 	const edited = editConfiguration('org.jahia.modules.formidable.quarantine.run', {periodSeconds: String(periodSeconds)});
 	if (!waitForTheScheduler) {

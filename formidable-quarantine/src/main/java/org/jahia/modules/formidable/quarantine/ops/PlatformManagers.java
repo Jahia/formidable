@@ -1,5 +1,6 @@
 package org.jahia.modules.formidable.quarantine.ops;
 
+import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.QuarantineTree;
 import org.jahia.services.content.JCRNodeWrapper;
 import org.jahia.services.content.JCRSessionFactory;
@@ -12,11 +13,10 @@ import org.slf4j.LoggerFactory;
 import javax.jcr.AccessDeniedException;
 import javax.jcr.PathNotFoundException;
 import javax.jcr.RepositoryException;
-import java.util.regex.Pattern;
 
 /**
  * {@link Managers} on the platform: the permission is checked on the site node of the live workspace, in a session of
- * the current user, so that the roles granted on the published site decide. The root of a published site is readable;
+ * the current user, where the platform writes the roles of the site at once. The root of a published site is readable;
  * a site with no live node has no manager. A server administrator manages every site that exists. A failure of the
  * repository is thrown, never read as "not a manager".
  */
@@ -25,8 +25,6 @@ final class PlatformManagers implements Managers {
     private static final Logger log = LoggerFactory.getLogger(PlatformManagers.class);
     private static final String LIVE_WORKSPACE = "live";
     private static final String SITE_TYPE = "jnt:virtualsite";
-    /** A site key: no path separator, so the key names one child of {@code /sites}. */
-    private static final Pattern SITE_KEY = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
     /** What the check reads of the request: its user, a session of that user, and the groups. */
     interface Request {
@@ -88,7 +86,7 @@ final class PlatformManagers implements Managers {
 
     /** The check of {@link #holds(JCRSessionWrapper, String, boolean, String...)}, in the live session of the user. */
     private boolean holds(String siteKey, String... permissions) {
-        if (siteKey == null || !SITE_KEY.matcher(siteKey).matches() || request.currentUser() == null) {
+        if (!HeldIds.isSiteKey(siteKey) || request.currentUser() == null) {
             return false;
         }
         JCRSessionWrapper session;
