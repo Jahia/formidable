@@ -171,10 +171,12 @@ export function formatSize(bytes: number | null | undefined, language?: string):
         return '';
     }
 
-    const format = (value: number, unit: string, digits: number) => new Intl.NumberFormat(language || undefined,
-        {style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: digits}).format(value);
+    const format = (value: number, unit: string, digits: number, unitDisplay: 'short' | 'long' = 'short') =>
+        new Intl.NumberFormat(language || undefined, {style: 'unit', unit, unitDisplay, maximumFractionDigits: digits})
+            .format(value);
     if (bytes < 1024) {
-        return format(bytes, 'byte', 0);
+        // the short form of the byte has no plural in English: "63 byte"
+        return format(bytes, 'byte', 0, 'long');
     }
 
     if (bytes < 1024 * 1024) {
