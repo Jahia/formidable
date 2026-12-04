@@ -46,8 +46,9 @@ mixins:
 ### `fmdbmix:validationMessages` (base)
 
 Applies to: checkbox, radio, select, color, range — elements where only `required` can
-fail — and file, whose upload limits take the messages of `fmdbmix:fileValidationMessages` (the range slider surfaces it through the constraint-validation API while untouched, since
-the browser clamps the thumb into range and rangeOverflow/stepMismatch are unreachable).
+fail (the range slider surfaces it through the constraint-validation API while untouched, since
+the browser clamps the thumb into range and rangeOverflow/stepMismatch are unreachable) — and file, whose upload
+limits take the messages of `fmdbmix:fileValidationMessages`.
 
 | Property | ValidityState flag | Example trigger |
 |---|---|---|

@@ -11,6 +11,8 @@ import org.jahia.modules.formidable.quarantine.api.RunReport;
 import org.jahia.modules.formidable.quarantine.api.RunnerSettings;
 import org.jahia.modules.formidable.quarantine.chain.ChainCheck;
 import org.jahia.modules.formidable.quarantine.chain.CheckTrace;
+import org.jahia.modules.formidable.quarantine.chain.OutcomeKey;
+import org.jahia.modules.formidable.quarantine.chain.RecordedOutcome;
 import org.jahia.modules.formidable.quarantine.digest.ReviewDigest;
 import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.AuditRecord;
@@ -38,6 +40,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -155,7 +158,9 @@ public class QuarantineRun implements QuarantineRunner {
 
     /**
      * Why each check of the list of the form has an outcome for each item of a held submission, or has none, for a
-     * manager. The list is the one of the live form now, which a contributor may have changed since the run.
+     * manager. The list is the one of the live form now, which a contributor may have changed since the run. Each item
+     * gets a file as the run builds one, with its bytes closed, whether its bytes are present or not: a qualifier that
+     * opens a file in {@code appliesTo} gets an {@link java.io.IOException}.
      *
      * @param outcomes the outcomes the store recorded for the held submission
      * @return the trace of each item, by its name; empty when the form is gone
@@ -171,7 +176,15 @@ public class QuarantineRun implements QuarantineRunner {
         }
         List<ChainCheck> checks = list.stream().map(check -> new ChainCheck(check, qualifiers.get(check.nodeType())))
                 .toList();
-        return CheckTraces.of(held, outcomes, checks);
+        boolean decided = !HeldStates.HELD.equals(held.state()) && !HeldStates.CHECKING.equals(held.state());
+        ItemAccess closed = new ItemAccess();
+        List<ItemFile> files = held.items().stream().map(item -> new ItemFile(held.path(), item, closed)).toList();
+        Map<OutcomeKey, RecordedOutcome> recorded = OutcomeCodec.recorded(outcomes, files, checks);
+        Map<String, List<CheckTrace.Traced>> traces = new LinkedHashMap<>();
+        for (ItemFile file : files) {
+            traces.put(file.itemName(), CheckTrace.of(checks, file, recorded, decided));
+        }
+        return traces;
     }
 
     @Activate

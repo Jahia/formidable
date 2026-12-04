@@ -420,9 +420,8 @@ named `formidableQuarantine(siteKey)`:
   selections of a request. Aliases of `formidableQuarantine` on one site share one reading of the site: its counts,
   totals, forms and records are read once per request. The API adds no limit of its own beyond the page of 100.
 - Any failure answers an error with a fixed message, but the trace of the checks: when the list of the form cannot be
-  read, or the form is gone, each file answers `checksListed: false` and its recorded outcomes alone. The log line of
-  a failure names its class. The log line names the site, the path or the class of the
-  failure, never a value. An operation that ran, and whose submission cannot be read again, answers that it ran.
+  read, or the form is gone, each file answers `checksListed: false` and its recorded outcomes alone. The log line
+  names the site, the path or the class of the failure, never a value. An operation that ran, and whose submission cannot be read again, answers that it ran.
 - An operation or a purge refused for its submission, its state or a right answers an error whose `extensions.code`
   says why, and nothing ran. A client reads the code, never the message. An argument that the API refuses, a negative
   `olderThanDays` or a `states` list longer than the six states, answers an error with no code before anything runs. Any other error with no

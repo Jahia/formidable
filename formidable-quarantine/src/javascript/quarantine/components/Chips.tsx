@@ -1,7 +1,7 @@
 import React from 'react';
 import {Check, Chip, Clock, Close, Warning} from '@jahia/moonstone';
 import {useTranslation} from 'react-i18next';
-import {isNoOutcomeStatus, isState, isVerdict, KNOWN_REASONS, STATE_COLORS, VERDICT_COLORS} from '../quarantine.utils';
+import {isState, isVerdict, KNOWN_REASONS, NO_OUTCOME_STATUSES, STATE_COLORS, VERDICT_COLORS} from '../quarantine.utils';
 
 /** The state of a held submission: always its text, the colour only adds to it. */
 export const StateChip = ({state}: {state: string}) => {
@@ -47,7 +47,7 @@ export const CheckStatusText = ({status}: {status: string}) => {
     const {t} = useTranslation('formidable-quarantine');
     return (
         <span className="fmdbq-secondary" data-sel-role="quarantine-check-status" data-status={status}>
-            {isNoOutcomeStatus(status) ? t(`quarantine.checkStatus.${status}`) : status}
+            {NO_OUTCOME_STATUSES.has(status) ? t(`quarantine.checkStatus.${status}`) : status}
         </span>
     );
 };

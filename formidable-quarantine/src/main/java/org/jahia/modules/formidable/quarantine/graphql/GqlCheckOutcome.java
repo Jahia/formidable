@@ -25,9 +25,6 @@ public class GqlCheckOutcome {
     /** A check of the list that has no outcome for the file, for the reason the status gives. */
     GqlCheckOutcome(String name, String type, GqlCheckStatus status) {
         this(name, null, type, status);
-        if (status == GqlCheckStatus.RECORDED) {
-            throw new IllegalArgumentException("A check with no outcome cannot be RECORDED: " + name);
-        }
     }
 
     private GqlCheckOutcome(String name, OutcomeRecord outcome, String type, GqlCheckStatus status) {
