@@ -1,5 +1,5 @@
 import {fieldControlsOf, type FormControl} from './fieldActionMessages';
-import {fileKey, formatByteLimit} from './fileUtils';
+import {fileKey, fileMessagesOf, fileTooLargeLine, fillPlaceholders, formatByteLimit} from './fileUtils';
 import {showFieldError} from './validationUtils';
 
 /**
@@ -110,13 +110,22 @@ export const uploadRefusalMessage = (
 			if (upload?.maxBytes === undefined) return null;
 			// no file name: a text value over the limit, which no file message fits
 			if (!upload.fileName) return {text: labels.tooMuchData};
-			const text = labels.fileTooLarge(upload.fileName, formatByteLimit(upload.maxBytes, locale));
-			return {text, control: fileControlOf(form, upload.field)};
+			const control = fileControlOf(form, upload.field);
+			const limit = formatByteLimit(upload.maxBytes, locale);
+			// the field's own message, as the browser check gives it; the request limits keep the form's
+			const authored = control && fileMessagesOf(control).fileTooLarge;
+			const text = authored
+				? fileTooLargeLine(authored, upload.fileName, limit)
+				: labels.fileTooLarge(upload.fileName, limit);
+			return {text, control};
 		}
-		case FIELD_TOO_MANY_FILES:
-			return upload?.maxFiles === undefined
-				? null
-				: {text: labels.tooManyFiles(upload.maxFiles), control: fileControlOf(form, upload.field)};
+		case FIELD_TOO_MANY_FILES: {
+			if (upload?.maxFiles === undefined) return null;
+			const control = fileControlOf(form, upload.field);
+			const authored = control && fileMessagesOf(control).tooManyFiles;
+			const text = authored ? fillPlaceholders(authored, {count: upload.maxFiles}) : labels.tooManyFiles(upload.maxFiles);
+			return {text, control};
+		}
 		case FILE_TYPE: {
 			// a text field's validation refusal carries no upload object; a file the form does not show goes above the form
 			if (!upload?.fileName) return null;

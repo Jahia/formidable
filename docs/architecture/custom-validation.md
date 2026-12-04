@@ -40,7 +40,7 @@ This is implemented in `validationUtils.ts → resolveValidationMessage()`.
 ## Validation message mixins (CND)
 
 Not all validity constraints apply to every field type. To avoid exposing irrelevant
-properties in the Content Editor, validation messages are split into a hierarchy of three
+properties in the Content Editor, validation messages are split into a hierarchy of four
 mixins:
 
 ### `fmdbmix:validationMessages` (base)
@@ -76,6 +76,21 @@ Applies to: date, datetime-local, number — elements with range and step constr
 | `msgRangeOverflow` | `rangeOverflow` | Value after `max` date |
 | `msgStepMismatch` | `stepMismatch` | Value does not match `step` increment |
 | `msgBadInput` | `badInput` | Unparseable input (e.g. letters in a date field) |
+
+### `fmdbmix:fileValidationMessages` (extends base)
+
+Applies to: file. The upload limits of the field are no `ValidityState` flag: the file island checks
+them at selection (`fileSelection.ts`), and the form shows the server refusals FMDB-019 and FMDB-020
+under the field (`uploadRefusals.ts`). Both read the message from the input's data attribute.
+
+| Property | Data attribute | Example trigger | Placeholders |
+|---|---|---|---|
+| `msgFileTooLarge` | `data-fmdb-msg-file-too-large` | A file over `maxFileSizeMb`, or over the server limit | `{{name}}`, `{{limit}}` |
+| `msgTooManyFiles` | `data-fmdb-msg-too-many-files` | More files than `maxFiles` | `{{count}}` |
+
+A size message without `{{name}}` gets the file name in front of it, so that each refused file
+stays named. A blank message keeps the translated one. The count of the whole request (FMDB-021)
+belongs to no field and keeps the form's message.
 
 ### Date bounds: none, a fixed date, or the submission day
 
