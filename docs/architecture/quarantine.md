@@ -68,7 +68,7 @@ flowchart LR
 | Manager operations | Retry, release, resume and reject, each allowed by the state machine and written to the audit. |
 | GraphQL API and download | The API of the manager screen. A resolver checks the permission of the user on the site before every read and every operation. The download of a held file is a servlet beside it, which checks both permissions of the file access ([File access by a reviewer](#file-access-by-a-reviewer)). |
 | Manager screen | A jContent route of a site that has the module, for a user who holds `formidableQuarantineManage` on the site: the held submissions with their counts per state and their filters by state and by form, the detail of a submission, and the operations that the API allows, Release and Reject after a confirmation. It reads and changes the quarantine through the GraphQL API, so a user who does not manage the site sees no submission. When the API allows it, the detail offers the download of each file, after a warning, through the download servlet ([File access by a reviewer](#file-access-by-a-reviewer)). |
-| Review digest | After a pass that moved submissions of a site to review, one e-mail to the addresses of the site settings, with no value of a submission. |
+| Review digest | After a pass that moved submissions of a site to review, one e-mail to each manager of the site, with no value of a submission. |
 | Allow-list check | The check that the module ships. It reads only the metadata of a file, and applies to every file. It answers `PASS` when both the extension and the MIME type of the file are on its two lists, and `FAIL` otherwise. |
 
 ## The check API
@@ -192,7 +192,7 @@ sequenceDiagram
         end
     end
     R->>S: release the cluster lock
-    R->>G: hand the report of the pass, which mails the site when submissions entered review
+    R->>G: hand the report of the pass, which mails the managers of the site when submissions entered review
 ```
 
 - The scheduler calls the run at the period of the configuration of the run, `periodSeconds`, 60 seconds by
@@ -256,13 +256,24 @@ compare-and-set of every state move:
 
 ### The review digest
 
-After a pass of the run of a site, the module sends one e-mail to the addresses of the site settings when at least
-one submission of the pass entered `needsReview`. A pass that moved none sends nothing.
+After a pass of the run of a site, the module sends the digest to each manager of the site when at least one
+submission of the pass entered `needsReview`. A pass that moved none sends nothing.
 
-- The e-mail goes to the addresses of the site settings, `digestAddresses` of `fmdbqmix:quarantineSite`. No
-  permission is checked on a recipient: the address list is the choice of whoever can edit the site settings. The
-  editor accepts only e-mail addresses. The module leaves out again a value that is not one, and an address whose
-  local part starts, ends or doubles a dot, which the mail service refuses. A site with no address gets no e-mail.
+- A manager is a user who holds the site role `formidable-quarantine-manager` on the live site node, directly or
+  through a group at any depth ([Permissions](#permissions)). The grant that opens the manager screen is the only one
+  that names a recipient, so a user who can edit the site settings, such as an editor, cannot add one. For each
+  principal, the nearest entry for the role decides: a denial on the site cancels a grant that the site inherits. The
+  grants on the live site node decide, as they decide the access to the manager screen.
+- A grant to `guest`, `users` or `site-users` names no recipient: Jahia implies their members and lists none. A server
+  administrator receives the digest only through the role.
+- The address is the e-mail address of the profile of the user. A user with no address, a locked account, or the
+  e-mail notifications turned off in the profile receives nothing. The module leaves out an address that is not one,
+  or whose local part starts, ends or doubles a dot, which the mail service refuses, and sends each address once,
+  whatever its case. A site with no manager that has an address gets no e-mail.
+- Each address gets an e-mail of its own, with that address alone in `To:`, so no recipient learns who else receives
+  the digest. A blind copy would keep every address in one message, which a mail server or an archive may log, and
+  one address that the server refuses would fail the e-mail of all. A failure to send to one address is logged with
+  the class of the failure, and the next address still gets its e-mail.
 - It names the site and the number of submissions that entered review. For each submission, it lists the title of
   the form, the time of intake in UTC and the reason code of the decision, such as `FILE_WITHHELD`. The list stops at
   `maxEntries` of the configuration of the digest, 50 by default, and says how many more there are.
@@ -607,7 +618,7 @@ sequenceDiagram
 | Level | Where | Settings |
 |---|---|---|
 | Platform | The OSGi configuration of the module, which a server administrator edits | The period of the run, the back-off, the lease of the lock of the run, the retention and the period of the purge, the server of the link and the cap of the review digest, and the ceiling of `fileAccess` (`org.jahia.modules.formidable.quarantine.files`, `none` by default: a PID of its own, as each concern of the platform has, so that opening the files changes no other setting). |
-| Site | A property of the site, in the site settings, read in the default workspace | A lower `fileAccess`, a lower retention of the site (`fmdbqmix:quarantineSite`), and the addresses of the review digest. |
+| Site | A property of the site, in the site settings, read in the default workspace | A lower `fileAccess`, and a lower retention of the site (`fmdbqmix:quarantineSite`). The site settings choose no recipient of the review digest: the grants of the manager role do. |
 | Form | The mixin `fmdbqmix:quarantinePolicy`, a switch of the form next to the quarantine switch, read in live. It applies only while the quarantine switch is on | `onFail`, the name of the scan status and its two values, `showValues`, and a lower `fileAccess`. |
 
 - A form without the mixin has the default policy, `onFail=reject` and no scan status. The run reads the policy of

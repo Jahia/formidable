@@ -1,7 +1,18 @@
-import {enableModule} from '@jahia/cypress';
+import {
+	addUserToGroup,
+	createGroup,
+	createUser,
+	deleteGroup,
+	deleteUser,
+	enableModule,
+	getUserPath,
+	grantRoles,
+	publishAndWaitJobEnding
+} from '@jahia/cypress';
 import gql from 'graphql-tag';
 import {
 	FORMIDABLE_TEST_SITE,
+	QUARANTINE_MANAGER_ROLE,
 	QUARANTINE_MODULE_ID,
 	createPublishedLiveFormPage,
 	getAllowListCheckNode,
@@ -13,7 +24,6 @@ import {
 	FILE_NAME,
 	FILE_TEXT,
 	fields,
-	quarantineGraphql,
 	runQuarantine,
 	setUploadsRequireQuarantine,
 	submissionWithText
@@ -31,17 +41,26 @@ const contextPath = (): string => new URL(Cypress.config('baseUrl') ?? 'http://l
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const SITE_PATH = `/sites/${FORMIDABLE_TEST_SITE.key}`;
+const PASSWORD = 'password';
 
-const SET_ADDRESSES = `mutation setDigestAddresses($path: String!, $addresses: [String]) {
-	jcr {mutateNode(pathOrId: $path) {addMixins(mixins: ["fmdbqmix:quarantineSite"]) mutateProperty(name: "digestAddresses") {setValues(values: $addresses)}}}
-}`;
+/**
+ * A suffix of this attempt for the users and the group: the user cache of Jahia can keep a name that an earlier attempt
+ * deleted, and then refuses to create it again.
+ */
+const ATTEMPT = Date.now().toString(36);
+/** The manager of Q50 to Q54: it holds the manager role on the site, and each test gives it a new address. */
+const MANAGER = `digestManager${ATTEMPT}`;
+/** Q54: a server user, member of a group of the site that holds the manager role. */
+const MEMBER = `digestMember${ATTEMPT}`;
+const MANAGERS_GROUP = `digestManagers${ATTEMPT}`;
+/** Q54: a manager who turned the e-mail notifications off in their profile. */
+const OPTED_OUT = `digestOptedOut${ATTEMPT}`;
+/** Q54: an editor of the site, with no role of the quarantine. */
+const EDITOR = `digestEditor${ATTEMPT}`;
+const USERS = [MANAGER, MEMBER, OPTED_OUT, EDITOR];
 
-const READ_ADDRESSES = `query digestAddresses($path: String!) {
-	jcr {nodeByPath(path: $path) {property(name: "digestAddresses") {values}}}
-}`;
-
-interface AddressesAnswer {
-	jcr?: {nodeByPath?: {property?: {values?: string[]} | null}};
+interface UserPathAnswer {
+	data?: {admin?: {userAdmin?: {user?: {node?: {path?: string}}}}};
 }
 
 /** An address that no earlier attempt wrote to: the mailbox keeps the mails of an earlier run, and of a retry. */
@@ -51,35 +70,76 @@ const recipient = (name: string): string => `${name}-${Date.now()}@formidable.te
 const uniqueTitle = (name: string): string => `${name} ${Date.now()}`;
 
 interface DigestMail {
+	to: string[];
+	cc: string[];
+	bcc: string[];
 	subject: string;
 	text: string;
 	html: string;
 }
 
-/** Sets the addresses of the review digest in the settings of the test site, or removes them all. */
-const setDigestAddresses = (addresses: string[]): void => {
-	if (addresses.length === 0) {
+/**
+ * The path of the user. The lookup of a user that was just created can still answer none for a moment, from the cache
+ * of the users: it is asked again, up to the given number of times.
+ */
+const userPath = (userName: string, attempts = 10): Cypress.Chainable<string> =>
+	getUserPath(userName).then((answer: UserPathAnswer) => {
+		const path = answer.data?.admin?.userAdmin?.user?.node?.path;
+		if (path || attempts <= 1) {
+			expect(path, `path of the user ${userName}`).to.be.a('string');
+			return cy.wrap(path as string);
+		}
+		// eslint-disable-next-line cypress/no-unnecessary-waiting -- a pause between two tries, not a wait for an element
+		cy.wait(500);
+		return userPath(userName, attempts - 1);
+	});
+
+/** Sets a property of the profile of the user, or removes it. A user is read in the default workspace. */
+const setUserProperty = (userName: string, name: string, value: string | null): void => {
+	userPath(userName).then(path => {
 		cy.apollo({
-			mutation: gql`
-				mutation clearDigestAddresses($path: String!) {
-					jcr {mutateNode(pathOrId: $path) {addMixins(mixins: ["fmdbqmix:quarantineSite"]) mutateProperty(name: "digestAddresses") {delete}}}
-				}
-			`,
-			variables: {path: SITE_PATH}
+			mutation: value === null ?
+				gql`mutation clearUserProperty($path: String!, $name: String!) {jcr {mutateNode(pathOrId: $path) {mutateProperty(name: $name) {delete}}}}` :
+				gql`mutation setUserProperty($path: String!, $name: String!, $value: String) {jcr {mutateNode(pathOrId: $path) {mutateProperty(name: $name) {setValue(value: $value)}}}}`,
+			variables: {path, name, value}
 		});
-		return;
-	}
-	cy.apollo({mutation: gql(SET_ADDRESSES), variables: {path: SITE_PATH, addresses}});
+	});
 };
 
-/** The one digest sent to the address. */
+/** Sets the e-mail address in the profile of the user, or removes it. */
+const setUserEmail = (userName: string, address: string | null): void => setUserProperty(userName, 'j:email', address);
+
+/**
+ * Creates a user, then gives it the address. A user created with an address fires the welcome rule of Jahia, whose
+ * template fails on a user with no name when the mail service is on, and the creation is rolled back.
+ */
+const createUserWithEmail = (userName: string, address: string): void => {
+	createUser(userName, PASSWORD);
+	setUserEmail(userName, address);
+};
+
+/** The one digest sent to the address, with the recipients of its headers. */
 const digestSentTo = (address: string): Cypress.Chainable<DigestMail> => {
 	const query = `to:${address}`;
 	cy.mailpitHasEmailsBySearch(query, 0, 1, MAIL_DELAY);
 	return cy.mailpitSearchEmails(query).then(found => {
 		expect(found.messages, `mails sent to ${address}`).to.have.length(1);
 		return cy.mailpitGetMail(found.messages[0].ID);
-	}).then(mail => ({subject: mail.Subject, text: mail.Text, html: mail.HTML}));
+	}).then(mail => ({
+		to: (mail.To ?? []).map(one => one.Address),
+		cc: (mail.Cc ?? []).map(one => one.Address),
+		bcc: (mail.Bcc ?? []).map(one => one.Address),
+		subject: mail.Subject,
+		text: mail.Text,
+		html: mail.HTML
+	}));
+};
+
+/** No mail of the mailbox is sent to the address. */
+const noMailTo = (address: string, who: string): void => {
+	cy.mailpitSearchEmails(`to:${address}`).then(found => {
+		expect(found.messages, `mails sent to ${who}`).to.have.length(0);
+	});
 };
 
 /** Submits a text file to the form as a guest, with a value no digest may show, and expects it accepted. */
@@ -111,29 +171,37 @@ const holdAndRun = (formName: string, title: string, review: boolean, value: str
 
 /**
  * The review digest of formidable-quarantine (tests/scenarios/quarantine.md, Q50 to Q54): after a run that moved
- * submissions of a site to review, one e-mail to the addresses of the site settings, with the form, the date and the
- * reason of each, and a link to the manager screen; never a submitted value or a file name. Mailpit is the mailbox, and
- * the provisioning of @jahia/cypress points the mail service of Jahia at it. The spec starts the run through "run now"
- * of the quarantine test module, as root.
+ * submissions of a site to review, one e-mail to each manager of the site, with the form, the date and the reason of
+ * each, and a link to the manager screen; never a submitted value or a file name. A manager holds the site role
+ * formidable-quarantine-manager on the live site, directly or through a group. Mailpit is the mailbox, and the
+ * provisioning of @jahia/cypress points the mail service of Jahia at it. The spec starts the run through "run now" of
+ * the quarantine test module, as root.
  */
-describe('Quarantine - 88 The review digest tells the addresses of a site that submissions entered review', () => {
+describe('Quarantine - 88 The review digest tells each manager of a site that submissions entered review', () => {
 	useFormidableSite();
 
 	before(() => {
 		// Named here, so that a mailbox that does not answer is not read as a mail that was not sent.
 		cy.mailpitReady().should('be.true');
+		cy.login();
 		enableModule(QUARANTINE_MODULE_ID, FORMIDABLE_TEST_SITE.key);
 		setUploadsRequireQuarantine(false);
+		createUser(MANAGER, PASSWORD);
+		grantRoles(SITE_PATH, [QUARANTINE_MANAGER_ROLE], MANAGER, 'USER');
+		// the digest reads the managers on the live site node: the grant applies once the site is published
+		publishAndWaitJobEnding(SITE_PATH);
 	});
 
 	after(() => {
-		setDigestAddresses([]);
+		cy.login();
+		USERS.forEach(name => deleteUser(name));
+		deleteGroup(MANAGERS_GROUP, FORMIDABLE_TEST_SITE.key);
 	});
 
 	it('Q50: a run that sends a submission to review mails one digest with its form, reason and link, and no value', () => {
 		const to = recipient('q50-digest');
 		const title = uniqueTitle('Digest review form');
-		setDigestAddresses([to]);
+		setUserEmail(MANAGER, to);
 
 		holdAndRun('digest-review-form', title, true, 'Ada Secret-Value');
 
@@ -156,7 +224,7 @@ describe('Quarantine - 88 The review digest tells the addresses of a site that s
 		const to = recipient('q51-digest');
 		const released = uniqueTitle('Digest released form');
 		const reviewed = uniqueTitle('Digest control form');
-		setDigestAddresses([to]);
+		setUserEmail(MANAGER, to);
 
 		holdAndRun('digest-released-form', released, false, 'Grace');
 		// the control: a later run that sends one to review mails the one digest of the address
@@ -168,15 +236,15 @@ describe('Quarantine - 88 The review digest tells the addresses of a site that s
 		});
 	});
 
-	it('Q52: with no address in the site settings, a run that sends a submission to review mails nothing', () => {
+	it('Q52: with no manager that has an address, a run that sends a submission to review mails nothing', () => {
 		const silent = uniqueTitle('Digest silent form');
 		const reviewed = uniqueTitle('Digest second control form');
 		const to = recipient('q52-digest');
-		setDigestAddresses([]);
+		setUserEmail(MANAGER, null);
 		holdAndRun('digest-silent-form', silent, true, 'Ida');
 
-		// the control: once the site has an address, the next digest arrives, and no mailbox holds the first form
-		setDigestAddresses([to]);
+		// the control: once the manager has an address, the next digest arrives, and no mailbox holds the first form
+		setUserEmail(MANAGER, to);
 		holdAndRun('digest-second-control-form', reviewed, true, 'Joan');
 		digestSentTo(to).then(mail => {
 			expect(mail.text, 'form of the control').to.include(reviewed);
@@ -195,7 +263,7 @@ describe('Quarantine - 88 The review digest tells the addresses of a site that s
 		const to = recipient('q53-digest');
 		const marker = Date.now();
 		const title = `<b>Digest ${marker}</b> & "escaped"`;
-		setDigestAddresses([to]);
+		setUserEmail(MANAGER, to);
 
 		holdAndRun('digest-escaped-form', title, true, 'Kay');
 
@@ -205,19 +273,38 @@ describe('Quarantine - 88 The review digest tells the addresses of a site that s
 		});
 	});
 
-	it('Q54: the site settings refuse a value that is not an e-mail address and keep the list as it was', () => {
-		const kept = recipient('q54-digest');
-		setDigestAddresses([kept]);
+	it('Q54: each manager gets the digest alone, and no one else gets it', () => {
+		const direct = recipient('q54-manager');
+		const member = recipient('q54-member');
+		const optedOut = recipient('q54-opted-out');
+		const editor = recipient('q54-editor');
+		const title = uniqueTitle('Digest recipients form');
+		setUserEmail(MANAGER, direct);
+		createUserWithEmail(MEMBER, member);
+		createGroup(MANAGERS_GROUP, false, FORMIDABLE_TEST_SITE.key);
+		addUserToGroup(MEMBER, MANAGERS_GROUP, FORMIDABLE_TEST_SITE.key);
+		grantRoles(SITE_PATH, [QUARANTINE_MANAGER_ROLE], MANAGERS_GROUP, 'GROUP');
+		createUserWithEmail(OPTED_OUT, optedOut);
+		setUserProperty(OPTED_OUT, 'emailNotificationsDisabled', 'true');
+		grantRoles(SITE_PATH, [QUARANTINE_MANAGER_ROLE], OPTED_OUT, 'USER');
+		createUserWithEmail(EDITOR, editor);
+		grantRoles(SITE_PATH, ['editor'], EDITOR, 'USER');
+		publishAndWaitJobEnding(SITE_PATH);
 
-		quarantineGraphql<unknown>(SET_ADDRESSES, {path: SITE_PATH, addresses: [kept, 'not an address']})
-			.then(response => {
-				expect(response.body.errors ?? [], 'refusal of the save').to.have.length.greaterThan(0);
+		holdAndRun('digest-recipients-form', title, true, 'Lise');
+
+		for (const address of [direct, member]) {
+			digestSentTo(address).then(mail => {
+				expect(mail.text, 'form of the digest').to.include(title);
+				expect(mail.to, 'recipients of the To header').to.deep.eq([address]);
+				expect([...mail.cc, ...mail.bcc], 'recipients of the copies').to.deep.eq([]);
 			});
-
-		quarantineGraphql<AddressesAnswer>(READ_ADDRESSES, {path: SITE_PATH}).then(response => {
-			expect(response.body.errors ?? [], 'errors of the read').to.deep.eq([]);
-			expect(response.body.data?.jcr?.nodeByPath?.property?.values, 'addresses after the refused save')
-				.to.deep.eq([kept]);
+		}
+		// the control of the searches below: they would find the digest of the form, which went to two managers
+		cy.mailpitSearchEmails(`"${title}"`).then(found => {
+			expect(found.messages, 'mails that name the form').to.have.length(2);
 		});
+		noMailTo(optedOut, 'a manager who turned the e-mail notifications off');
+		noMailTo(editor, 'an editor with no role of the quarantine');
 	});
 });

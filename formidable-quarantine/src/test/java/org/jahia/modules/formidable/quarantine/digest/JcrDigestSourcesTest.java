@@ -1,13 +1,12 @@
 package org.jahia.modules.formidable.quarantine.digest;
 
 import org.jahia.modules.formidable.engine.api.FmdbMixin;
-import org.jahia.modules.formidable.quarantine.store.JcrQuarantineSites;
+import org.jahia.modules.formidable.quarantine.ops.Managers;
 import org.jahia.modules.formidable.quarantine.store.QuarantineTree;
 import org.jahia.services.content.JCRCallback;
 import org.jahia.services.content.JCRNodeWrapper;
 import org.jahia.services.content.JCRPropertyWrapper;
 import org.jahia.services.content.JCRSessionWrapper;
-import org.jahia.services.content.JCRValueWrapper;
 import org.jahia.services.content.decorator.JCRSiteNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,18 +14,24 @@ import org.junit.jupiter.api.Test;
 import javax.jcr.ItemNotFoundException;
 import javax.jcr.RepositoryException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** The site and its addresses, and the title of a form, as the digest reads them. */
+/** The site, the addresses of its managers, and the title of a form, as the digest reads them. */
 class JcrDigestSourcesTest {
 
     private static final String SITE = "digitall";
+    private static final String SITE_PATH = "/sites/" + SITE;
+    private static final String GRANT = "GRANT";
     private static final String FORM = "6a1f0c3e-0000-4000-8000-000000000001";
     private static final String TITLE = "jcr:title";
     private static final String FORM_PATH = "/sites/" + SITE + "/home/contact";
@@ -36,6 +41,10 @@ class JcrDigestSourcesTest {
     private JCRSessionWrapper sessionWithNoLanguage;
     private JCRSiteNode siteNode;
     private final List<String> opened = new ArrayList<>();
+    /** The address of each user that the digest may mail: a locked or silent user has none. */
+    private final Map<String, String> users = new HashMap<>();
+    /** The addresses of the members of each group that the digest may mail. */
+    private final Map<String, List<String>> groups = new HashMap<>();
     private JcrDigestSources sources;
 
     @BeforeEach
@@ -54,26 +63,35 @@ class JcrDigestSourcesTest {
             JCRSiteNode siteByKey(String siteKey, JCRSessionWrapper read) {
                 return SITE.equals(siteKey) ? siteNode : null;
             }
+
+            @Override
+            Optional<String> userAddress(String name, String siteKey) {
+                assertEquals(SITE, siteKey);
+                return Optional.ofNullable(users.get(name));
+            }
+
+            @Override
+            List<String> memberAddresses(String siteKey, String name) {
+                assertEquals(SITE, siteKey);
+                return groups.getOrDefault(name, List.of());
+            }
         };
     }
 
-    private static JCRValueWrapper value(String text) throws RepositoryException {
-        JCRValueWrapper value = mock(JCRValueWrapper.class);
-        when(value.getString()).thenReturn(text);
-        return value;
+    /** The entries of a principal, nearest first: a typed list, as one array would spread into its strings. */
+    private static List<String[]> entries(String[]... entries) {
+        return List.of(entries);
     }
 
-    private static <N extends JCRNodeWrapper> N withAddresses(N site, String... addresses) throws RepositoryException {
-        JCRPropertyWrapper property = mock(JCRPropertyWrapper.class);
-        JCRValueWrapper[] values = new JCRValueWrapper[addresses.length];
-        for (int i = 0; i < addresses.length; i++) {
-            values[i] = value(addresses[i]);
-        }
-        when(property.getValues()).thenReturn(values);
-        when(site.isNodeType(JcrQuarantineSites.SITE_MIXIN)).thenReturn(true);
-        when(site.hasProperty(ReviewDigestSender.ADDRESSES)).thenReturn(true);
-        when(site.getProperty(ReviewDigestSender.ADDRESSES)).thenReturn(property);
-        return site;
+    /** One entry of the access control of a node: its path, its type and its role. */
+    private static String[] entry(String path, String type, String role) {
+        return new String[] {path, type, role};
+    }
+
+    /** The live site, whose access control holds the entries of each principal, nearest first. */
+    private void aLiveSite(Map<String, List<String[]>> acl) {
+        siteNode = mock(JCRSiteNode.class);
+        when(siteNode.getAclEntries()).thenReturn(acl);
     }
 
     private JCRNodeWrapper form(JCRSessionWrapper in, String path, boolean isForm, String title)
@@ -94,33 +112,79 @@ class JcrDigestSourcesTest {
 
     private void aSite(String title, String language) throws RepositoryException {
         when(sessionWithNoLanguage.nodeExists(QuarantineTree.sitePath(SITE))).thenReturn(true);
-        siteNode = withAddresses(mock(JCRSiteNode.class), "a@example.com");
+        siteNode = mock(JCRSiteNode.class);
         when(siteNode.getTitle()).thenReturn(title);
         when(siteNode.getDefaultLanguage()).thenReturn(language);
         when(siteNode.getServerName()).thenReturn("www.digitall.example");
     }
 
     @Test
-    void theAddressesAreEachValueOfTheSiteSettings() throws Exception {
-        JCRNodeWrapper site = withAddresses(mock(JCRNodeWrapper.class), "a@example.com", "b@example.com");
+    void theManagersAreTheUsersAndTheMembersOfTheGroupsThatHoldTheRoleOnTheLiveSite() throws Exception {
+        users.put("ada", "ada@example.com");
+        groups.put("reviewers", List.of("grace@example.com", "hedy@example.com"));
+        users.put("editor", "editor@example.com");
+        Map<String, List<String[]>> acl = new LinkedHashMap<>();
+        acl.put("u:ada", entries(entry(SITE_PATH, GRANT, Managers.ROLE)));
+        acl.put("g:reviewers", entries(entry(SITE_PATH, GRANT, Managers.ROLE)));
+        // another role of the site names no manager
+        acl.put("u:editor", entries(entry(SITE_PATH, GRANT, "editor")));
+        aLiveSite(acl);
 
-        assertEquals(List.of("a@example.com", "b@example.com"), JcrDigestSources.addresses(site));
+        assertEquals(List.of("ada@example.com", "grace@example.com", "hedy@example.com"),
+                sources.managerAddresses(SITE));
+        assertEquals(List.of("live null"), opened);
     }
 
     @Test
-    void aSiteWithoutTheSettingsHasNoAddress() throws Exception {
-        JCRNodeWrapper site = mock(JCRNodeWrapper.class);
+    void theNearestEntryForTheRoleDecidesSoADenialOnTheSiteCancelsAnInheritedGrant() {
+        Map<String, List<String[]>> acl = new LinkedHashMap<>();
+        acl.put("u:denied", entries(entry(SITE_PATH, "DENY", Managers.ROLE), entry("/sites", GRANT, Managers.ROLE)));
+        acl.put("u:inherited", entries(entry(SITE_PATH, GRANT, "editor"), entry("/sites", GRANT, Managers.ROLE)));
+        acl.put("u:external", entries(entry(SITE_PATH, "EXTERNAL", Managers.ROLE + "/x")));
 
-        assertEquals(List.of(), JcrDigestSources.addresses(site));
+        assertEquals(Set.of("u:inherited"), JcrDigestSources.holders(acl));
+        assertEquals(Set.of(), JcrDigestSources.holders(null));
     }
 
     @Test
-    void theSiteIsReadInTheDefaultWorkspaceWithItsTitleItsLanguageAndItsAddresses() throws Exception {
+    void aUserThatTheDigestMayNotMailAndAPrincipalThatIsGoneAddNoAddress() throws Exception {
+        users.put("kept", "kept@example.com");
+        Map<String, List<String[]>> acl = new LinkedHashMap<>();
+        for (String principal : List.of("u:locked", "u:kept", "g:gone", "x:other")) {
+            acl.put(principal, entries(entry(SITE_PATH, GRANT, Managers.ROLE)));
+        }
+        aLiveSite(acl);
+
+        assertEquals(List.of("kept@example.com"), sources.managerAddresses(SITE));
+    }
+
+    @Test
+    void aGroupOfImplicitMembersNamesNoOne() throws Exception {
+        users.put("ada", "ada@example.com");
+        for (String implicit : List.of("guest", "users", "site-users")) {
+            groups.put(implicit, List.of("someone@example.com"));
+        }
+        Map<String, List<String[]>> acl = new LinkedHashMap<>();
+        for (String principal : List.of("u:ada", "g:guest", "g:users", "g:site-users")) {
+            acl.put(principal, entries(entry(SITE_PATH, GRANT, Managers.ROLE)));
+        }
+        aLiveSite(acl);
+
+        assertEquals(List.of("ada@example.com"), sources.managerAddresses(SITE));
+    }
+
+    @Test
+    void aSiteThatIsNotLiveHasNoManager() throws Exception {
+        assertEquals(List.of(), sources.managerAddresses("other"));
+    }
+
+    @Test
+    void theSiteIsReadInTheDefaultWorkspaceWithItsTitleAndItsLanguage() throws Exception {
         aSite("Digitall", "fr");
 
         DigestSite site = sources.site(SITE).orElseThrow();
 
-        assertEquals(new DigestSite("Digitall", List.of("a@example.com"), Locale.FRENCH, "www.digitall.example"), site);
+        assertEquals(new DigestSite("Digitall", Locale.FRENCH, "www.digitall.example"), site);
         assertEquals(List.of("default null"), opened);
     }
 
