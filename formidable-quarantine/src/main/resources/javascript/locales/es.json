@@ -118,6 +118,8 @@
 			"fileSize": "Tamaño",
 			"bytesDeleted": "El contenido de este archivo se eliminó.",
 			"noChecks": "Ningún control ha respondido aún para este archivo.",
+			"noChecksListed": "El formulario no lista ningún control.",
+			"checkUnlisted": "Ya no está en la lista del formulario",
 			"checksNotListed": "La lista de controles del formulario no está disponible (el formulario se eliminó, o no se pudo leer la lista): solo se muestran los resultados registrados.",
 			"check": "Control",
 			"checksTable": "{{name}}: controles",

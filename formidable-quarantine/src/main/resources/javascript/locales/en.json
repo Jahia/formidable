@@ -118,6 +118,8 @@
 			"fileSize": "Size",
 			"bytesDeleted": "The bytes of this file were deleted.",
 			"noChecks": "No check has answered for this file yet.",
+			"noChecksListed": "The form lists no check.",
+			"checkUnlisted": "No longer in the list of the form",
 			"checksNotListed": "The list of checks of the form is not available (the form was deleted, or the list could not be read): only the recorded outcomes are shown.",
 			"check": "Check",
 			"checksTable": "{{name}}: checks",

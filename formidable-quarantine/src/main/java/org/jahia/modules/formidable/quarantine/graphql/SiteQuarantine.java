@@ -43,7 +43,8 @@ import java.util.function.Supplier;
  * it answered in one session, on the first field that needs them. An operation reads the records and the form of its
  * submission before it answers, so that a failure of that read says that the operation ran.
  *
- * <p>Any failure answers a GraphQL error with a fixed message; the log line names the site and the class of the
+ * <p>Any failure answers a GraphQL error with a fixed message, but the trace of the checks: its failure answers the
+ * recorded outcomes of each file with {@code checksListed} false. The log line names the site and the class of the
  * failure, or the path, never a value.</p>
  */
 final class SiteQuarantine {

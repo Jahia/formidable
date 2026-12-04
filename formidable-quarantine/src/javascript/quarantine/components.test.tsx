@@ -234,7 +234,7 @@ const SUBMISSION: HeldDetail = {
     attempts: 3,
     reason: 'CHECK_FAILED',
     files: [{item: 'item0', name: 'cv.pdf', mimeType: 'application/pdf', size: 1000, bytesPresent: true, checksListed: true,
-        checks: [{name: 'remoteCheck', status: 'RECORDED', verdict: 'FAILED', reasonCode: 'TIMEOUT'}]}],
+        checks: [{name: 'remoteCheck', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'FAILED', reasonCode: 'TIMEOUT'}]}],
     decision: {reason: 'CHECK_FAILED', item: 'item0', check: 'remoteCheck', at: '2026-11-26T10:01:00Z'},
     audit: [{operation: 'run', user: null, from: 'held', to: 'needsReview', at: '2026-11-26T10:01:00Z', item: null, reason: null},
         {operation: 'retry', user: 'quarManager', from: 'needsReview', to: 'held', at: '2026-11-26T10:02:00Z', item: null, reason: null}],

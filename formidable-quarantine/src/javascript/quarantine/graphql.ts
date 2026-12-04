@@ -66,6 +66,7 @@ const HELD_DETAIL = gql`
             checks {
                 name
                 status
+                type
                 verdict
                 reasonCode
             }
@@ -167,6 +168,8 @@ export interface ListData {
 export interface CheckOutcome {
     name: string;
     status: string;
+    /** Null for a check that the form no longer lists, or when the list is not available. */
+    type: string | null;
     verdict: string | null;
     reasonCode: string | null;
 }

@@ -15,9 +15,9 @@ const SUBMISSION: HeldDetail = {
     attempts: 1, reason: null,
     files: [
         {item: 'item0', name: 'cv.pdf', mimeType: 'application/pdf', size: 10, bytesPresent: true, checksListed: true,
-            checks: [{name: 'remoteCheck', status: 'RECORDED', verdict: 'PASS', reasonCode: null}]},
+            checks: [{name: 'remoteCheck', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'PASS', reasonCode: null}]},
         {item: 'item1', name: null, mimeType: null, size: null, bytesPresent: true, checksListed: true,
-            checks: [{name: 'remoteCheck', status: 'RECORDED', verdict: 'PASS', reasonCode: null}]}
+            checks: [{name: 'remoteCheck', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'PASS', reasonCode: null}]}
     ],
     decision: null, audit: [], publicValues: null, sensitiveFields: [], allowedOperations: [], fileAccess: 'NONE',
     canAccessFiles: false
@@ -58,9 +58,9 @@ describe('SubmissionDetail', () => {
 
     it('lists every check of the list, and says why a check has no verdict instead of showing one', () => {
         const submission: HeldDetail = {...SUBMISSION, files: [{...SUBMISSION.files[0], checks: [
-            {name: 'virusScan', status: 'NOT_APPLICABLE', verdict: null, reasonCode: null},
-            {name: 'allowedFiles', status: 'RECORDED', verdict: 'FAIL', reasonCode: 'allowList.extensionRefused'},
-            {name: 'sandbox', status: 'AFTER_STOP', verdict: null, reasonCode: null}
+            {name: 'virusScan', status: 'NOT_APPLICABLE', type: 'fmdbqnt:check', verdict: null, reasonCode: null},
+            {name: 'allowedFiles', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'FAIL', reasonCode: 'allowList.extensionRefused'},
+            {name: 'sandbox', status: 'AFTER_STOP', type: 'fmdbqnt:check', verdict: null, reasonCode: null}
         ]}]};
         const dom = domOf(render(submission));
 
@@ -78,6 +78,24 @@ describe('SubmissionDetail', () => {
         expect(domOf(render(SUBMISSION)).querySelector(NOT_LISTED)).toBeNull();
         const dom = domOf(render({...SUBMISSION, files: [{...SUBMISSION.files[0], checksListed: false}]}));
         expect(dom.querySelector(NOT_LISTED)?.textContent).toBe('quarantine.detail.checksNotListed');
+    });
+
+    it('marks a recorded check that the form no longer lists, but not when the whole list is not available', () => {
+        const UNLISTED = '[data-sel-role="quarantine-check-unlisted"]';
+        const removed = {name: 'oldScan', status: 'RECORDED', type: null, verdict: 'PASS', reasonCode: null};
+        const listed = {...SUBMISSION, files: [{...SUBMISSION.files[0], checks: [...SUBMISSION.files[0].checks, removed]}]};
+        expect(Array.from(domOf(render(listed)).querySelectorAll(UNLISTED)).map(note => note.textContent))
+            .toEqual(['quarantine.detail.checkUnlisted']);
+        const notListed = {...listed, files: [{...listed.files[0], checksListed: false}]};
+        expect(domOf(render(notListed)).querySelector(UNLISTED)).toBeNull();
+    });
+
+    it('says that the form lists no check, apart from a list that is not available', () => {
+        const NO_CHECKS = '[data-sel-role="quarantine-no-checks"]';
+        const empty = {...SUBMISSION, files: [{...SUBMISSION.files[0], checks: []}]};
+        expect(domOf(render(empty)).querySelector(NO_CHECKS)?.textContent).toBe('quarantine.detail.noChecksListed');
+        const notListed = {...empty, files: [{...empty.files[0], checksListed: false}]};
+        expect(domOf(render(notListed)).querySelector(NO_CHECKS)?.textContent).toBe('quarantine.detail.noChecks');
     });
 
     it('shows no Download button unless the API allows it for the submission', () => {

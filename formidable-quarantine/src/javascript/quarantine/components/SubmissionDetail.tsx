@@ -85,7 +85,21 @@ interface FileChecksProps {
 const FileChecks = ({file, name, downloadLabel, language, downloads}: FileChecksProps) => {
     const {t} = useTranslation('formidable-quarantine');
     const columns: DataTableColumn<CheckRow>[] = [
-        {key: 'name', label: t('quarantine.detail.check'), width: '34%'},
+        {
+            key: 'name',
+            label: t('quarantine.detail.check'),
+            width: '34%',
+            render: ({data}) => (
+                <>
+                    {data.name}
+                    {file.checksListed && data.type === null && (
+                        <Typography className="fmdbq-secondary" data-sel-role="quarantine-check-unlisted">
+                            {t('quarantine.detail.checkUnlisted')}
+                        </Typography>
+                    )}
+                </>
+            )
+        },
         {
             key: 'verdict',
             label: t('quarantine.detail.verdict'),
@@ -138,7 +152,11 @@ const FileChecks = ({file, name, downloadLabel, language, downloads}: FileChecks
                     {t('quarantine.detail.checksNotListed')}
                 </Typography>
             )}
-            {file.checks.length === 0 ? <Typography className="fmdbq-secondary">{t('quarantine.detail.noChecks')}</Typography> : (
+            {file.checks.length === 0 ? (
+                <Typography className="fmdbq-secondary" data-sel-role="quarantine-no-checks">
+                    {t(file.checksListed ? 'quarantine.detail.noChecksListed' : 'quarantine.detail.noChecks')}
+                </Typography>
+            ) : (
                 <DataTable
                     enableSorting={false}
                     enablePagination={false}

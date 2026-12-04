@@ -26,7 +26,7 @@ import java.util.Objects;
  * One held submission, for a manager of its site. The record comes with it; the outcomes, the decision, the audit and
  * the values are read when a query first selects one of them, for every submission of the request at once, with the
  * system session of the store, inside the site that the resolver checked. Each field that computes answers a failure
- * with the fixed message of {@link SiteQuarantine}.
+ * with the fixed message of {@link SiteQuarantine}, but the trace of the checks, as {@link SiteQuarantine} states.
  */
 @GraphQLName("FmdbqHeldSubmission")
 @GraphQLDescription("A held submission of the quarantine: its state, its files and their checks, and its audit")
