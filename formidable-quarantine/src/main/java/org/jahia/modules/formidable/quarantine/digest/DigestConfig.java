@@ -5,7 +5,7 @@ import org.osgi.service.metatype.annotations.ObjectClassDefinition;
 
 /** The settings of the review digest, PID {@value ReviewDigestSender#PID}. */
 @ObjectClassDefinition(name = "Formidable quarantine - review digest",
-        description = "The e-mail that tells the addresses of the site settings that submissions entered review.")
+        description = "The e-mail that tells each manager of a site that submissions entered review.")
 public @interface DigestConfig {
 
     @AttributeDefinition(description = "The http or https server in the link to the manager screen, such as "
