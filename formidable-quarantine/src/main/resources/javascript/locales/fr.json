@@ -36,6 +36,14 @@
 			"PENDING": "En attente",
 			"FAILED": "Erreur de contrôle"
 		},
+		"checkStatus": {
+			"NOT_APPLICABLE": "Ne s'applique pas à ce fichier",
+			"AFTER_STOP": "Non exécuté : un contrôle précédent n'a pas validé ce fichier",
+			"NOT_RUN": "Non exécuté : la soumission a été décidée avant ce contrôle",
+			"WAITING": "Pas encore exécuté",
+			"NO_QUALIFIER": "Non exécuté : aucun service ne traite ce type de contrôle",
+			"UNKNOWN": "Inconnu : le statut de ce contrôle ne peut pas être établi, le journal du serveur le nomme"
+		},
 		"reason": {
 			"CHECK_FAILED": "Contrôle en échec",
 			"INCONCLUSIVE": "Non concluant",
@@ -110,6 +118,9 @@
 			"fileSize": "Taille",
 			"bytesDeleted": "Le contenu de ce fichier a été supprimé.",
 			"noChecks": "Aucun contrôle n’a encore répondu pour ce fichier.",
+			"noChecksListed": "Le formulaire ne liste aucun contrôle.",
+			"checkUnlisted": "Ne figure plus dans la liste du formulaire",
+			"checksNotListed": "La liste des contrôles du formulaire n'est pas disponible (le formulaire a été supprimé, ou la liste n'a pas pu être lue) : seuls les résultats enregistrés sont affichés.",
 			"check": "Contrôle",
 			"checksTable": "{{name}} : contrôles",
 			"verdict": "Verdict",

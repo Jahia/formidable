@@ -1,6 +1,6 @@
 import {type ChangeEvent, useEffect, useRef, useState} from 'react';
 import clsx from 'clsx';
-import {fileKey, formatFileSize} from '~/utils/fileUtils';
+import {fileKey, fileMessagesOf, formatFileSize} from '~/utils/fileUtils';
 import {useTranslation} from "react-i18next";
 import type {FileTypes} from '~/utils/fileTypes.server';
 import {clearFieldError, showFieldError, updateDescribedBy} from '~/utils/validationUtils';
@@ -164,7 +164,7 @@ export default function FileInput(
 
 		const previousFiles = multiple && selectedFiles ? Array.from(selectedFiles) : [];
 		const selection = selectFiles(previousFiles, newFiles, limits);
-		const message = selectionMessage(selection, t, i18n.language);
+		const message = selectionMessage(selection, t, i18n.language, fileMessagesOf(input));
 		syncInputFiles(selection.kept);
 
 		if (!message) {

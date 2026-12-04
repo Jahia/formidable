@@ -233,8 +233,8 @@ const SUBMISSION: HeldDetail = {
     state: 'NEEDS_REVIEW',
     attempts: 3,
     reason: 'CHECK_FAILED',
-    files: [{item: 'item0', name: 'cv.pdf', mimeType: 'application/pdf', size: 1000, bytesPresent: true,
-        checks: [{name: 'remoteCheck', verdict: 'FAILED', reasonCode: 'TIMEOUT'}]}],
+    files: [{item: 'item0', name: 'cv.pdf', mimeType: 'application/pdf', size: 1000, bytesPresent: true, checksListed: true,
+        checks: [{name: 'remoteCheck', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'FAILED', reasonCode: 'TIMEOUT'}]}],
     decision: {reason: 'CHECK_FAILED', item: 'item0', check: 'remoteCheck', at: '2026-11-26T10:01:00Z'},
     audit: [{operation: 'run', user: null, from: 'held', to: 'needsReview', at: '2026-11-26T10:01:00Z', item: null, reason: null},
         {operation: 'retry', user: 'quarManager', from: 'needsReview', to: 'held', at: '2026-11-26T10:02:00Z', item: null, reason: null}],
@@ -948,6 +948,8 @@ describe('QuarantineApp', () => {
 
         it('closes the warning on Escape and leaves the detail open', async () => {
             const container = await openWarning();
+            // the Modal takes the focus a tick later: an Escape sent before that reaches the detail and closes it
+            await vi.waitFor(() => expect(dialog()?.contains(document.activeElement)).toBe(true));
             await act(async () => {
                 document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
             });

@@ -7,6 +7,7 @@ import org.jahia.modules.formidable.engine.api.SubmissionOrigin;
 import org.jahia.modules.formidable.engine.api.SubmittedFile;
 import org.jahia.modules.formidable.quarantine.check.AllowListQualifier;
 import org.jahia.modules.formidable.quarantine.chain.ChainCheck;
+import org.jahia.modules.formidable.quarantine.chain.CheckTrace;
 import org.jahia.modules.formidable.quarantine.chain.OutcomeKey;
 import org.jahia.modules.formidable.quarantine.chain.RecordedOutcome;
 import org.jahia.modules.formidable.quarantine.api.CheckSettings;
@@ -47,6 +48,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -1231,5 +1233,77 @@ class QuarantineRunTest {
         } catch (Exception e) {
             throw new AssertionError(e);
         }
+    }
+
+    private Map<String, List<CheckTrace.Status>> traceOf(Held held) throws Exception {
+        Map<String, List<CheckTrace.Status>> statuses = new LinkedHashMap<>();
+        run.trace(stores.heldRecord(held.path).orElseThrow(), stores.outcomes(held.path)).forEach((item, trace) ->
+                statuses.put(item, trace.stream().map(CheckTrace.Traced::status).toList()));
+        return statuses;
+    }
+
+    @Test
+    void theTraceNamesTheCheckAfterARefusalFromTheRecordedOutcomes() throws Exception {
+        lists.put(FORM, List.of(remote("remoteCheck"), remote("laterCheck")));
+        Held held = stores.hold(FORM, "VERDICT:FAIL\nOne");
+
+        runNow();
+
+        assertEquals(HeldStates.REJECTED, held.state);
+        assertEquals(Map.of("item0", List.of(CheckTrace.Status.RECORDED, CheckTrace.Status.AFTER_STOP)), traceOf(held));
+    }
+
+    @Test
+    void theTraceFindsTheOutcomeOfAMetadataCheckByTheNameAndTypeOfEachFile() throws Exception {
+        run.addQualifier(new AllowListQualifier());
+        Map<String, List<String>> allowed = Map.of("extensions", List.of("pdf"), "mimeTypes", List.of("application/pdf"));
+        lists.put(FORM, List.of(new CheckSettings(AllowListQualifier.NODE_TYPE, "allowList", OnInconclusive.REVIEW,
+                OnUnavailable.RETRY, allowed), remote("remoteCheck")));
+        Held held = stores.hold(FORM);
+        byte[] same = "%PDF-1.7 the same bytes".getBytes(StandardCharsets.UTF_8);
+        stores.addItem(held, "doc.pdf", "application/pdf", same);
+        stores.addItem(held, "doc.exe", "application/x-msdownload", same);
+
+        runNow();
+
+        assertEquals(HeldStates.REJECTED, held.state);
+        Map<String, List<CheckTrace.Status>> trace = traceOf(held);
+        assertEquals(CheckTrace.Status.RECORDED, trace.get("item0").get(0), "the PASS of the pdf");
+        assertEquals(CheckTrace.Status.RECORDED, trace.get("item1").get(0), "the FAIL of the exe, of the same bytes");
+    }
+
+    @Test
+    void aCheckWithNoOutcomeWaitsWhileTheSubmissionIsHeldOrCheckingAndIsNotRunOnceItLeavesThem() throws Exception {
+        Held held = stores.hold(FORM, "VERDICT:PASS\nOne");
+        Map<String, CheckTrace.Status> byState = new LinkedHashMap<>();
+        for (String state : HeldStates.ALL) {
+            held.state = state;
+            byState.put(state, traceOf(held).get("item0").get(0));
+        }
+
+        assertEquals(Map.of(HeldStates.HELD, CheckTrace.Status.WAITING, HeldStates.CHECKING, CheckTrace.Status.WAITING,
+                HeldStates.RELEASING, CheckTrace.Status.NOT_RUN, HeldStates.COMPLETED, CheckTrace.Status.NOT_RUN,
+                HeldStates.REJECTED, CheckTrace.Status.NOT_RUN, HeldStates.NEEDS_REVIEW, CheckTrace.Status.NOT_RUN),
+                byState);
+    }
+
+    @Test
+    void aRetriedSubmissionWaitsForItsChecksAlthoughItKeepsItsDecision() throws Exception {
+        Held held = stores.hold(FORM, "INCONCLUSIVE\nOne");
+        runNow();
+        assertEquals(HeldStates.NEEDS_REVIEW, held.state);
+
+        stores.restartChecks(held.path, HeldStates.NEEDS_REVIEW, HeldStates.HELD);
+
+        assertNotNull(held.decision, "the retry keeps the decision");
+        assertEquals(Map.of("item0", List.of(CheckTrace.Status.WAITING)), traceOf(held));
+    }
+
+    @Test
+    void theTraceOfASubmissionWhoseFormIsGoneIsEmpty() throws Exception {
+        Held held = stores.hold(FORM, "VERDICT:PASS\nOne");
+        gone.add(FORM);
+
+        assertEquals(Map.of(), traceOf(held));
     }
 }

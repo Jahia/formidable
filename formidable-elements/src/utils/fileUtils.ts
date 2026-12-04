@@ -56,3 +56,27 @@ export const formatByteLimit = (bytes: number, locale: string): string => {
 	}
 };
 
+export interface FileMessages {
+	fileTooLarge?: string;
+	tooManyFiles?: string;
+}
+
+// blank is none: the field never shows an empty error
+const authored = (value: string | undefined): string | undefined => value?.trim() || undefined;
+
+export const fileMessagesOf = (input: HTMLElement): FileMessages => ({
+	fileTooLarge: authored(input.dataset.fmdbMsgFileTooLarge),
+	tooManyFiles: authored(input.dataset.fmdbMsgTooManyFiles),
+});
+
+const PLACEHOLDER = /\{\{\s*(\w+)\s*\}\}/g;
+
+/** An unknown placeholder stays as typed. The result is text, never HTML. */
+export const fillPlaceholders = (template: string, values: Record<string, string | number>): string =>
+	template.replaceAll(PLACEHOLDER, (match, key: string) => (Object.hasOwn(values, key) ? String(values[key]) : match));
+
+// a text with no {{name}} gets the name in front, so that each refused file stays named
+export const fileTooLargeLine = (template: string, name: string, limit: string): string => {
+	const line = fillPlaceholders(template, {name, limit});
+	return /\{\{\s*name\s*\}\}/.test(template) ? line : `"${name}": ${line}`;
+};
