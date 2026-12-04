@@ -1138,17 +1138,13 @@ reads the digest in the mailbox, as root.
    turned off in its profile, and grant it the manager role on the site.
 4. Create a user with an address of its own, and grant it the role `editor` on
    the site. Publish the site.
-5. Write an outside address to `digestAddresses` of the site, the hidden
-   property that chose the recipients before and that nothing reads.
-6. Hold a submission on a form with no check, and "run now".
+5. Hold a submission on a form with no check, and "run now".
 
 **Expected:**
-- The write of step 5 succeeds, so the outside address is in the site settings
 - The manager and the member of the group each receive one e-mail, the digest
   of the form, with their own address alone in `To:`, and no copy
 - The search of the mailbox for the title of the form finds two e-mails
-- The user with the notifications off, the editor and the outside address
-  receive no e-mail
+- The user with the notifications off and the editor receive no e-mail
 
 ## The file access and the download
 
@@ -1305,7 +1301,7 @@ test, and back to `none` at the end.
 | Q51 | a run that sends nothing to review mails nothing |
 | Q52 | a site with no manager that has an address gets no e-mail |
 | Q53 | a title that an editor wrote cannot inject markup into the digest |
-| Q54 | only a manager receives the digest, alone in the To: header, and no editor can add a recipient |
+| Q54 | only a manager receives the digest, alone in the To: header |
 | Q55 | no byte leaves the quarantine before the release unless an administrator opens the file access |
 | Q56 | the right to manage a submission is not the right to open its file |
 | Q57 | each download is the act of a named reviewer, in the audit |

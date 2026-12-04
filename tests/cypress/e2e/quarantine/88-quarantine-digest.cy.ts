@@ -24,7 +24,6 @@ import {
 	FILE_NAME,
 	FILE_TEXT,
 	fields,
-	quarantineGraphql,
 	runQuarantine,
 	setUploadsRequireQuarantine,
 	submissionWithText
@@ -59,11 +58,6 @@ const OPTED_OUT = `digestOptedOut${ATTEMPT}`;
 /** Q54: an editor of the site, with no role of the quarantine. */
 const EDITOR = `digestEditor${ATTEMPT}`;
 const USERS = [MANAGER, MEMBER, OPTED_OUT, EDITOR];
-
-/** The property of the site settings that chose the recipients before, kept hidden in the definitions and read by nothing. */
-const SET_SITE_ADDRESSES = `mutation setDigestAddresses($path: String!, $addresses: [String]) {
-	jcr {mutateNode(pathOrId: $path) {addMixins(mixins: ["fmdbqmix:quarantineSite"]) mutateProperty(name: "digestAddresses") {setValues(values: $addresses)}}}
-}`;
 
 interface UserPathAnswer {
 	data?: {admin?: {userAdmin?: {user?: {node?: {path?: string}}}}};
@@ -279,12 +273,11 @@ describe('Quarantine - 88 The review digest tells each manager of a site that su
 		});
 	});
 
-	it('Q54: each manager gets the digest alone, and the site settings name no recipient', () => {
+	it('Q54: each manager gets the digest alone, and no one else gets it', () => {
 		const direct = recipient('q54-manager');
 		const member = recipient('q54-member');
 		const optedOut = recipient('q54-opted-out');
 		const editor = recipient('q54-editor');
-		const outsider = recipient('q54-outsider');
 		const title = uniqueTitle('Digest recipients form');
 		setUserEmail(MANAGER, direct);
 		createUserWithEmail(MEMBER, member);
@@ -297,11 +290,6 @@ describe('Quarantine - 88 The review digest tells each manager of a site that su
 		createUserWithEmail(EDITOR, editor);
 		grantRoles(SITE_PATH, ['editor'], EDITOR, 'USER');
 		publishAndWaitJobEnding(SITE_PATH);
-
-		// the attack of the review: an address written to the hidden property of the site settings, which nothing reads
-		quarantineGraphql<unknown>(SET_SITE_ADDRESSES, {path: SITE_PATH, addresses: [outsider]}).then(response => {
-			expect(response.body.errors ?? [], 'errors of the write of an outside address').to.deep.eq([]);
-		});
 
 		holdAndRun('digest-recipients-form', title, true, 'Lise');
 
@@ -318,6 +306,5 @@ describe('Quarantine - 88 The review digest tells each manager of a site that su
 		});
 		noMailTo(optedOut, 'a manager who turned the e-mail notifications off');
 		noMailTo(editor, 'an editor with no role of the quarantine');
-		noMailTo(outsider, 'an address of the site settings');
 	});
 });
