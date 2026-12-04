@@ -229,6 +229,8 @@ The list is the whole of what a file field may accept:
   and a field with types keeps its own. Any file includes HTML pages and SVG images: the results screens never
   open them as a page, but a file's own address opened in a browser displays it on the Jahia origin — list the types
   your forms need rather than `*/*` when you can;
+- `image/*` accepts SVG images too, and an SVG image can carry a script, displayed on the Jahia origin in the same
+  way. To accept photos, list `jpg`, `png`, `gif` and `webp` rather than `image/*`;
 - an empty list accepts no file at all: every file field refuses every file, and the engine says so when it reads
   the file, giving `*/*` as the way to accept any file.
 

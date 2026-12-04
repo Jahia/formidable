@@ -1,4 +1,4 @@
-import {createSite, createUser, deleteSite, deleteUser, enableModule, grantRoles, publishAndWaitJobEnding} from '@jahia/cypress';
+import {createSite, createUser, deleteSite, deleteUser, enableModule, grantRoles, publishAndWaitJobEnding, revokeRoles} from '@jahia/cypress';
 import {FORMIDABLE_MODULE_IDS, GRAPHQL_PATH} from '../../support/constants';
 import {
 	FORMIDABLE_TEST_SITE,
@@ -34,12 +34,13 @@ const SITE_B = 'FormidableQuarantineSiteB';
 const SITE_PATH_A = `/sites/${SITE_A}`;
 const NO_SUCH_SITE = 'FormidableNoSuchSite';
 
-/** The users of the spec: the manager holds the site role on site A alone; the editor and the site administrator of A do not hold it. */
+/** The users of the spec: the manager holds the site role on site A alone; the editor and the site administrator of A do not hold it; the late manager holds it only during Q65. */
 const PASSWORD = 'Quarantine-GraphQL-90';
 const MANAGER = 'quarGqlManager';
 const EDITOR = 'quarGqlEditor';
 const SITE_ADMIN = 'quarGqlSiteAdmin';
-const USERS = [MANAGER, EDITOR, SITE_ADMIN];
+const LATE_MANAGER = 'quarGqlLateManager';
+const USERS = [MANAGER, EDITOR, SITE_ADMIN, LATE_MANAGER];
 
 const asUser = (name: string): void => {
 	cy.logout();
@@ -84,7 +85,7 @@ const readSubmission = (siteKey: string, id: string): Cypress.Chainable<Cypress.
 
 /**
  * The GraphQL API of formidable-quarantine and the permission of a manager per site (tests/scenarios/quarantine.md,
- * Q32 to Q37). The query and the mutation formidableQuarantine(siteKey) check the permission formidableQuarantineManage
+ * Q32 to Q37 and Q65). The query and the mutation formidableQuarantine(siteKey) check the permission formidableQuarantineManage
  * on the live site node first: a user who does not hold it gets null, the answer of a site that does not exist. Every read
  * and every operation stays below the quarantine root of that site, so an identifier of site B names nothing in the
  * quarantine of site A. Each operation writes the audit record with the name of the user of the request.
@@ -115,7 +116,7 @@ describe('Quarantine - 90 The GraphQL API answers the managers of a site alone',
 		grantRoles(SITE_PATH_A, [QUARANTINE_MANAGER_ROLE], MANAGER, 'USER');
 		grantRoles(SITE_PATH_A, ['editor'], EDITOR, 'USER');
 		grantRoles(SITE_PATH_A, ['site-administrator'], SITE_ADMIN, 'USER');
-		// the API checks the permission on the live site node: the grants apply once the site is published
+		// the API checks the permission on the live site node, which exists once the site is published; a grant applies from the next login
 		publishAndWaitJobEnding(SITE_PATH_A);
 
 		// site A: two inconclusive files, which the run sends to review
@@ -321,5 +322,21 @@ describe('Quarantine - 90 The GraphQL API answers the managers of a site alone',
 			expect(page?.offset, 'offset applied').to.eq(0);
 			expect(page?.items.length, 'items').to.eq(page?.totalCount);
 		});
+	});
+
+	it('Q65: a grant and a removal of the manager role apply at the next login, with no new publication of the site', () => {
+		asUser(LATE_MANAGER);
+		quarantineIsVisible(SITE_A).should('eq', false);
+
+		asRoot();
+		grantRoles(SITE_PATH_A, [QUARANTINE_MANAGER_ROLE], LATE_MANAGER, 'USER');
+		asUser(LATE_MANAGER);
+		quarantineIsVisible(SITE_A).should('eq', true);
+
+		asRoot();
+		revokeRoles(SITE_PATH_A, [QUARANTINE_MANAGER_ROLE], LATE_MANAGER, 'USER');
+		asUser(LATE_MANAGER);
+		quarantineIsVisible(SITE_A).should('eq', false);
+		asRoot();
 	});
 });
