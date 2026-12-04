@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 
 /**
  * The {@link HeldQueries} of the module: JCR-SQL2 queries on {@code fmdbq:heldSubmission} below the quarantine root
@@ -36,8 +35,6 @@ public class JcrHeldQueries implements HeldQueries {
 
     static final String FORM_VARIABLE = "form";
     static final String STATE_VARIABLE = "state";
-    /** The characters of a path of a quarantine root: no quote, no bracket, nothing that ends the literal. */
-    private static final Pattern ROOT_PATH = Pattern.compile("/sites/[A-Za-z0-9_-]{1,64}/" + QuarantineTree.ROOT_NAME);
 
     /** Runs a statement with its bound values: the seam a unit test replaces. */
     interface Runner {
@@ -104,11 +101,10 @@ public class JcrHeldQueries implements HeldQueries {
 
     /** The path of the root of the site, refused when it could end the literal of a statement. */
     private static String checkedRoot(String siteKey) {
-        String root = QuarantineTree.rootPath(siteKey);
-        if (!ROOT_PATH.matcher(root).matches()) {
+        if (!HeldIds.isSiteKey(siteKey)) {
             throw new IllegalArgumentException("Not a site key");
         }
-        return root;
+        return QuarantineTree.rootPath(siteKey);
     }
 
     /**

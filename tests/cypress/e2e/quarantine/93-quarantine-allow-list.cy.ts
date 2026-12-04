@@ -1,7 +1,9 @@
 import {enableModule} from '@jahia/cypress';
+import {CONTENT_PATH} from '../../support/constants';
 import {
 	FORMIDABLE_TEST_SITE,
 	QUARANTINE_MODULE_ID,
+	createFormNode,
 	createPublishedLiveFormPage,
 	getAllowListCheckNode,
 	getSaveToJcrActionNode
@@ -12,6 +14,7 @@ import {
 	FILE_TEXT,
 	HeldSubmissionRecord,
 	fields,
+	quarantineGraphql,
 	readHeldSubmissions,
 	runQuarantine,
 	setUploadsRequireQuarantine,
@@ -59,6 +62,21 @@ const holdAndRun = (formName: string, extensions: string[], mimeTypes: string[],
 		return theHeldSubmission(formId);
 	});
 
+const ALONE_WARNING = 'Passes a file only when both its extension and its MIME type are on the lists, and rejects the submission otherwise. '
+	+ 'It reads the name and the type of the file, never its content: an allowed file is not scanned. Put a scanner after this check.';
+
+type EditFormAnswer = {forms: {editForm: {sections: Array<{fieldSets: Array<{name: string; description: string | null}>}>}}};
+
+const editorDescriptionOf = (path: string, fieldSetName: string): Cypress.Chainable<string | null | undefined> =>
+	quarantineGraphql<EditFormAnswer>(
+		'query($path: String!) { forms { editForm(uuidOrPath: $path, uiLocale: "en", locale: "en") { sections { fieldSets { name description } } } } }',
+		{path}
+	).then(response => {
+		expect(response.body.errors, 'errors of the query').to.equal(undefined);
+		const fieldSets = (response.body.data?.forms.editForm.sections ?? []).flatMap(section => section.fieldSets);
+		return fieldSets.find(fieldSet => fieldSet.name === fieldSetName)?.description;
+	});
+
 /**
  * The allow-list check of formidable-quarantine (fmdbq:allowListCheck), alone in the "Checks" list of a form, on a
  * site with the module. The check reads the name and the MIME type of the file, never a byte: an allowed type is
@@ -100,5 +118,14 @@ describe('Quarantine - 93 The allow-list check releases an allowed type and reje
 			expect(held.checks.map(check => [check.check, check.outcome, check.reason]), 'outcomes')
 				.to.deep.equal([['allowList', 'FAIL', 'allowList.mimeTypeRefused']]);
 		});
+	});
+
+	it('warns the author in Content Editor that the check alone scans nothing', () => {
+		createFormNode('allow-list-editor-form', 'Allow-list editor form', fields(), {
+			qualifiers: [getAllowListCheckNode(TEXT_FILE.extensions, TEXT_FILE.mimeTypes)],
+			deferredActions: [getSaveToJcrActionNode()]
+		});
+		editorDescriptionOf(`${CONTENT_PATH}/allow-list-editor-form/qualifiers/allowList`, 'fmdbq:allowListCheck')
+			.should('eq', ALONE_WARNING);
 	});
 });
