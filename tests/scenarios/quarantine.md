@@ -20,7 +20,7 @@ Specs:
 - `tests/cypress/e2e/quarantine/87-quarantine-file-access.cy.ts` covers Q55 to
   Q62: the file access and the download of a held file.
 - `tests/cypress/e2e/quarantine/88-quarantine-digest.cy.ts` covers Q50 to Q54:
-  the review digest and its address list.
+  the review digest and its recipients.
 - `tests/cypress/e2e/quarantine/89-quarantine-ui.cy.ts` covers Q45 to Q48:
   the manager screen in jContent.
 - `tests/cypress/e2e/quarantine/90-quarantine-graphql.cy.ts` covers Q32 to
@@ -1128,15 +1128,16 @@ test site.
 ## The review digest
 
 Spec `88-quarantine-digest.cy.ts`. The spec enables the quarantine test module
-on the site, and sets the addresses of the digest in the site settings
-(`digestAddresses` of `fmdbqmix:quarantineSite`) to an address of its own for
-each test. A form with no check sends its submission to review at the run. The
-spec reads the digest in the mailbox, as root.
+on the site, creates a user, the manager, grants it the site role
+`formidable-quarantine-manager` on the site, and publishes the site. Each test
+sets the e-mail address in the profile of the manager to a new address of its
+own. A form with no check sends its submission to review at the run. The spec
+reads the digest in the mailbox, as root.
 
 ### Q50 — A run that sends a submission to review mails one digest
 
 **Steps:**
-1. Set the addresses of the digest to a new address.
+1. Set the address of the manager to a new address.
 2. Create and publish a form with the switch on, no check, and Save to JCR in
    "Actions after release".
 3. Submit the form as a guest, with a value and a text file.
@@ -1152,7 +1153,7 @@ spec reads the digest in the mailbox, as root.
 ### Q51 — A run that sends no submission to review mails nothing
 
 **Steps:**
-1. Set the addresses of the digest to a new address.
+1. Set the address of the manager to a new address.
 2. Hold a submission on a form whose allow-list check passes the file, and
    "run now": it is released.
 3. Hold a submission on a form with no check, and "run now": it goes to review.
@@ -1161,12 +1162,12 @@ spec reads the digest in the mailbox, as root.
 - The address receives one e-mail, the digest of the second run
 - That e-mail does not name the form of the released submission
 
-### Q52 — A site with no address gets no digest
+### Q52 — A site with no manager that has an address gets no digest
 
 **Steps:**
-1. Remove the addresses of the digest.
+1. Remove the address of the manager.
 2. Hold a submission on a form with no check, and "run now": it goes to review.
-3. Set the addresses of the digest to a new address, then hold and run a second
+3. Set the address of the manager to a new address, then hold and run a second
    form the same way.
 
 **Expected:**
@@ -1176,22 +1177,30 @@ spec reads the digest in the mailbox, as root.
 ### Q53 — The digest escapes the title of a form
 
 **Steps:**
-1. Set the addresses of the digest to a new address.
+1. Set the address of the manager to a new address.
 2. Hold a submission on a form with no check whose title holds HTML markup, a
    `&` and a `"`, and "run now".
 
 **Expected:**
 - The HTML body of the digest holds the title escaped, and never its markup
 
-### Q54 — The site settings refuse a value that is not an e-mail address
+### Q54 — Each manager gets the digest alone, and no one else gets it
 
 **Steps:**
-1. Set the addresses of the digest to a new address.
-2. Save the addresses again with that address and the value `not an address`.
+1. Set the address of the manager to a new address.
+2. Create a user with an address of its own, add it to a new group of the site,
+   and grant the group the manager role on the site.
+3. Create a user with an address of its own and the e-mail notifications
+   turned off in its profile, and grant it the manager role on the site.
+4. Create a user with an address of its own, and grant it the role `editor` on
+   the site. Publish the site.
+5. Hold a submission on a form with no check, and "run now".
 
 **Expected:**
-- The save is refused with an error
-- The addresses of the digest are still the one new address
+- The manager and the member of the group each receive one e-mail, the digest
+  of the form, with their own address alone in `To:`, and no copy
+- The search of the mailbox for the title of the form finds two e-mails
+- The user with the notifications off and the editor receive no e-mail
 
 ## The file access and the download
 
@@ -1344,11 +1353,11 @@ test, and back to `none` at the end.
 | Q47 | a release or a reject never runs by accident from the keyboard |
 | Q48 | a manager sees which fields of a submission are sensitive |
 | Q49 | a held submission is checked on schedule, with no request of a user |
-| Q50 | the addresses of a site learn that submissions wait for review, and the e-mail carries nothing that the submitter sent |
+| Q50 | the managers of a site learn that submissions wait for review, and the e-mail carries nothing that the submitter sent |
 | Q51 | a run that sends nothing to review mails nothing |
-| Q52 | a site with no address gets no e-mail |
+| Q52 | a site with no manager that has an address gets no e-mail |
 | Q53 | a title that an editor wrote cannot inject markup into the digest |
-| Q54 | no value that is not an e-mail address enters the address list of the digest |
+| Q54 | only a manager receives the digest, alone in the To: header |
 | Q55 | no byte leaves the quarantine before the release unless an administrator opens the file access |
 | Q56 | the right to manage a submission is not the right to open its file |
 | Q57 | each download is the act of a named reviewer, in the audit |

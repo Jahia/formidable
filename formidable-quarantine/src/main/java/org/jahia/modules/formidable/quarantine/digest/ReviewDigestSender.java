@@ -26,6 +26,7 @@ import java.net.URISyntaxException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,12 +37,13 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
- * The review digest of the module, sent with the mail service of Jahia. After a pass of the run of a site, it sends one
- * e-mail to the addresses of the site settings when at least one submission of the pass entered {@code needsReview}:
- * the site, the count, and for each submission, up to the cap, the title of the form, the time of intake and the
- * reason code, with a link to the manager screen of the site when a server is known. It never writes a value, a file
- * name or a field of a submission. A site with no address, and a mail service that is missing or off, get no e-mail; the second is logged
- * once at INFO until an e-mail goes out again. A failure to read or to send is logged, and never reaches the run.
+ * The review digest of the module, sent with the mail service of Jahia. After a pass of the run of a site, it sends the
+ * digest to each manager of the site when at least one submission of the pass entered {@code needsReview}: one e-mail
+ * per address, so that no recipient reads another. It holds the site, the count, and for each submission, up to the
+ * cap, the title of the form, the time of intake and the reason code, with a link to the manager screen of the site
+ * when a server is known. It never writes a value, a file name or a field of a submission. A site with no manager that
+ * has an address, and a mail service that is missing or off, get no e-mail; the second is logged once at INFO until an
+ * e-mail goes out again. A failure to read or to send is logged, and never reaches the run.
  */
 @Component(service = ReviewDigest.class, configurationPid = ReviewDigestSender.PID, immediate = true)
 @Designate(ocd = DigestConfig.class)
@@ -49,8 +51,6 @@ public class ReviewDigestSender implements ReviewDigest {
 
     /** The PID of the configuration of the digest. */
     public static final String PID = "org.jahia.modules.formidable.quarantine.digest";
-    /** The property of {@code fmdbqmix:quarantineSite} that holds the addresses of the digest. */
-    public static final String ADDRESSES = "digestAddresses";
     static final int DEFAULT_MAX_ENTRIES = 50;
     /** A dot-separated part of the local part of an address. */
     private static final Pattern LOCAL_LABEL = Pattern.compile("[A-Za-z0-9_%+-]+");
@@ -176,9 +176,9 @@ public class ReviewDigestSender implements ReviewDigest {
             return;
         }
         DigestSite site = found.get();
-        List<String> to = addresses(siteKey, site);
+        List<String> to = addresses(siteKey, sources.managerAddresses(siteKey));
         if (to.isEmpty()) {
-            log.debug("Review digest of site {}: no address in the site settings, no e-mail", siteKey);
+            log.info("Review digest of site {}: no manager of the site has an e-mail address, no e-mail", siteKey);
             return;
         }
         MailService mail = mailService.get();
@@ -195,17 +195,46 @@ public class ReviewDigestSender implements ReviewDigest {
             entries.add(entry(siteKey, site.language(), one, titles));
         }
         DigestMail digest = DigestMail.write(site, entries, entered.size(), link(siteKey, site), texts);
+        int queued = sendToEach(siteKey, mail, to, digest);
+        if (queued > 0) {
+            mailOffLogged.set(false);
+        }
+        if (log.isInfoEnabled()) {
+            log.info("Review digest of site {}: {} submissions entered review, e-mail queued for {} of {} managers",
+                    siteKey, entered.size(), queued, to.size());
+        }
+    }
+
+    /** The digest to each address, one e-mail each, and how many the mail service took. */
+    private int sendToEach(String siteKey, MailService mail, List<String> to, DigestMail digest) {
+        String from = mail.defaultSender();
+        int queued = 0;
+        for (String address : to) {
+            if (sendTo(siteKey, mail, from, address, digest)) {
+                queued++;
+            }
+        }
+        return queued;
+    }
+
+    /** One e-mail of the digest, to the address alone. A failure is logged, and the next address still gets its own. */
+    private boolean sendTo(String siteKey, MailService mail, String from, String address, DigestMail digest) {
         MailMessage message = new MailMessage();
-        message.setTo(String.join(",", to));
-        message.setFrom(mail.defaultSender());
+        message.setTo(address);
+        message.setFrom(from);
         message.setSubject(digest.subject());
         message.setTextBody(digest.text());
         message.setHtmlBody(digest.html());
-        mail.sendMessage(message);
-        mailOffLogged.set(false);
-        if (log.isInfoEnabled()) {
-            log.info("Review digest of site {}: {} submissions entered review, e-mail queued for {} addresses",
-                    siteKey, entered.size(), to.size());
+        try {
+            mail.sendMessage(message);
+            return true;
+        } catch (RuntimeException e) {
+            // the class alone: the message of the mail service may quote the address
+            if (log.isWarnEnabled()) {
+                log.warn("Review digest of site {}: the e-mail to a manager failed with {}", siteKey,
+                        e.getClass().getName());
+            }
+            return false;
         }
     }
 
@@ -218,30 +247,33 @@ public class ReviewDigestSender implements ReviewDigest {
                 && !RunReport.Processed.MOVED.equals(processed.error());
     }
 
-    /** The addresses of the site that are addresses: another value is left out and logged, never quoted. */
-    List<String> addresses(String siteKey, DigestSite site) {
-        List<String> valid = new ArrayList<>();
+    /**
+     * The addresses of the managers that are addresses, each once whatever its case: another value is left out and
+     * logged, never quoted.
+     */
+    List<String> addresses(String siteKey, List<String> managers) {
+        Map<String, String> valid = new LinkedHashMap<>();
         int refused = 0;
-        for (String address : site.addresses()) {
-            String trimmed = address.trim();
+        for (String address : managers) {
+            String trimmed = address == null ? "" : address.trim();
             if (isAddress(trimmed)) {
-                valid.add(trimmed);
+                valid.putIfAbsent(trimmed.toLowerCase(Locale.ROOT), trimmed);
             } else {
                 refused++;
             }
         }
         if (refused > 0) {
-            log.warn("Review digest of site {}: {} values of {} are not e-mail addresses, left out", siteKey, refused,
-                    ADDRESSES);
+            log.warn("Review digest of site {}: the e-mail addresses of {} managers are not addresses, left out",
+                    siteKey, refused);
         }
-        return valid;
+        return new ArrayList<>(valid.values());
     }
 
     /**
-     * An address of the site settings: the constraint of {@link #ADDRESSES} in the CND, applied again at send, and
-     * stricter on the dots of the local part, which the strict parse of the mail service refuses at the start, at the
-     * end or doubled. One {@code @}; a local part of non-empty dot-separated parts; a domain of at least two non-empty
-     * labels, the last one of 2 to 63 letters.
+     * An address that the digest sends to, which a user wrote in a profile, so it is checked at send. Stricter than the
+     * user editor on the dots of the local part, which the strict parse of the mail service refuses at the start, at
+     * the end or doubled. One {@code @}; a local part of non-empty dot-separated parts; a domain of at least two
+     * non-empty labels, the last one of 2 to 63 letters.
      */
     static boolean isAddress(String value) {
         int at = value.indexOf('@');

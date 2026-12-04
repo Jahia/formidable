@@ -137,14 +137,11 @@
 
 // The settings of a site that has the module, in its site settings. retentionDays lowers the retention of the
 // rejected held submissions of the site, in days: a value above the setting of the platform is ignored.
-// digestAddresses receives the review digest, one e-mail after a run that moved submissions of the site to review;
-// empty sends none. The sender applies the constraint again, stricter on the dots of the local part.
 // fileAccess lowers the file access of the platform for the site: none, or download; empty inherits. A value above the
 // platform is ignored (FileAccess.effective).
 [fmdbqmix:quarantineSite] mixin
  extends = jnt:virtualsite
  - retentionDays (long) indexed=no
- - digestAddresses (string) multiple indexed=no < '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z]{2,63}'
  - fileAccess (string, choicelist[resourceBundle]) indexed=no < 'none', 'download'
 
 // --- The policy of a form (docs/architecture/quarantine.md, "Settings") ---
