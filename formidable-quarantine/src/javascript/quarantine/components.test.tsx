@@ -948,6 +948,8 @@ describe('QuarantineApp', () => {
 
         it('closes the warning on Escape and leaves the detail open', async () => {
             const container = await openWarning();
+            // the Modal takes the focus a tick later: an Escape sent before that reaches the detail and closes it
+            await vi.waitFor(() => expect(dialog()?.contains(document.activeElement)).toBe(true));
             await act(async () => {
                 document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
             });
