@@ -82,8 +82,7 @@ const typeMessageKey = (several: boolean, ignored: boolean): string => {
 
 /**
  * The message of a selection: one line for the refused types, one line per file too large, one line for the count.
- * The type line reads "was ignored" when the selection kept files, and "is not allowed" when it kept none. A message
- * the contributor wrote for a limit replaces the translated one.
+ * The type line reads "was ignored" when the selection kept files, and "is not allowed" when it kept none.
  */
 export const selectionMessage = (
 	selection: Selection,

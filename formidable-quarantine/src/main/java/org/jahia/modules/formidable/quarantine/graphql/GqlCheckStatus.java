@@ -7,11 +7,24 @@ import org.jahia.modules.formidable.quarantine.chain.CheckTrace;
 /** Where one check stands for one file, as the GraphQL API names it: the names of {@link CheckTrace.Status}. */
 @GraphQLName("FmdbqCheckStatus")
 @GraphQLDescription("Where one check of the list stands for one file: RECORDED when it has an outcome; otherwise why it "
-        + "has none. NOT_APPLICABLE: the check does not apply to the file. AFTER_STOP: an earlier check did not pass "
-        + "the file. NOT_RUN: the submission was decided before its turn. WAITING: the run has not called it yet. "
-        + "NO_QUALIFIER: no service serves its type. UNKNOWN: its service could not say whether it applies")
+        + "has none")
 public enum GqlCheckStatus {
-    RECORDED, NOT_APPLICABLE, AFTER_STOP, NOT_RUN, WAITING, NO_QUALIFIER, UNKNOWN;
+    @GraphQLDescription("The check recorded an outcome for the file")
+    RECORDED,
+    @GraphQLDescription("The check does not apply to the file")
+    NOT_APPLICABLE,
+    @GraphQLDescription("An earlier check has not passed the file: it refused it, still waits for an answer, or has no "
+            + "service")
+    AFTER_STOP,
+    @GraphQLDescription("Every earlier check passed the file, and the run calls no check of the submission any more")
+    NOT_RUN,
+    @GraphQLDescription("Every earlier check passed the file, and the run has not called this check yet")
+    WAITING,
+    @GraphQLDescription("No service serves the type of the check")
+    NO_QUALIFIER,
+    @GraphQLDescription("The service of the check could not say whether it applies: the failure is in the log of the "
+            + "server")
+    UNKNOWN;
 
     static GqlCheckStatus of(CheckTrace.Status status) {
         return valueOf(status.name());

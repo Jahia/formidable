@@ -62,6 +62,7 @@ const HELD_DETAIL = gql`
             mimeType
             size
             bytesPresent
+            checksListed
             checks {
                 name
                 status
@@ -176,6 +177,8 @@ export interface HeldFile {
     mimeType: string | null;
     size: number | null;
     bytesPresent: boolean;
+    /** False when the list of the form could not be read: the checks are then the recorded outcomes alone. */
+    checksListed: boolean;
     checks: CheckOutcome[];
 }
 

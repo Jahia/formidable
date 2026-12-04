@@ -6,6 +6,8 @@ import graphql.annotations.annotationTypes.GraphQLName;
 import graphql.annotations.annotationTypes.GraphQLNonNull;
 import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
 
+import java.util.Objects;
+
 @GraphQLName("FmdbqCheckOutcome")
 @GraphQLDescription("One check for one file: its last outcome, or why it has none. Never the ticket, never a byte")
 public class GqlCheckOutcome {
@@ -23,13 +25,16 @@ public class GqlCheckOutcome {
     /** A check of the list that has no outcome for the file, for the reason the status gives. */
     GqlCheckOutcome(String name, String type, GqlCheckStatus status) {
         this(name, null, type, status);
+        if (status == GqlCheckStatus.RECORDED) {
+            throw new IllegalArgumentException("A check with no outcome cannot be RECORDED: " + name);
+        }
     }
 
     private GqlCheckOutcome(String name, OutcomeRecord outcome, String type, GqlCheckStatus status) {
-        this.name = name;
+        this.name = Objects.requireNonNull(name, "name");
         this.outcome = outcome;
         this.type = type;
-        this.status = status;
+        this.status = Objects.requireNonNull(status, "status");
     }
 
     @GraphQLField

@@ -86,6 +86,9 @@ A check module provides both, and nothing else:
   call.
 - A file opens a stream only while the session of a batch is open. A stream reads only until its batch ends. A file
   that the check keeps can open a new stream during a later batch of the same run that opens a session.
+- The API of the managers also calls `appliesTo` of each check of the list, at each read of the checks of a held
+  submission, to say why a check has no outcome. The file it passes has its bytes closed, as in the run, and its
+  bytes may be gone. A failure of `appliesTo` there changes nothing but the status that the detail shows.
 - A check gives one of three answers:
   - a verdict, `PASS`, `FAIL` or `INCONCLUSIVE`;
   - a ticket that the run polls later;
@@ -387,8 +390,12 @@ named `formidableQuarantine(siteKey)`:
 - The identifier of a held submission is its path below the quarantine root of its site:
   `<formId>/YYYY/MM/DD/held-<uuid>`. The API reads it below the root of the site of the request only, so an
   identifier of another site names nothing.
-- A held submission answers its state, the names of its fields, its files with the outcome of each check, its
-  decision, its audit and `allowedOperations`. `allowedOperations` applies the rules of the operations: the state
+- A held submission answers its state, the names of its fields, its files, its decision, its audit and
+  `allowedOperations`. Each file answers each check of the list of the live form, in its order, then the outcome of
+  each check that the list no longer holds. A check with an outcome has the `status` `RECORDED` and its verdict; a
+  check with none has a null `verdict` and `sha256`, and a `status` that says why: `NOT_APPLICABLE`, `AFTER_STOP`,
+  `NOT_RUN`, `WAITING`, `NO_QUALIFIER` or `UNKNOWN`. A check after one that has not passed the file is `AFTER_STOP`;
+  a check is `WAITING` while the submission is `held` or `checking`, and `NOT_RUN` once it left them. `allowedOperations` applies the rules of the operations: the state
   machine, then the decision for a release or a resume in `needsReview`.
 - `publicValues` is `null` unless the form sets `showValues`. The sensitive values never appear, only the names of
   their fields.
@@ -404,12 +411,17 @@ named `formidableQuarantine(siteKey)`:
   once per request as the counts are. It binds no value: the root is its one literal. A form whose submissions the
   retention purged is left out.
 - The records of the submissions of a request, their outcomes, decision, audit and values, are read in one session,
-  on the first field that needs them. An operation reads the records and the form of its submission before it
+  on the first field that needs them. The checks of the files of a submission are traced on the first read of
+  `checks` or `checksListed` alone, once per submission and request: the trace reads the list of the form in a
+  session of its own and calls `appliesTo` of each check, so a page of the list, which reads no check, pays
+  nothing. An operation reads the records and the form of its submission before it
   answers, so that a failure of that read says that the operation ran.
 - The query depth and complexity limits of the GraphQL provider of the platform bound the number of aliased
   selections of a request. Aliases of `formidableQuarantine` on one site share one reading of the site: its counts,
   totals, forms and records are read once per request. The API adds no limit of its own beyond the page of 100.
-- Any failure answers an error with a fixed message. The log line names the site, the path or the class of the
+- Any failure answers an error with a fixed message, but the trace of the checks: when the list of the form cannot be
+  read, or the form is gone, each file answers `checksListed: false` and its recorded outcomes alone. The log line of
+  a failure names its class. The log line names the site, the path or the class of the
   failure, never a value. An operation that ran, and whose submission cannot be read again, answers that it ran.
 - An operation or a purge refused for its submission, its state or a right answers an error whose `extensions.code`
   says why, and nothing ran. A client reads the code, never the message. An argument that the API refuses, a negative

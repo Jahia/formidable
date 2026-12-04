@@ -38,7 +38,7 @@
 		},
 		"checkStatus": {
 			"NOT_APPLICABLE": "Gilt nicht für diese Datei",
-			"AFTER_STOP": "Nicht ausgeführt: eine frühere Prüfung hat diese Datei nicht bestanden",
+			"AFTER_STOP": "Nicht ausgeführt: eine frühere Prüfung hat diese Datei nicht freigegeben",
 			"NOT_RUN": "Nicht ausgeführt: über die Übermittlung wurde vor dieser Prüfung entschieden",
 			"WAITING": "Noch nicht ausgeführt",
 			"NO_QUALIFIER": "Nicht ausgeführt: kein Dienst bearbeitet diesen Prüfungstyp",
@@ -118,6 +118,7 @@
 			"fileSize": "Größe",
 			"bytesDeleted": "Der Inhalt dieser Datei wurde gelöscht.",
 			"noChecks": "Für diese Datei hat noch keine Prüfung geantwortet.",
+			"checksNotListed": "Die Prüfliste des Formulars konnte nicht gelesen werden: nur die gespeicherten Ergebnisse werden angezeigt.",
 			"check": "Prüfung",
 			"checksTable": "{{name}}: Prüfungen",
 			"verdict": "Ergebnis",

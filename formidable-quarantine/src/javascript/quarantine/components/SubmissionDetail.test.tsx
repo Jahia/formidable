@@ -14,9 +14,9 @@ const SUBMISSION: HeldDetail = {
     id: 'f/2026/11/26/held-1', formId: 'f', formTitle: 'Contact', createdAt: '2026-11-26T10:00:00Z', state: 'NEEDS_REVIEW',
     attempts: 1, reason: null,
     files: [
-        {item: 'item0', name: 'cv.pdf', mimeType: 'application/pdf', size: 10, bytesPresent: true,
+        {item: 'item0', name: 'cv.pdf', mimeType: 'application/pdf', size: 10, bytesPresent: true, checksListed: true,
             checks: [{name: 'remoteCheck', status: 'RECORDED', verdict: 'PASS', reasonCode: null}]},
-        {item: 'item1', name: null, mimeType: null, size: null, bytesPresent: true,
+        {item: 'item1', name: null, mimeType: null, size: null, bytesPresent: true, checksListed: true,
             checks: [{name: 'remoteCheck', status: 'RECORDED', verdict: 'PASS', reasonCode: null}]}
     ],
     decision: null, audit: [], publicValues: null, sensitiveFields: [], allowedOperations: [], fileAccess: 'NONE',
@@ -71,6 +71,13 @@ describe('SubmissionDetail', () => {
         ]);
         expect(Array.from(dom.querySelectorAll<HTMLElement>('[data-sel-role="quarantine-verdict"]'))
             .map(verdict => verdict.dataset.verdict)).toEqual(['FAIL']);
+    });
+
+    it('says when the list of checks could not be read, so that the recorded outcomes are not taken for the list', () => {
+        const NOT_LISTED = '[data-sel-role="quarantine-checks-not-listed"]';
+        expect(domOf(render(SUBMISSION)).querySelector(NOT_LISTED)).toBeNull();
+        const dom = domOf(render({...SUBMISSION, files: [{...SUBMISSION.files[0], checksListed: false}]}));
+        expect(dom.querySelector(NOT_LISTED)?.textContent).toBe('quarantine.detail.checksNotListed');
     });
 
     it('shows no Download button unless the API allows it for the submission', () => {

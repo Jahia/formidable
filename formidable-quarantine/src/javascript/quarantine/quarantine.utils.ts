@@ -41,9 +41,9 @@ export const VERDICT_COLORS: Record<Verdict, ChipColor> = {
     FAILED: 'warning'
 };
 
-/** Why a check of the list has no outcome for a file, as the API answers it; RECORDED is a check with one. */
-export const CHECK_STATUSES = ['NOT_APPLICABLE', 'AFTER_STOP', 'NOT_RUN', 'WAITING', 'NO_QUALIFIER', 'UNKNOWN'] as const;
-export type CheckStatus = typeof CHECK_STATUSES[number];
+/** The statuses of a check of the list with no outcome for the file: every status of the API but RECORDED. */
+export const NO_OUTCOME_STATUSES = ['NOT_APPLICABLE', 'AFTER_STOP', 'NOT_RUN', 'WAITING', 'NO_QUALIFIER', 'UNKNOWN'] as const;
+export type NoOutcomeStatus = typeof NO_OUTCOME_STATUSES[number];
 
 /** The reasons that the screen has a phrase for; any other shows as its code alone. */
 export const KNOWN_REASONS: ReadonlySet<string> = new Set([
@@ -70,8 +70,8 @@ export function isVerdict(value: string): value is Verdict {
     return (VERDICTS as readonly string[]).includes(value);
 }
 
-export function isCheckStatus(value: string): value is CheckStatus {
-    return (CHECK_STATUSES as readonly string[]).includes(value);
+export function isNoOutcomeStatus(value: string): value is NoOutcomeStatus {
+    return (NO_OUTCOME_STATUSES as readonly string[]).includes(value);
 }
 
 export function isState(value: string): value is QuarantineState {

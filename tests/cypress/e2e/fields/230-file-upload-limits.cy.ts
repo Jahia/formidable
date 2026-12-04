@@ -143,7 +143,6 @@ const waitForServerLimits = (form: Form, parts: Array<[string, TestFile]>, statu
 	form.get().then($form => cy.waitUntil(() => sendFrom($form, parts).then(answer => answer.status === status),
 		{timeout: 30000, interval: 1000, errorMsg: 'the new server limits never applied'}));
 
-/** The contributor's messages of the limited field, with every placeholder they take. */
 const AUTHORED = {
 	msgFileTooLarge: 'Please send {{name}} in under {{limit}}.',
 	msgTooManyFiles: 'This field takes {{count}} documents.'

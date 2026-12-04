@@ -41,6 +41,17 @@ class CheckTraceTest {
     }
 
     @Test
+    void aCheckThatDoesNotApplyLetsTheNextOneWaitForItsTurn() {
+        assertEquals(List.of(Status.NOT_APPLICABLE, Status.WAITING), statuses(false, imagesOnly, second));
+    }
+
+    @Test
+    void aRecordedRefusalOfACheckThatNoLongerAppliesStillStopsTheChecksAfterIt() {
+        recorded.put(key(file, imagesOnly), failed());
+        assertEquals(List.of(Status.RECORDED, Status.AFTER_STOP), statuses(true, imagesOnly, second));
+    }
+
+    @Test
     void aCheckAfterOneThatDidNotPassTheFileIsAfterTheStop() {
         recorded.put(key(file, first), failed());
         assertEquals(List.of(Status.RECORDED, Status.AFTER_STOP), statuses(true, first, second));

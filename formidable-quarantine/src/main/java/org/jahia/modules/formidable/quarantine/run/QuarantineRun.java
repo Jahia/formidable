@@ -158,11 +158,10 @@ public class QuarantineRun implements QuarantineRunner {
      * manager. The list is the one of the live form now, which a contributor may have changed since the run.
      *
      * @param outcomes the outcomes the store recorded for the held submission
-     * @param decided  true when the held submission has a decision
      * @return the trace of each item, by its name; empty when the form is gone
      * @throws RepositoryException when the list of the form cannot be read
      */
-    public Map<String, List<CheckTrace.Traced>> trace(HeldRecord held, List<OutcomeRecord> outcomes, boolean decided)
+    public Map<String, List<CheckTrace.Traced>> trace(HeldRecord held, List<OutcomeRecord> outcomes)
             throws RepositoryException {
         List<CheckSettings> list;
         try {
@@ -172,7 +171,7 @@ public class QuarantineRun implements QuarantineRunner {
         }
         List<ChainCheck> checks = list.stream().map(check -> new ChainCheck(check, qualifiers.get(check.nodeType())))
                 .toList();
-        return CheckTraces.of(held, outcomes, checks, decided);
+        return CheckTraces.of(held, outcomes, checks);
     }
 
     @Activate

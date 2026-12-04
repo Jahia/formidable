@@ -78,9 +78,9 @@ final class SiteQuarantine {
     interface CheckTracer {
 
         /** No trace: the files show the recorded outcomes alone. */
-        CheckTracer NONE = (held, outcomes, decided) -> Map.of();
+        CheckTracer NONE = (held, outcomes) -> Map.of();
 
-        Map<String, List<CheckTrace.Traced>> trace(HeldRecord held, List<OutcomeRecord> outcomes, boolean decided)
+        Map<String, List<CheckTrace.Traced>> trace(HeldRecord held, List<OutcomeRecord> outcomes)
                 throws RepositoryException;
     }
 
@@ -111,6 +111,8 @@ final class SiteQuarantine {
     /** The form of each held submission this request answered, by path. */
     private final Map<String, String> answered = new LinkedHashMap<>();
     private final Map<String, HeldDetails> details = new HashMap<>();
+    /** The trace of the checks of each held submission whose checks this request read, by path. */
+    private final Map<String, Map<String, List<CheckTrace.Traced>>> traces = new HashMap<>();
     /**
      * The totals this request counted, by form and states: each alias of a field reads the count once. An operation or
      * a purge forgets them.
@@ -140,12 +142,16 @@ final class SiteQuarantine {
     }
 
     /**
-     * Why each check of the list of the form has an outcome for each item of the held submission, or has none. A
-     * failure gives no trace, and the files show the recorded outcomes alone.
+     * Why each check of the list of the form has an outcome for each item of the held submission, or has none: read
+     * once per request. A failure gives no trace, and each file says that its checks are the recorded outcomes alone.
      */
-    Map<String, List<CheckTrace.Traced>> traces(HeldRecord held, HeldDetails details) {
+    synchronized Map<String, List<CheckTrace.Traced>> traces(HeldRecord held, HeldDetails details) {
+        return traces.computeIfAbsent(held.path(), path -> trace(held, details));
+    }
+
+    private Map<String, List<CheckTrace.Traced>> trace(HeldRecord held, HeldDetails details) {
         try {
-            return tracer.trace(held, details.outcomes(), details.decision() != null);
+            return tracer.trace(held, details.outcomes());
         } catch (RepositoryException | RuntimeException e) {
             // the class alone, as every failure of the API
             if (log.isWarnEnabled()) {
@@ -307,7 +313,7 @@ final class SiteQuarantine {
             throw Refusal.of(String.format(NOT_FOUND, id), Refusal.Code.NOT_FOUND);
         }
         apply(id, path, operation);
-        details.remove(path);
+        forget(path);
         forgetTotals();
         GqlHeldSubmission after;
         try {
@@ -435,6 +441,12 @@ final class SiteQuarantine {
             }
             throw new DataFetchingException(READ_FAILED);
         }
+    }
+
+    /** An operation changed the held submission: the next read reads its records and traces its checks again. */
+    private synchronized void forget(String path) {
+        details.remove(path);
+        traces.remove(path);
     }
 
     /** An operation or a purge changed the counts: the next read counts again, and lists the forms again. */

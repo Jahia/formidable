@@ -136,13 +136,14 @@ public class GqlHeldSubmission {
     @GraphQLDescription("The files, in the order of the submission, with each check of the list of the form")
     public List<@GraphQLNonNull GqlFile> getFiles() {
         HeldDetails details = site.details(held.path());
-        Map<String, String> types = site.form(held.formId()).checkTypes();
-        Map<String, List<CheckTrace.Traced>> traces = site.traces(held, details);
         return site.guarded("read the files", () -> {
             List<GqlFile> files = new ArrayList<>();
             for (ItemRecord item : held.items()) {
-                files.add(new GqlFile(item, checksOf(item, details.outcomes(),
-                        traces.getOrDefault(item.name(), List.of()), types)));
+                files.add(new GqlFile(item,
+                        () -> site.guarded("read the checks", () -> checksOf(item, details.outcomes(),
+                                site.traces(held, details).getOrDefault(item.name(), List.of()),
+                                site.form(held.formId()).checkTypes())),
+                        () -> site.traces(held, details).containsKey(item.name())));
             }
             return files;
         });

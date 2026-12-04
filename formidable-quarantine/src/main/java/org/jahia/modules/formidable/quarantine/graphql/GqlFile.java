@@ -7,17 +7,22 @@ import graphql.annotations.annotationTypes.GraphQLNonNull;
 import org.jahia.modules.formidable.quarantine.store.ItemRecord;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 @GraphQLName("FmdbqFile")
 @GraphQLDescription("One file of a held submission, and each check for it: never a byte")
 public class GqlFile {
 
     private final ItemRecord item;
-    private final List<GqlCheckOutcome> checks;
+    /** Read at the field alone: the trace calls the qualifiers, which a list of submissions does not need. */
+    private final Supplier<List<GqlCheckOutcome>> checks;
+    private final BooleanSupplier checksListed;
 
-    GqlFile(ItemRecord item, List<GqlCheckOutcome> checks) {
+    GqlFile(ItemRecord item, Supplier<List<GqlCheckOutcome>> checks, BooleanSupplier checksListed) {
         this.item = item;
-        this.checks = List.copyOf(checks);
+        this.checks = checks;
+        this.checksListed = checksListed;
     }
 
     @GraphQLField
@@ -70,6 +75,13 @@ public class GqlFile {
     @GraphQLDescription("Each check of the list of the form, in its order, with its outcome or why it has none; then the "
             + "outcome of each check that the list no longer holds")
     public List<@GraphQLNonNull GqlCheckOutcome> getChecks() {
-        return checks;
+        return List.copyOf(checks.get());
+    }
+
+    @GraphQLField
+    @GraphQLDescription("False when the list of checks of the form could not be read, or the form is gone: the checks "
+            + "are then the recorded outcomes alone")
+    public boolean isChecksListed() {
+        return checksListed.getAsBoolean();
     }
 }

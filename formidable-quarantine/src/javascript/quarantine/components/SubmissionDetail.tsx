@@ -90,7 +90,6 @@ const FileChecks = ({file, name, downloadLabel, language, downloads}: FileChecks
             key: 'verdict',
             label: t('quarantine.detail.verdict'),
             width: '33%',
-            // a check of the list with no outcome says why, in words: it never ran, so it has no verdict
             render: ({data}) => (data.verdict ? <VerdictChip verdict={data.verdict}/> : <CheckStatusText status={data.status}/>)
         },
         {key: 'reasonCode', label: t('quarantine.detail.reason'), render: ({value}) => (value ? <code>{value as string}</code> : '')}
@@ -134,6 +133,11 @@ const FileChecks = ({file, name, downloadLabel, language, downloads}: FileChecks
                 </div>
             )}
             {!file.bytesPresent && <Typography className="fmdbq-secondary">{t('quarantine.detail.bytesDeleted')}</Typography>}
+            {!file.checksListed && (
+                <Typography className="fmdbq-secondary" data-sel-role="quarantine-checks-not-listed">
+                    {t('quarantine.detail.checksNotListed')}
+                </Typography>
+            )}
             {file.checks.length === 0 ? <Typography className="fmdbq-secondary">{t('quarantine.detail.noChecks')}</Typography> : (
                 <DataTable
                     enableSorting={false}

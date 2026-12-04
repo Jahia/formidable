@@ -38,7 +38,7 @@
 		},
 		"checkStatus": {
 			"NOT_APPLICABLE": "No se aplica a este archivo",
-			"AFTER_STOP": "No ejecutado: un control anterior no aprobó este archivo",
+			"AFTER_STOP": "No ejecutado: un control anterior no ha aprobado este archivo",
 			"NOT_RUN": "No ejecutado: el envío se decidió antes de este control",
 			"WAITING": "Aún no ejecutado",
 			"NO_QUALIFIER": "No ejecutado: ningún servicio gestiona este tipo de control",
@@ -118,6 +118,7 @@
 			"fileSize": "Tamaño",
 			"bytesDeleted": "El contenido de este archivo se eliminó.",
 			"noChecks": "Ningún control ha respondido aún para este archivo.",
+			"checksNotListed": "No se pudo leer la lista de controles del formulario: solo se muestran los resultados registrados.",
 			"check": "Control",
 			"checksTable": "{{name}}: controles",
 			"verdict": "Veredicto",

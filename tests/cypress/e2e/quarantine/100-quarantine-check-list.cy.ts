@@ -27,7 +27,6 @@ const BOUNDARY = '----FormidableCypressBoundary';
 /** A PDF by its first bytes, which Tika reads: the stub check applies to text/plain files alone. */
 const PDF_TEXT = '%PDF-1.4\n%A claim scan the stub does not read.\n%%EOF';
 
-/** A submission of the text field and one small PDF, as a browser posts it. */
 const submissionWithAPdf = (fullName: string): string =>
 	`--${BOUNDARY}\r\n`
 	+ 'Content-Disposition: form-data; name="fullName"\r\n\r\n'
@@ -38,7 +37,6 @@ const submissionWithAPdf = (fullName: string): string =>
 	+ `${PDF_TEXT}\r\n`
 	+ `--${BOUNDARY}--\r\n`;
 
-/** Submits as a guest, then logs root back in. */
 const submitAsGuest = (formId: string, body: string): void => {
 	cy.logout();
 	postDirectMultipartSubmission({formId, body, headers: withSameOriginHeaders()}).then(expectSuccessResponse);
@@ -47,7 +45,6 @@ const submitAsGuest = (formId: string, body: string): void => {
 
 const titleOf = (formName: string): string => `Check list ${formName}`;
 
-/** Holds one submission on a form of these checks, runs them once, and hands back the identifier of the form. */
 const holdAndRun = (formName: string, qualifiers: JahiaNode[], body: string): Cypress.Chainable<string> =>
 	createPublishedLiveFormPage(formName, titleOf(formName), fields(), undefined, undefined, {
 		qualifiers,
@@ -58,7 +55,6 @@ const holdAndRun = (formName: string, qualifiers: JahiaNode[], body: string): Cy
 		return cy.wrap(formId, {log: false});
 	});
 
-/** The one held submission of a form, as the API answers it. */
 const theHeldSubmission = (formId: string): Cypress.Chainable<HeldSubmissionRecord> =>
 	readHeldSubmissions(formId).then(held => {
 		expect(held, 'held submissions of the form').to.have.length(1);
@@ -67,7 +63,6 @@ const theHeldSubmission = (formId: string): Cypress.Chainable<HeldSubmissionReco
 
 const byRole = (role: string, options?: Partial<Cypress.Timeoutable>) => cy.get(`[data-sel-role="${role}"]`, options);
 
-/** The manager screen, filtered on the form, on the detail of its one held submission. */
 const openDetail = (formName: string): void => {
 	cy.visit(QUARANTINE_PAGE);
 	byRole('quarantine-app').should('exist');
@@ -78,12 +73,9 @@ const openDetail = (formName: string): void => {
 	byRole('quarantine-row').should('have.length', 1);
 	byRole('quarantine-open').click();
 	byRole('quarantine-detail').should('exist');
+	byRole('quarantine-checks-not-listed').should('not.exist');
 };
 
-/**
- * The detail of a held submission lists every check of the list of the form for each file, in its order: a check with
- * no outcome says why, so that a manager does not read a check that never ran as one the form lacks.
- */
 describe('Quarantine - 100 Every check of the list in the detail', () => {
 	useFormidableSite();
 
@@ -128,7 +120,7 @@ describe('Quarantine - 100 Every check of the list in the detail', () => {
 			openDetail(formName);
 			byRole('quarantine-file').find('[data-sel-role="quarantine-check-status"]')
 				.should('have.attr', 'data-status', 'AFTER_STOP')
-				.and('have.text', 'Not run: an earlier check did not pass this file');
+				.and('have.text', 'Not run: an earlier check has not passed this file');
 
 			theHeldSubmission(formId).then(held => {
 				expect(held.state).to.eq('rejected');

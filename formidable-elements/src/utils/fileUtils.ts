@@ -56,16 +56,14 @@ export const formatByteLimit = (bytes: number, locale: string): string => {
 	}
 };
 
-/** The messages a contributor wrote for the upload limits of a file field (fmdbmix:fileValidationMessages). */
 export interface FileMessages {
 	fileTooLarge?: string;
 	tooManyFiles?: string;
 }
 
-/** A message of the contributor, trimmed; blank is none, so that the field never shows an empty error. */
+// blank is none: the field never shows an empty error
 const authored = (value: string | undefined): string | undefined => value?.trim() || undefined;
 
-/** The messages of a file field, from the data attributes of its input. */
 export const fileMessagesOf = (input: HTMLElement): FileMessages => ({
 	fileTooLarge: authored(input.dataset.fmdbMsgFileTooLarge),
 	tooManyFiles: authored(input.dataset.fmdbMsgTooManyFiles),
@@ -73,17 +71,11 @@ export const fileMessagesOf = (input: HTMLElement): FileMessages => ({
 
 const PLACEHOLDER = /\{\{\s*(\w+)\s*\}\}/g;
 
-/**
- * A contributor's message with its `{{name}}`, `{{limit}}` or `{{count}}` filled in, as the translated messages are.
- * A placeholder it does not know stays as typed. The result is text, never HTML.
- */
+/** An unknown placeholder stays as typed. The result is text, never HTML. */
 export const fillPlaceholders = (template: string, values: Record<string, string | number>): string =>
 	template.replaceAll(PLACEHOLDER, (match, key: string) => (Object.hasOwn(values, key) ? String(values[key]) : match));
 
-/**
- * The size message of one file from a contributor's text. A text with no `{{name}}` gets the name of the file in
- * front of it, so that each refused file stays named.
- */
+// a text with no {{name}} gets the name in front, so that each refused file stays named
 export const fileTooLargeLine = (template: string, name: string, limit: string): string => {
 	const line = fillPlaceholders(template, {name, limit});
 	return /\{\{\s*name\s*\}\}/.test(template) ? line : `"${name}": ${line}`;

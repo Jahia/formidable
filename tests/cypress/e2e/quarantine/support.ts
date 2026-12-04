@@ -225,7 +225,6 @@ const HELD_FIELDS = `
 	audit {operation user from to at}
 	allowedOperations`;
 
-/** Where one check of the list stands for one file: RECORDED with an outcome, otherwise why it has none. */
 export type CheckStatus = 'RECORDED' | 'NOT_APPLICABLE' | 'AFTER_STOP' | 'NOT_RUN' | 'WAITING' | 'NO_QUALIFIER' | 'UNKNOWN';
 
 /** One held submission, as the GraphQL API answers it. */
@@ -287,7 +286,6 @@ const recordOf = (held: GraphqlHeldSubmission, siteKey: string): HeldSubmissionR
 		sha256: file.sha256,
 		binaryPresent: file.bytesPresent
 	})),
-	// the outcomes alone: a check with none says why in the trace
 	checks: held.files.flatMap(file => file.checks.filter(check => check.status === 'RECORDED').map(check => ({
 		item: file.item,
 		check: check.name,

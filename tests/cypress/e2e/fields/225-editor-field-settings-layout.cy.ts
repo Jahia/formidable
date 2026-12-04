@@ -201,7 +201,7 @@ const LAYOUTS: Record<string, Layout> = {
 		settings: [
 			['helpAndPresentation', ['helpText']],
 			['constraints', ['maxFileSizeMb', 'maxFiles']],
-			['validationMessages', ['msgValueMissing']]
+			['validationMessages', ['msgValueMissing', 'msgFileTooLarge', 'msgTooManyFiles']]
 		]
 	},
 	'fmdb:inputColor': {
@@ -355,7 +355,7 @@ describe('Form fields - 225 The field editor layout', () => {
 				expect(names, `fields of ${fieldSetName} on ${name}`).to.deep.equal(fields);
 				expect(fieldSet?.visible, `${fieldSetName} visible on ${name}`).to.be.true;
 				if (fieldSetName === 'validationMessages') {
-					// Said once under the title ("a message left empty keeps the browser's"), not under each message.
+					// Said once under the title ("a message left empty keeps the default one"), not under each message.
 					expect(fieldSet?.description, `the Validation messages note on ${name}`).to.match(VALIDATION_MESSAGES_NOTE);
 				}
 			});

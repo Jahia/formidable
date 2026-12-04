@@ -283,9 +283,11 @@ The list shows the held submissions of the site:
 
 The detail of a submission shows its files with each check of the list of the form, in its order, the decision, and
 the audit. A check with a verdict shows it. A check with none says why: it does not apply to the file, an earlier
-check did not pass the file, the submission was decided before its turn, the run has not called it yet, or no service
-handles its type. The list is the one of the live form now: a check removed since the run shows its verdict after the
-list. It shows the
+check has not passed the file (it refused it, still waits for an answer, or has no service), the submission was
+decided before its turn, the run has not called it yet, no service handles its type, or its service could not say
+whether it applies, in which case the log of the server names the check. The list is the one of the live form now: a
+check removed since the run shows its verdict after the list. When the list of the form cannot be read, the detail
+says so and shows the recorded verdicts alone. It shows the
 public values when the form sets **Show the values to the managers**. It shows the names of the sensitive fields,
 and never their values.
 

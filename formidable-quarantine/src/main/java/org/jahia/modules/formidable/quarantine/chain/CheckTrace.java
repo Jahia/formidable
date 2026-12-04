@@ -7,6 +7,8 @@ import java.util.Objects;
 
 import org.jahia.modules.formidable.quarantine.api.Outcome;
 import org.jahia.modules.formidable.quarantine.api.QuarantinedFile;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Why each check of the list has an outcome for one file, or has none, by the rules of {@link CheckChain}: what a
@@ -14,15 +16,20 @@ import org.jahia.modules.formidable.quarantine.api.QuarantinedFile;
  */
 public final class CheckTrace {
 
+    private static final Logger log = LoggerFactory.getLogger(CheckTrace.class);
+
     /** Where one check of the list stands for one file. */
     public enum Status {
         /** The check recorded an outcome for the file. */
         RECORDED,
         /** The check does not apply to the file: the chain never hands it the file. */
         NOT_APPLICABLE,
-        /** An earlier check that applies to the file did not pass it: the chain hands this check nothing. */
+        /**
+         * An earlier check has not passed the file: it refused it, still waits for an answer, or has no qualifier. The
+         * chain hands this check nothing.
+         */
         AFTER_STOP,
-        /** Every earlier check passed the file, and the submission was decided before the turn of this check. */
+        /** Every earlier check passed the file, and the run calls no check of the submission any more. */
         NOT_RUN,
         /** Every earlier check passed the file, and the run has not called this check yet. */
         WAITING,
@@ -51,7 +58,7 @@ public final class CheckTrace {
      * @param checks   the checks in the order of the list
      * @param file     the file, whose bytes no qualifier reads
      * @param recorded the outcomes recorded so far, keyed as {@link OutcomeKey#of} keys them
-     * @param decided  true when the submission has a decision, so that the run calls no check any more
+     * @param decided  true when the run calls no check of the submission any more: it is no longer held or checking
      * @return the status of each check, in the order of the list
      */
     public static List<Traced> of(List<ChainCheck> checks, QuarantinedFile file,
@@ -68,6 +75,10 @@ public final class CheckTrace {
 
     private static Status statusOf(ChainCheck check, QuarantinedFile file, Map<OutcomeKey, RecordedOutcome> recorded,
                                    boolean stopped, boolean decided) {
+        // an outcome counts whatever the settings or the qualifier say now: the detail shows it
+        if (recorded.containsKey(OutcomeKey.of(file, check))) {
+            return Status.RECORDED;
+        }
         if (!check.isResolved()) {
             return Status.NO_QUALIFIER;
         }
@@ -77,9 +88,6 @@ public final class CheckTrace {
         }
         if (!applies) {
             return Status.NOT_APPLICABLE;
-        }
-        if (recorded.containsKey(OutcomeKey.of(file, check))) {
-            return Status.RECORDED;
         }
         if (stopped) {
             return Status.AFTER_STOP;
@@ -106,6 +114,11 @@ public final class CheckTrace {
         try {
             return check.qualifier().appliesTo(file, check.settings());
         } catch (RuntimeException e) {
+            // the class alone: the message of a qualifier of another module may quote the file
+            if (log.isWarnEnabled()) {
+                log.warn("The qualifier of check {} ({}) failed to say whether it applies: {}", check.name(),
+                        check.qualifier().getNodeType(), e.getClass().getName());
+            }
             return null;
         }
     }

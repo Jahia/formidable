@@ -470,15 +470,12 @@ class SiteQuarantineTest {
                 "allowList.extensionRefused", false, null, 0, NOW));
         held.outcomes.put("item0/goneCheck", new OutcomeRecord("item0", "goneCheck", SHA, OutcomeRecord.PASS,
                 null, false, null, 0, NOW));
-        List<Boolean> decided = new ArrayList<>();
-        SiteQuarantine site = site().withTracer((record, outcomes, isDecided) -> {
-            decided.add(isDecided);
-            return Map.of("item0", List.of(new CheckTrace.Traced("virusScan", CheckTrace.Status.NOT_APPLICABLE),
+        SiteQuarantine site = site().withTracer((record, outcomes) -> Map.of("item0", List.of(new CheckTrace.Traced("virusScan", CheckTrace.Status.NOT_APPLICABLE),
                     new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED),
-                    new CheckTrace.Traced("lastCheck", CheckTrace.Status.AFTER_STOP)));
-        });
+                    new CheckTrace.Traced("lastCheck", CheckTrace.Status.AFTER_STOP))));
 
-        List<GqlCheckOutcome> checks = site.submission(idOf(held)).getFiles().get(0).getChecks();
+        GqlFile file = site.submission(idOf(held)).getFiles().get(0);
+        List<GqlCheckOutcome> checks = file.getChecks();
 
         assertEquals(List.of("virusScan", "remoteCheck", "lastCheck", "goneCheck"),
                 checks.stream().map(GqlCheckOutcome::getName).toList(), "the list, then a check it no longer holds");
@@ -487,7 +484,26 @@ class SiteQuarantineTest {
         assertNull(checks.get(0).getVerdict(), "no outcome, no verdict");
         assertNull(checks.get(0).getSha256());
         assertEquals("FAIL", checks.get(1).getVerdict());
-        assertEquals(List.of(false), decided, "a submission with no decision");
+        assertTrue(file.isChecksListed(), "the list of the form was read");
+    }
+
+    @Test
+    void theChecksAreTracedOnceAndOnlyWhenAFieldReadsThem() {
+        Held held = stores.hold(FORM, "VERDICT:PASS\nOne", "VERDICT:PASS\nTwo");
+        List<String> traced = new ArrayList<>();
+        SiteQuarantine site = site().withTracer((record, outcomes) -> {
+            traced.add(record.path());
+            return Map.of("item0", List.of(new CheckTrace.Traced("virusScan", CheckTrace.Status.WAITING)),
+                    "item1", List.of(new CheckTrace.Traced("virusScan", CheckTrace.Status.WAITING)));
+        });
+
+        List<GqlFile> files = site.submission(idOf(held)).getFiles();
+        files.forEach(GqlFile::getName);
+        assertEquals(List.of(), traced, "a list of submissions reads no check");
+
+        files.forEach(GqlFile::getChecks);
+        files.forEach(GqlFile::isChecksListed);
+        assertEquals(List.of(held.path), traced, "one trace for the files of the submission");
     }
 
     @Test
@@ -495,14 +511,18 @@ class SiteQuarantineTest {
         Held held = stores.hold(FORM, "VERDICT:PASS\nOne");
         held.outcomes.put("item0/remoteCheck", new OutcomeRecord("item0", "remoteCheck", SHA, OutcomeRecord.PASS,
                 null, false, null, 0, NOW));
-        SiteQuarantine site = site().withTracer((record, outcomes, isDecided) -> {
+        SiteQuarantine site = site().withTracer((record, outcomes) -> {
             throw new RepositoryException("/sites/acme/secret-path");
         });
 
-        List<GqlCheckOutcome> checks = site.submission(idOf(held)).getFiles().get(0).getChecks();
+        GqlFile file = site.submission(idOf(held)).getFiles().get(0);
+        List<GqlCheckOutcome> checks = file.getChecks();
 
         assertEquals(List.of("remoteCheck"), checks.stream().map(GqlCheckOutcome::getName).toList());
-        assertFalse(loggedArguments().contains("/sites/acme/secret-path"), "the class alone is logged");
+        assertFalse(file.isChecksListed(), "the file says that its checks are the recorded outcomes alone");
+        List<Object> logged = loggedArguments();
+        assertTrue(logged.contains(RepositoryException.class.getName()), "the class of the failure in the log line");
+        assertFalse(logged.toString().contains("secret-path"), "the message of the failure in the log line");
     }
 
     @Test

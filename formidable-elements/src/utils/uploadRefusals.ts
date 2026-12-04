@@ -112,7 +112,6 @@ export const uploadRefusalMessage = (
 			if (!upload.fileName) return {text: labels.tooMuchData};
 			const control = fileControlOf(form, upload.field);
 			const limit = formatByteLimit(upload.maxBytes, locale);
-			// the field's own message, as the browser check gives it; the request limits keep the form's
 			const authored = control && fileMessagesOf(control).fileTooLarge;
 			const text = authored
 				? fileTooLargeLine(authored, upload.fileName, limit)
