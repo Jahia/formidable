@@ -42,7 +42,7 @@
 			"NOT_RUN": "Nicht ausgeführt: über die Übermittlung wurde vor dieser Prüfung entschieden",
 			"WAITING": "Noch nicht ausgeführt",
 			"NO_QUALIFIER": "Nicht ausgeführt: kein Dienst bearbeitet diesen Prüfungstyp",
-			"UNKNOWN": "Unbekannt: die Prüfung konnte nicht sagen, ob sie gilt"
+			"UNKNOWN": "Unbekannt: der Status dieser Prüfung lässt sich nicht bestimmen, das Serverprotokoll nennt sie"
 		},
 		"reason": {
 			"CHECK_FAILED": "Prüfung nicht bestanden",

@@ -42,7 +42,7 @@
 			"NOT_RUN": "Non exécuté : la soumission a été décidée avant ce contrôle",
 			"WAITING": "Pas encore exécuté",
 			"NO_QUALIFIER": "Non exécuté : aucun service ne traite ce type de contrôle",
-			"UNKNOWN": "Inconnu : le contrôle n'a pas pu dire s'il s'applique"
+			"UNKNOWN": "Inconnu : le statut de ce contrôle ne peut pas être établi, le journal du serveur le nomme"
 		},
 		"reason": {
 			"CHECK_FAILED": "Contrôle en échec",

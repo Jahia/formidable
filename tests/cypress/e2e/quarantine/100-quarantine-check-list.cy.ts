@@ -1,4 +1,4 @@
-import {enableModule} from '@jahia/cypress';
+import {deleteNode, enableModule} from '@jahia/cypress';
 import {
 	FORMIDABLE_TEST_SITE,
 	QUARANTINE_MODULE_ID,
@@ -65,17 +65,18 @@ const theHeldSubmission = (formId: string): Cypress.Chainable<HeldSubmissionReco
 
 const byRole = (role: string, options?: Partial<Cypress.Timeoutable>) => cy.get(`[data-sel-role="${role}"]`, options);
 
-const openDetail = (formName: string): void => {
+// a deleted form has no title: the filter names it by its id
+const openDetail = (formLabel: string, checksListed = true): void => {
 	cy.visit(QUARANTINE_PAGE);
 	byRole('quarantine-app').should('exist');
 	// the other specs hold submissions on the site too: the filter of the form leaves this one
 	byRole('quarantine-form-filter', {timeout: 60000}).click();
-	cy.contains('[data-sel-role="quarantine-form-editor"] label', titleOf(formName)).click();
+	cy.contains('[data-sel-role="quarantine-form-editor"] label', formLabel).click();
 	cy.realPress('Escape');
 	byRole('quarantine-row').should('have.length', 1);
 	byRole('quarantine-open').click();
 	byRole('quarantine-detail').should('exist');
-	byRole('quarantine-checks-not-listed').should('not.exist');
+	byRole('quarantine-checks-not-listed').should(checksListed ? 'not.exist' : 'exist');
 };
 
 describe('Quarantine - 100 Every check of the list in the detail', () => {
@@ -92,7 +93,7 @@ describe('Quarantine - 100 Every check of the list in the detail', () => {
 		// the list of the report: a scanner first, which does not read this type, then the allow-list, which refuses it
 		holdAndRun(formName, [getRemoteStubCheckNode('virusScan'), getAllowListCheckNode(['txt'], ['text/plain'], 'allowedFiles')],
 			submissionWithAPdf('Ada')).then(formId => {
-			openDetail(formName);
+			openDetail(titleOf(formName));
 			byRole('quarantine-file').within(() => {
 				cy.get('tbody tr').should('have.length', 2);
 				cy.get('tbody tr').eq(0).should('contain.text', 'virusScan')
@@ -119,7 +120,7 @@ describe('Quarantine - 100 Every check of the list in the detail', () => {
 		const formName = 'check-list-after-stop';
 		holdAndRun(formName, [getAllowListCheckNode(['pdf'], ['application/pdf'], 'allowedFiles'), getRemoteStubCheckNode('virusScan')],
 			submissionWithText('Ada', FILE_TEXT)).then(formId => {
-			openDetail(formName);
+			openDetail(titleOf(formName));
 			byRole('quarantine-file').find('[data-sel-role="quarantine-check-status"]')
 				.should('have.attr', 'data-status', 'AFTER_STOP')
 				.and('have.text', 'Not run: an earlier check has not passed this file');
@@ -140,16 +141,39 @@ describe('Quarantine - 100 Every check of the list in the detail', () => {
 			.then(formId => {
 				theHeldSubmission(formId).then(held => {
 					expect(held.state).to.eq('needsReview');
+					expect(held.decision, 'the decision of the run').to.not.eq(null);
 					operateHeldSubmission(held.path, 'retry').its('body.state').should('eq', 'checking');
 				});
-				openDetail(formName);
+				openDetail(titleOf(formName));
 				byRole('quarantine-file').find('[data-sel-role="quarantine-check-status"]')
 					.should('have.attr', 'data-status', 'WAITING')
 					.and('have.text', 'Not run yet');
 
 				theHeldSubmission(formId).then(held => {
+					expect(held.decision, 'the decision kept by the retry').to.not.eq(null);
 					expect(held.trace.map(({check, status}) => [check, status])).to.deep.eq([['virusScan', 'WAITING']]);
 				});
 			});
+	});
+
+	it('says that the list of checks is not available once the form is deleted, and shows the recorded verdicts', () => {
+		const formName = 'check-list-deleted-form';
+		createPublishedLiveFormPage(formName, titleOf(formName), fields(), undefined, undefined, {
+			qualifiers: [getAllowListCheckNode(['pdf'], ['application/pdf'], 'allowedFiles'), getRemoteStubCheckNode('virusScan')],
+			deferredActions: [getSaveToJcrActionNode()]
+		}).then(({formId, formPath}) => {
+			submitAsGuest(formId, submissionWithText('Ada', FILE_TEXT));
+			runQuarantine(formId).its('processed').should('have.length', 1);
+			deleteNode(formPath, 'LIVE');
+			deleteNode(formPath);
+
+			openDetail(formId, false);
+			byRole('quarantine-checks-not-listed')
+				.should('contain.text', 'The list of checks of the form is not available');
+			byRole('quarantine-file').within(() => {
+				cy.get('tbody tr').should('have.length', 1).and('contain.text', 'allowedFiles')
+					.find('[data-sel-role="quarantine-verdict"]').should('have.attr', 'data-verdict', 'FAIL');
+			});
+		});
 	});
 });

@@ -21,8 +21,8 @@ public enum GqlCheckStatus {
     WAITING,
     @GraphQLDescription("No service serves the type of the check")
     NO_QUALIFIER,
-    @GraphQLDescription("The service of the check could not say whether it applies: the failure is in the log of the "
-            + "server")
+    @GraphQLDescription("The status cannot be told: the service of the check could not say whether it applies, or "
+            + "the recorded outcome was not found. The log of the server names the check")
     UNKNOWN;
 
     static GqlCheckStatus of(CheckTrace.Status status) {

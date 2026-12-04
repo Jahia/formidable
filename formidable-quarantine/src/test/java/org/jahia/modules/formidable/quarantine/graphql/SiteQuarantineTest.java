@@ -526,6 +526,37 @@ class SiteQuarantineTest {
     }
 
     @Test
+    void aFileReadsTheSharedOutcomeOfItsContentAndCheckFromAFileOfItsNameAndTypeFirst() {
+        byte[] same = "VERDICT:PASS\nSame".getBytes(StandardCharsets.UTF_8);
+        byte[] other = "VERDICT:PASS\nOther".getBytes(StandardCharsets.UTF_8);
+        String exe = "application/x-msdownload";
+        Held held = stores.hold(FORM);
+        stores.addItem(held, "a.txt", "text/plain", same);
+        stores.addItem(held, "a.exe", exe, same);
+        stores.addItem(held, "a.exe", exe, same);
+        stores.addItem(held, "b.exe", exe, other);
+        held.outcomes.put("item0/remoteCheck", new OutcomeRecord("item0", "remoteCheck", Sha256.hex(same),
+                OutcomeRecord.PASS, null, false, null, 1, NOW));
+        held.outcomes.put("item1/remoteCheck", new OutcomeRecord("item1", "remoteCheck", Sha256.hex(same),
+                OutcomeRecord.FAIL, "TYPE", false, null, 1, NOW));
+        held.outcomes.put("item3/otherCheck", new OutcomeRecord("item3", "otherCheck", Sha256.hex(other),
+                OutcomeRecord.PASS, null, false, null, 1, NOW));
+        List<CheckTrace.Traced> recorded = List.of(new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED));
+        SiteQuarantine site = site().withTracer((record, outcomes) ->
+                Map.of("item0", recorded, "item1", recorded, "item2", recorded, "item3", recorded));
+
+        List<GqlFile> files = site.submission(idOf(held)).getFiles();
+
+        assertEquals(OutcomeRecord.FAIL, files.get(2).getChecks().get(0).getVerdict(),
+                "the outcome of the file of the same name and type");
+        GqlCheckOutcome noShare = files.get(3).getChecks().get(0);
+        assertEquals(GqlCheckStatus.UNKNOWN, noShare.getStatus(),
+                "neither the outcome of another content nor the one of another check");
+        List<Object> logged = loggedArguments();
+        assertTrue(logged.contains("remoteCheck") && logged.contains("item3"), "the log names the check and the item");
+    }
+
+    @Test
     void aRecordedCheckWithNoRecordToShowReadsUnknown() {
         Held held = stores.hold(FORM, "VERDICT:PASS\nOne");
         SiteQuarantine site = site().withTracer((record, outcomes) -> Map.of(

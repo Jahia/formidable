@@ -154,7 +154,7 @@ public class GqlHeldSubmission {
      * The checks of the trace, in the order of the list, each with its outcomes or why it has none; then the outcomes
      * of the checks that the list no longer holds.
      */
-    private static List<GqlCheckOutcome> checksOf(ItemRecord item, List<ItemRecord> items,
+    private List<GqlCheckOutcome> checksOf(ItemRecord item, List<ItemRecord> items,
                                                   List<OutcomeRecord> outcomes, List<CheckTrace.Traced> trace,
                                                   Map<String, String> types) {
         Map<String, List<OutcomeRecord>> recorded = new LinkedHashMap<>();
@@ -181,10 +181,11 @@ public class GqlHeldSubmission {
     }
 
     /**
-     * The outcome that a file of the same content shares with this one, which the run writes one item at a time. It
-     * prefers a file of the same name and type, which a check of the metadata needs.
+     * The outcome that a file of the same content shares with this one: the run writes it one item at a time, so a read
+     * between two writes, or after a failed one, finds it on another item. A file of the same name and type comes
+     * first, as a check of the metadata keys its outcome on them.
      */
-    private static GqlCheckOutcome shared(ItemRecord item, List<ItemRecord> items, List<OutcomeRecord> outcomes,
+    private GqlCheckOutcome shared(ItemRecord item, List<ItemRecord> items, List<OutcomeRecord> outcomes,
                                           String checkName, String type) {
         OutcomeRecord found = null;
         for (OutcomeRecord outcome : outcomes) {
@@ -195,8 +196,11 @@ public class GqlHeldSubmission {
                 found = found == null ? outcome : found;
             }
         }
-        return found != null ? new GqlCheckOutcome(found, type)
-                : new GqlCheckOutcome(checkName, type, GqlCheckStatus.UNKNOWN);
+        if (found != null) {
+            return new GqlCheckOutcome(found, type);
+        }
+        site.recordNotFound(held, item.name(), checkName);
+        return new GqlCheckOutcome(checkName, type, GqlCheckStatus.UNKNOWN);
     }
 
     private static boolean sameNameAndType(ItemRecord item, List<ItemRecord> items, String itemName) {

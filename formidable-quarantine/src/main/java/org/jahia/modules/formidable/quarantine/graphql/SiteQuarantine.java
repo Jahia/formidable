@@ -162,6 +162,12 @@ final class SiteQuarantine {
         }
     }
 
+    /** The trace reads a check as recorded for a file, and no outcome of the same content is found. */
+    void recordNotFound(HeldRecord held, String itemName, String checkName) {
+        log.warn("The check {} is recorded for the item {} of {} in site {}, and no outcome of its content was found",
+                checkName, itemName, held.path(), siteKey);
+    }
+
     /** Sets the file access that the fields {@code fileAccess} and {@code canAccessFiles} read. */
     SiteQuarantine withFileAccess(FileAccessSource source) {
         this.fileAccess = source;
