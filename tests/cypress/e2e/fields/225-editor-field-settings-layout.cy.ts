@@ -80,7 +80,7 @@ const FIELD_ACTIONS_SWITCH = 'fmdbmix:fieldActions';
 const TEXT_MESSAGES = ['msgValueMissing', 'msgTypeMismatch', 'msgPatternMismatch', 'msgTooShort', 'msgTooLong'];
 const RANGE_MESSAGES = ['msgValueMissing', 'msgRangeUnderflow', 'msgRangeOverflow', 'msgStepMismatch', 'msgBadInput'];
 /** The one note under the Validation messages title, said once instead of under each message. */
-const VALIDATION_MESSAGES_NOTE = /browser/;
+const VALIDATION_MESSAGES_NOTE = /Formidable's for the size and the number of files/;
 /**
  * The form's Step navigation fieldset in Buttons: the Form experience choice, which decides what Previous and
  * Next move between, then the switch of the steps bar, then the two labels.

@@ -118,7 +118,7 @@
 			"fileSize": "Taille",
 			"bytesDeleted": "Le contenu de ce fichier a été supprimé.",
 			"noChecks": "Aucun contrôle n’a encore répondu pour ce fichier.",
-			"checksNotListed": "La liste des contrôles du formulaire n'a pas pu être lue : seuls les résultats enregistrés sont affichés.",
+			"checksNotListed": "La liste des contrôles du formulaire n'est pas disponible (le formulaire a été supprimé, ou la liste n'a pas pu être lue) : seuls les résultats enregistrés sont affichés.",
 			"check": "Contrôle",
 			"checksTable": "{{name}} : contrôles",
 			"verdict": "Verdict",

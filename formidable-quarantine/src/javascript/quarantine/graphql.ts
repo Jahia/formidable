@@ -177,7 +177,7 @@ export interface HeldFile {
     mimeType: string | null;
     size: number | null;
     bytesPresent: boolean;
-    /** False when the list of the form could not be read: the checks are then the recorded outcomes alone. */
+    /** False when the form was deleted or its list could not be read: the checks are then the recorded outcomes alone. */
     checksListed: boolean;
     checks: CheckOutcome[];
 }

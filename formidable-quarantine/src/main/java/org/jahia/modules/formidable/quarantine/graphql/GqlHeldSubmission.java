@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * One held submission, for a manager of its site. The record comes with it; the outcomes, the decision, the audit and
@@ -140,7 +141,7 @@ public class GqlHeldSubmission {
             List<GqlFile> files = new ArrayList<>();
             for (ItemRecord item : held.items()) {
                 files.add(new GqlFile(item,
-                        () -> site.guarded("read the checks", () -> checksOf(item, details.outcomes(),
+                        () -> site.guarded("read the checks", () -> checksOf(item, held.items(), details.outcomes(),
                                 site.traces(held, details).getOrDefault(item.name(), List.of()),
                                 site.form(held.formId()).checkTypes())),
                         () -> site.traces(held, details).containsKey(item.name())));
@@ -153,8 +154,9 @@ public class GqlHeldSubmission {
      * The checks of the trace, in the order of the list, each with its outcomes or why it has none; then the outcomes
      * of the checks that the list no longer holds.
      */
-    private static List<GqlCheckOutcome> checksOf(ItemRecord item, List<OutcomeRecord> outcomes,
-                                                  List<CheckTrace.Traced> trace, Map<String, String> types) {
+    private static List<GqlCheckOutcome> checksOf(ItemRecord item, List<ItemRecord> items,
+                                                  List<OutcomeRecord> outcomes, List<CheckTrace.Traced> trace,
+                                                  Map<String, String> types) {
         Map<String, List<OutcomeRecord>> recorded = new LinkedHashMap<>();
         for (OutcomeRecord outcome : outcomes) {
             if (outcome.itemName().equals(item.name())) {
@@ -165,7 +167,9 @@ public class GqlHeldSubmission {
         for (CheckTrace.Traced traced : trace) {
             List<OutcomeRecord> own = recorded.remove(traced.checkName());
             String type = types.get(traced.checkName());
-            if (own == null) {
+            if (own == null && traced.status() == CheckTrace.Status.RECORDED) {
+                checks.add(shared(item, items, outcomes, traced.checkName(), type));
+            } else if (own == null) {
                 checks.add(new GqlCheckOutcome(traced.checkName(), type, GqlCheckStatus.of(traced.status())));
             } else {
                 own.forEach(outcome -> checks.add(new GqlCheckOutcome(outcome, type)));
@@ -174,6 +178,31 @@ public class GqlHeldSubmission {
         recorded.values().forEach(rest -> rest.forEach(outcome ->
                 checks.add(new GqlCheckOutcome(outcome, types.get(outcome.checkName())))));
         return checks;
+    }
+
+    /**
+     * The outcome that a file of the same content shares with this one, which the run writes one item at a time. It
+     * prefers a file of the same name and type, which a check of the metadata needs.
+     */
+    private static GqlCheckOutcome shared(ItemRecord item, List<ItemRecord> items, List<OutcomeRecord> outcomes,
+                                          String checkName, String type) {
+        OutcomeRecord found = null;
+        for (OutcomeRecord outcome : outcomes) {
+            if (outcome.checkName().equals(checkName) && outcome.sha256().equals(item.sha256())) {
+                if (sameNameAndType(item, items, outcome.itemName())) {
+                    return new GqlCheckOutcome(outcome, type);
+                }
+                found = found == null ? outcome : found;
+            }
+        }
+        return found != null ? new GqlCheckOutcome(found, type)
+                : new GqlCheckOutcome(checkName, type, GqlCheckStatus.UNKNOWN);
+    }
+
+    private static boolean sameNameAndType(ItemRecord item, List<ItemRecord> items, String itemName) {
+        return items.stream().anyMatch(other -> other.name().equals(itemName)
+                && Objects.equals(other.fileName(), item.fileName())
+                && Objects.equals(other.mimeType(), item.mimeType()));
     }
 
     @GraphQLField

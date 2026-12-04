@@ -118,7 +118,7 @@
 			"fileSize": "Größe",
 			"bytesDeleted": "Der Inhalt dieser Datei wurde gelöscht.",
 			"noChecks": "Für diese Datei hat noch keine Prüfung geantwortet.",
-			"checksNotListed": "Die Prüfliste des Formulars konnte nicht gelesen werden: nur die gespeicherten Ergebnisse werden angezeigt.",
+			"checksNotListed": "Die Prüfliste des Formulars ist nicht verfügbar (das Formular wurde gelöscht, oder die Liste konnte nicht gelesen werden): nur die gespeicherten Ergebnisse werden angezeigt.",
 			"check": "Prüfung",
 			"checksTable": "{{name}}: Prüfungen",
 			"verdict": "Ergebnis",

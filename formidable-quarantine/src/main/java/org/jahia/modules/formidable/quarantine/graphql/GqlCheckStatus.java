@@ -13,8 +13,7 @@ public enum GqlCheckStatus {
     RECORDED,
     @GraphQLDescription("The check does not apply to the file")
     NOT_APPLICABLE,
-    @GraphQLDescription("An earlier check has not passed the file: it refused it, still waits for an answer, or has no "
-            + "service")
+    @GraphQLDescription("An earlier check has not passed the file, so the chain hands this check nothing")
     AFTER_STOP,
     @GraphQLDescription("Every earlier check passed the file, and the run calls no check of the submission any more")
     NOT_RUN,

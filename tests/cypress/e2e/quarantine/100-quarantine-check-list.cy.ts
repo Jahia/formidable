@@ -14,7 +14,9 @@ import {
 	FILE_FIELD,
 	FILE_TEXT,
 	HeldSubmissionRecord,
+	STUB_FILE,
 	fields,
+	operateHeldSubmission,
 	readHeldSubmissions,
 	runQuarantine,
 	setUploadsRequireQuarantine,
@@ -130,5 +132,24 @@ describe('Quarantine - 100 Every check of the list in the detail', () => {
 				]);
 			});
 		});
+	});
+
+	it('says that the check of a retried submission waits for the next run, although the submission keeps its decision', () => {
+		const formName = 'check-list-retried';
+		holdAndRun(formName, [getRemoteStubCheckNode('virusScan')], submissionWithText('Ada', STUB_FILE.inconclusive))
+			.then(formId => {
+				theHeldSubmission(formId).then(held => {
+					expect(held.state).to.eq('needsReview');
+					operateHeldSubmission(held.path, 'retry').its('body.state').should('eq', 'checking');
+				});
+				openDetail(formName);
+				byRole('quarantine-file').find('[data-sel-role="quarantine-check-status"]')
+					.should('have.attr', 'data-status', 'WAITING')
+					.and('have.text', 'Not run yet');
+
+				theHeldSubmission(formId).then(held => {
+					expect(held.trace.map(({check, status}) => [check, status])).to.deep.eq([['virusScan', 'WAITING']]);
+				});
+			});
 	});
 });

@@ -25,8 +25,7 @@ public final class CheckTrace {
         /** The check does not apply to the file: the chain never hands it the file. */
         NOT_APPLICABLE,
         /**
-         * An earlier check has not passed the file: it refused it, still waits for an answer, or has no qualifier. The
-         * chain hands this check nothing.
+         * An earlier check has not passed the file, so the chain hands this check nothing.
          */
         AFTER_STOP,
         /** Every earlier check passed the file, and the run calls no check of the submission any more. */
