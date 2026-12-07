@@ -11,9 +11,6 @@ export const FORM_PICKER = 'formidableForm';
 
 type TableConfig = Record<string, unknown>;
 
-/** The columns of jContent's table for the forms: its own, but the type, which always reads Form. */
-const FORM_COLUMNS = ['publicationStatus', 'selection', 'name', 'status', 'createdBy', 'lastModified', 'visibleActions'];
-
 /**
  * The Formidable accordion of jContent, after Pages, Content folders and Media, on the model of the Forms
  * accordion of Jahia Forms. It extends jContent's content-tree accordion, so jContent's own route lists the forms
@@ -34,10 +31,10 @@ export const registerFormidableAccordion = () => {
         routeComponent: FormidableRoute,
         getPath: (site: string, pathElements: string[]) => pathFromUrl(site, pathElements),
         getUrlPathPart: (site: string, path: string) => urlPathPart(site, path),
+        // jContent's own type filter and columns: the table serves every path of the accordion, the forms folder,
+        // which takes forms only, and the lists and fields inside a form
         tableConfig: {
             ...parent?.tableConfig,
-            typeFilter: ['fmdbmix:formRoot'],
-            columns: FORM_COLUMNS,
             viewSelector: contentFolders?.tableConfig?.viewSelector,
             // An empty folder shows jContent's empty state, not the drop zone of a site import
             uploadType: undefined
