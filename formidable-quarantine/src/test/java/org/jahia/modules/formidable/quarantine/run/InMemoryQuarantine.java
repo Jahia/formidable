@@ -145,7 +145,7 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     }
 
     /** Adds an item of that name and declared type. */
-    void addItem(Held one, String fileName, String mimeType, byte[] data) {
+    public void addItem(Held one, String fileName, String mimeType, byte[] data) {
         one.fileNames.add(fileName);
         one.itemNames.add("item" + one.itemNames.size());
         one.mimeTypes.add(mimeType);

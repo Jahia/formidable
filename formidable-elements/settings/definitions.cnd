@@ -40,4 +40,9 @@
  - msgStepMismatch (string) i18n indexed=no
  - msgBadInput (string) i18n indexed=no
 
+// Upload limits: applies to file. Each message may hold {{name}} and {{limit}}, or {{count}}.
+[fmdbmix:fileValidationMessages] > fmdbmix:validationMessages mixin
+ - msgFileTooLarge (string) i18n indexed=no
+ - msgTooManyFiles (string) i18n indexed=no
+
 [fmdbmix:element] > fmdbmix:formElement mixin

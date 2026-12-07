@@ -40,14 +40,15 @@ This is implemented in `validationUtils.ts → resolveValidationMessage()`.
 ## Validation message mixins (CND)
 
 Not all validity constraints apply to every field type. To avoid exposing irrelevant
-properties in the Content Editor, validation messages are split into a hierarchy of three
+properties in the Content Editor, validation messages are split into a hierarchy of four
 mixins:
 
 ### `fmdbmix:validationMessages` (base)
 
-Applies to: checkbox, radio, select, file, color, range — elements where only `required` can
+Applies to: checkbox, radio, select, color, range — elements where only `required` can
 fail (the range slider surfaces it through the constraint-validation API while untouched, since
-the browser clamps the thumb into range and rangeOverflow/stepMismatch are unreachable).
+the browser clamps the thumb into range and rangeOverflow/stepMismatch are unreachable) — and file, whose upload
+limits take the messages of `fmdbmix:fileValidationMessages`.
 
 | Property | ValidityState flag | Example trigger |
 |---|---|---|
@@ -76,6 +77,21 @@ Applies to: date, datetime-local, number — elements with range and step constr
 | `msgRangeOverflow` | `rangeOverflow` | Value after `max` date |
 | `msgStepMismatch` | `stepMismatch` | Value does not match `step` increment |
 | `msgBadInput` | `badInput` | Unparseable input (e.g. letters in a date field) |
+
+### `fmdbmix:fileValidationMessages` (extends base)
+
+Applies to: file. The upload limits of the field are no `ValidityState` flag: the file island checks
+them at selection (`fileSelection.ts`), and the form shows the server refusals FMDB-019 and FMDB-020
+under the field (`uploadRefusals.ts`). Both read the message from the input's data attribute.
+
+| Property | Data attribute | Example trigger | Placeholders |
+|---|---|---|---|
+| `msgFileTooLarge` | `data-fmdb-msg-file-too-large` | A file over `maxFileSizeMb`, or over the server limit | `{{name}}`, `{{limit}}` |
+| `msgTooManyFiles` | `data-fmdb-msg-too-many-files` | More files than `maxFiles` | `{{count}}` |
+
+A size message without `{{name}}` gets the file name in front of it, so that each refused file
+stays named. A blank message keeps the translated one. The count of the whole request (FMDB-021)
+belongs to no field and keeps the form's message.
 
 ### Date bounds: none, a fixed date, or the submission day
 
@@ -135,10 +151,14 @@ Each element type extends the appropriate mixin in its `definition.cnd`:
 
 // Checkbox — only required can fail
 [fmdb:checkbox] > ... fmdbmix:validationMessages
+
+// File input — has upload limits
+[fmdb:inputFile] > ... fmdbmix:validationMessages, fmdbmix:fileValidationMessages
 ```
 
 The content editor form definition (`fmdbmix_validationMessages.json`,
-`fmdbmix_textValidationMessages.json`, `fmdbmix_rangeValidationMessages.json`) surfaces
+`fmdbmix_textValidationMessages.json`, `fmdbmix_rangeValidationMessages.json`,
+`fmdbmix_fileValidationMessages.json`) surfaces
 only the relevant properties for each mixin level, in one **Validation messages** fieldset of the
 field's Field settings section (`content-editor-layout.md`).
 
@@ -282,7 +302,8 @@ Current implementation detail:
 | `src/hooks/useFieldActions.ts` | The field actions asked as the visitor leaves a field and settled before the submission (see [Field actions](field-actions.md)) |
 | `src/utils/fieldActionMessages.ts` | `parseFieldMessages`, `showFieldMessages`, `anchorFieldMessages` — the engine's `messages` array shown under the fields |
 | `src/design/validation.css` | CSS classes and custom properties |
-| `settings/definitions.cnd` | `fmdbmix:validationMessages`, `fmdbmix:textValidationMessages`, `fmdbmix:rangeValidationMessages` |
+| `settings/definitions.cnd` | `fmdbmix:validationMessages`, `fmdbmix:textValidationMessages`, `fmdbmix:rangeValidationMessages`, `fmdbmix:fileValidationMessages` |
 | `settings/jahia-content-editor-forms/forms/fmdbmix_validationMessages.json` | Content Editor form for base mixin |
 | `settings/jahia-content-editor-forms/forms/fmdbmix_textValidationMessages.json` | Content Editor form for text mixin |
 | `settings/jahia-content-editor-forms/forms/fmdbmix_rangeValidationMessages.json` | Content Editor form for range mixin |
+| `settings/jahia-content-editor-forms/forms/fmdbmix_fileValidationMessages.json` | Content Editor form for file mixin |

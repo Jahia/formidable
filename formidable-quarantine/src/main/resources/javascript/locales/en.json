@@ -36,6 +36,14 @@
 			"PENDING": "Pending",
 			"FAILED": "Check error"
 		},
+		"checkStatus": {
+			"NOT_APPLICABLE": "Does not apply to this file",
+			"AFTER_STOP": "Not run: an earlier check has not passed this file",
+			"NOT_RUN": "Not run: the submission was decided before this check",
+			"WAITING": "Not run yet",
+			"NO_QUALIFIER": "Not run: no service handles this type of check",
+			"UNKNOWN": "Unknown: the status of this check cannot be told, the log of the server names it"
+		},
 		"reason": {
 			"CHECK_FAILED": "Check failed",
 			"INCONCLUSIVE": "Inconclusive",
@@ -110,6 +118,9 @@
 			"fileSize": "Size",
 			"bytesDeleted": "The bytes of this file were deleted.",
 			"noChecks": "No check has answered for this file yet.",
+			"noChecksListed": "The form lists no check.",
+			"checkUnlisted": "No longer in the list of the form",
+			"checksNotListed": "The list of checks of the form is not available (the form was deleted, or the list could not be read): only the recorded outcomes are shown.",
 			"check": "Check",
 			"checksTable": "{{name}}: checks",
 			"verdict": "Verdict",

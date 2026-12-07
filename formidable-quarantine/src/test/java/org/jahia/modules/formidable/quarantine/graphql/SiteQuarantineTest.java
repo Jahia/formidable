@@ -1,6 +1,7 @@
 package org.jahia.modules.formidable.quarantine.graphql;
 
 import graphql.GraphQLContext;
+import org.jahia.modules.formidable.quarantine.chain.CheckTrace;
 import org.jahia.modules.formidable.quarantine.files.FileAccess;
 import org.jahia.modules.formidable.quarantine.files.FileAccessSource;
 import org.jahia.modules.formidable.quarantine.ops.InMemoryOperations;
@@ -22,6 +23,7 @@ import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
+import org.jahia.modules.formidable.quarantine.store.Sha256;
 import org.jahia.modules.formidable.quarantine.store.QuarantineSites;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStore;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
@@ -33,8 +35,10 @@ import org.junit.jupiter.api.function.Executable;
 import org.mockito.invocation.Invocation;
 import org.slf4j.Logger;
 
+import javax.jcr.RepositoryException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -459,6 +463,127 @@ class SiteQuarantineTest {
         GqlCheckOutcome pending = files.get(1).getChecks().get(0);
         assertNull(pending.getType(), "a check the form no longer lists");
         assertTrue(pending.isTicketPending(), "a ticket is pending, and never answered");
+    }
+
+    @Test
+    void theFilesListEveryCheckOfTheListInItsOrderWithWhyACheckHasNoOutcome() {
+        Held held = stores.hold(FORM, "VERDICT:FAIL\nOne");
+        held.outcomes.put("item0/remoteCheck", new OutcomeRecord("item0", "remoteCheck", SHA, OutcomeRecord.FAIL,
+                "allowList.extensionRefused", false, null, 0, NOW));
+        held.outcomes.put("item0/goneCheck", new OutcomeRecord("item0", "goneCheck", SHA, OutcomeRecord.PASS,
+                null, false, null, 0, NOW));
+        SiteQuarantine site = site().withTracer((heldRecord, outcomes) -> Map.of("item0", List.of(new CheckTrace.Traced("virusScan", CheckTrace.Status.NOT_APPLICABLE),
+                    new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED),
+                    new CheckTrace.Traced("lastCheck", CheckTrace.Status.AFTER_STOP))));
+
+        GqlFile file = site.submission(idOf(held)).getFiles().get(0);
+        List<GqlCheckOutcome> checks = file.getChecks();
+
+        assertEquals(List.of("virusScan", "remoteCheck", "lastCheck", "goneCheck"),
+                checks.stream().map(GqlCheckOutcome::getName).toList(), "the list, then a check it no longer holds");
+        assertEquals(List.of(GqlCheckStatus.NOT_APPLICABLE, GqlCheckStatus.RECORDED, GqlCheckStatus.AFTER_STOP,
+                GqlCheckStatus.RECORDED), checks.stream().map(GqlCheckOutcome::getStatus).toList());
+        assertNull(checks.get(0).getVerdict(), "no outcome, no verdict");
+        assertNull(checks.get(0).getSha256());
+        assertEquals("FAIL", checks.get(1).getVerdict());
+        assertTrue(file.isChecksListed(), "the list of the form was read");
+    }
+
+    @Test
+    void theChecksAreTracedOnceAndOnlyWhenAFieldReadsThem() {
+        Held held = stores.hold(FORM, "VERDICT:PASS\nOne", "VERDICT:PASS\nTwo");
+        List<String> traced = new ArrayList<>();
+        SiteQuarantine site = site().withTracer((heldRecord, outcomes) -> {
+            traced.add(heldRecord.path());
+            return Map.of("item0", List.of(new CheckTrace.Traced("virusScan", CheckTrace.Status.WAITING)),
+                    "item1", List.of(new CheckTrace.Traced("virusScan", CheckTrace.Status.WAITING)));
+        });
+
+        List<GqlFile> files = site.submission(idOf(held)).getFiles();
+        files.forEach(GqlFile::getName);
+        assertEquals(List.of(), traced, "a list of submissions reads no check");
+
+        files.forEach(GqlFile::getChecks);
+        files.forEach(GqlFile::isChecksListed);
+        assertEquals(List.of(held.path), traced, "one trace for the files of the submission");
+    }
+
+    @Test
+    void aFileReadsTheOutcomeThatItSharesBeforeItsOwnRecordIsWritten() {
+        Held held = stores.hold(FORM, "VERDICT:PASS\nSame", "VERDICT:PASS\nSame");
+        String sha = Sha256.hex("VERDICT:PASS\nSame".getBytes(StandardCharsets.UTF_8));
+        held.outcomes.put("item0/remoteCheck", new OutcomeRecord("item0", "remoteCheck", sha, OutcomeRecord.FAIL,
+                "MALWARE", false, null, 1, NOW));
+        SiteQuarantine site = site().withTracer((heldRecord, outcomes) -> Map.of(
+                "item0", List.of(new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED)),
+                "item1", List.of(new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED))));
+
+        GqlCheckOutcome second = site.submission(idOf(held)).getFiles().get(1).getChecks().get(0);
+
+        assertEquals(GqlCheckStatus.RECORDED, second.getStatus());
+        assertEquals(OutcomeRecord.FAIL, second.getVerdict(), "the outcome of the same content");
+        assertEquals(sha, second.getSha256());
+    }
+
+    @Test
+    void aFileReadsTheSharedOutcomeOfItsContentAndCheckFromAFileOfItsNameAndTypeFirst() {
+        byte[] same = "VERDICT:PASS\nSame".getBytes(StandardCharsets.UTF_8);
+        byte[] other = "VERDICT:PASS\nOther".getBytes(StandardCharsets.UTF_8);
+        String exe = "application/x-msdownload";
+        Held held = stores.hold(FORM);
+        stores.addItem(held, "a.txt", "text/plain", same);
+        stores.addItem(held, "a.exe", exe, same);
+        stores.addItem(held, "a.exe", exe, same);
+        stores.addItem(held, "b.exe", exe, other);
+        held.outcomes.put("item0/remoteCheck", new OutcomeRecord("item0", "remoteCheck", Sha256.hex(same),
+                OutcomeRecord.PASS, null, false, null, 1, NOW));
+        held.outcomes.put("item1/remoteCheck", new OutcomeRecord("item1", "remoteCheck", Sha256.hex(same),
+                OutcomeRecord.FAIL, "TYPE", false, null, 1, NOW));
+        held.outcomes.put("item3/otherCheck", new OutcomeRecord("item3", "otherCheck", Sha256.hex(other),
+                OutcomeRecord.PASS, null, false, null, 1, NOW));
+        List<CheckTrace.Traced> recorded = List.of(new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED));
+        SiteQuarantine site = site().withTracer((heldRecord, outcomes) ->
+                Map.of("item0", recorded, "item1", recorded, "item2", recorded, "item3", recorded));
+
+        List<GqlFile> files = site.submission(idOf(held)).getFiles();
+
+        assertEquals(OutcomeRecord.FAIL, files.get(2).getChecks().get(0).getVerdict(),
+                "the outcome of the file of the same name and type");
+        GqlCheckOutcome noShare = files.get(3).getChecks().get(0);
+        assertEquals(GqlCheckStatus.UNKNOWN, noShare.getStatus(),
+                "neither the outcome of another content nor the one of another check");
+        List<Object> logged = loggedArguments();
+        assertTrue(logged.contains("remoteCheck") && logged.contains("item3"), "the log names the check and the item");
+    }
+
+    @Test
+    void aRecordedCheckWithNoRecordToShowReadsUnknown() {
+        Held held = stores.hold(FORM, "VERDICT:PASS\nOne");
+        SiteQuarantine site = site().withTracer((heldRecord, outcomes) -> Map.of(
+                "item0", List.of(new CheckTrace.Traced("remoteCheck", CheckTrace.Status.RECORDED))));
+
+        GqlCheckOutcome check = site.submission(idOf(held)).getFiles().get(0).getChecks().get(0);
+
+        assertEquals(GqlCheckStatus.UNKNOWN, check.getStatus());
+    }
+
+    @Test
+    void aTraceThatFailsLeavesTheRecordedOutcomesAlone() {
+        Held held = stores.hold(FORM, "VERDICT:PASS\nOne");
+        held.outcomes.put("item0/remoteCheck", new OutcomeRecord("item0", "remoteCheck", SHA, OutcomeRecord.PASS,
+                null, false, null, 0, NOW));
+        SiteQuarantine site = site().withTracer((heldRecord, outcomes) -> {
+            throw new RepositoryException("/sites/acme/secret-path");
+        });
+
+        GqlFile file = site.submission(idOf(held)).getFiles().get(0);
+        List<GqlCheckOutcome> checks = file.getChecks();
+
+        assertEquals(List.of("remoteCheck"), checks.stream().map(GqlCheckOutcome::getName).toList());
+        assertFalse(file.isChecksListed(), "the file says that its checks are the recorded outcomes alone");
+        List<Object> logged = loggedArguments();
+        assertTrue(logged.contains(RepositoryException.class.getName()), "the class of the failure in the log line");
+        assertFalse(logged.toString().contains("secret-path"), "the message of the failure in the log line");
     }
 
     @Test
