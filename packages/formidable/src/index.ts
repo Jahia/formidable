@@ -38,7 +38,8 @@ export {
 	validationDataAttributes,
 	type BaseValidationMessageProps,
 	type TextValidationMessageProps,
-	type RangeValidationMessageProps
+	type RangeValidationMessageProps,
+	type FileValidationMessageProps
 } from "./validationProps.js";
 export {applyMask, maskToPattern} from "./mask.js";
 export {useMask, type UseMaskOptions} from "./useMask.js";

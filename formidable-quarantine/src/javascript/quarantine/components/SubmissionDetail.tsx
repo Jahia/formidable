@@ -10,7 +10,7 @@ import {
     type QuarantineOperation,
     stateOfStored
 } from '../quarantine.utils';
-import {Reason, StateChip, VerdictChip} from './Chips';
+import {CheckStatusText, Reason, StateChip, VerdictChip} from './Chips';
 import {DETAIL_ID} from './SubmissionsTable';
 import {isolated, safeName} from '../download';
 
@@ -85,8 +85,27 @@ interface FileChecksProps {
 const FileChecks = ({file, name, downloadLabel, language, downloads}: FileChecksProps) => {
     const {t} = useTranslation('formidable-quarantine');
     const columns: DataTableColumn<CheckRow>[] = [
-        {key: 'name', label: t('quarantine.detail.check'), width: '34%'},
-        {key: 'verdict', label: t('quarantine.detail.verdict'), width: '33%', render: ({value}) => <VerdictChip verdict={value as string}/>},
+        {
+            key: 'name',
+            label: t('quarantine.detail.check'),
+            width: '34%',
+            render: ({data}) => (
+                <>
+                    {data.name}
+                    {file.checksListed && data.type === null && (
+                        <Typography className="fmdbq-secondary" data-sel-role="quarantine-check-unlisted">
+                            {t('quarantine.detail.checkUnlisted')}
+                        </Typography>
+                    )}
+                </>
+            )
+        },
+        {
+            key: 'verdict',
+            label: t('quarantine.detail.verdict'),
+            width: '33%',
+            render: ({data}) => (data.verdict ? <VerdictChip verdict={data.verdict}/> : <CheckStatusText status={data.status}/>)
+        },
         {key: 'reasonCode', label: t('quarantine.detail.reason'), render: ({value}) => (value ? <code>{value as string}</code> : '')}
     ];
     return (
@@ -128,7 +147,16 @@ const FileChecks = ({file, name, downloadLabel, language, downloads}: FileChecks
                 </div>
             )}
             {!file.bytesPresent && <Typography className="fmdbq-secondary">{t('quarantine.detail.bytesDeleted')}</Typography>}
-            {file.checks.length === 0 ? <Typography className="fmdbq-secondary">{t('quarantine.detail.noChecks')}</Typography> : (
+            {!file.checksListed && (
+                <Typography className="fmdbq-secondary" data-sel-role="quarantine-checks-not-listed">
+                    {t('quarantine.detail.checksNotListed')}
+                </Typography>
+            )}
+            {file.checks.length === 0 ? (
+                <Typography className="fmdbq-secondary" data-sel-role="quarantine-no-checks">
+                    {t(file.checksListed ? 'quarantine.detail.noChecksListed' : 'quarantine.detail.noChecks')}
+                </Typography>
+            ) : (
                 <DataTable
                     enableSorting={false}
                     enablePagination={false}

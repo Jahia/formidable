@@ -33,6 +33,17 @@ describe("validationDataAttributes", () => {
 			"data-fmdb-msg-step-mismatch": "step",
 			"data-fmdb-msg-bad-input": "bad"
 		});
+		expect(
+			validationDataAttributes({
+				msgValueMissing: "required",
+				msgFileTooLarge: "large",
+				msgTooManyFiles: "many"
+			})
+		).toEqual({
+			"data-fmdb-msg-value-missing": "required",
+			"data-fmdb-msg-file-too-large": "large",
+			"data-fmdb-msg-too-many-files": "many"
+		});
 	});
 
 	it("emits no attribute for a prop the view does not pass", () => {

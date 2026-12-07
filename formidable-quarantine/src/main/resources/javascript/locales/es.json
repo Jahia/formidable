@@ -36,6 +36,14 @@
 			"PENDING": "Pendiente",
 			"FAILED": "Error de control"
 		},
+		"checkStatus": {
+			"NOT_APPLICABLE": "No se aplica a este archivo",
+			"AFTER_STOP": "No ejecutado: un control anterior no ha aprobado este archivo",
+			"NOT_RUN": "No ejecutado: el envío se decidió antes de este control",
+			"WAITING": "Aún no ejecutado",
+			"NO_QUALIFIER": "No ejecutado: ningún servicio gestiona este tipo de control",
+			"UNKNOWN": "Desconocido: no se puede saber el estado de este control, el registro del servidor lo indica"
+		},
 		"reason": {
 			"CHECK_FAILED": "Control fallido",
 			"INCONCLUSIVE": "No concluyente",
@@ -110,6 +118,9 @@
 			"fileSize": "Tamaño",
 			"bytesDeleted": "El contenido de este archivo se eliminó.",
 			"noChecks": "Ningún control ha respondido aún para este archivo.",
+			"noChecksListed": "El formulario no lista ningún control.",
+			"checkUnlisted": "Ya no está en la lista del formulario",
+			"checksNotListed": "La lista de controles del formulario no está disponible (el formulario se eliminó, o no se pudo leer la lista): solo se muestran los resultados registrados.",
 			"check": "Control",
 			"checksTable": "{{name}}: controles",
 			"verdict": "Veredicto",
