@@ -5,6 +5,7 @@ import org.jahia.modules.formidable.quarantine.files.FileAccessSource;
 import org.jahia.modules.formidable.quarantine.ops.Managers;
 import org.jahia.modules.formidable.quarantine.ops.QuarantineOperations;
 import org.jahia.modules.formidable.quarantine.ops.QuarantineRetention;
+import org.jahia.modules.formidable.quarantine.run.QuarantineRun;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldQueries;
@@ -38,6 +39,7 @@ public class ManagerApi {
     private QuarantineOperations operations;
     private QuarantineRetention retention;
     private FileAccessSource fileAccess = FileAccessSource.NONE;
+    private SiteQuarantine.CheckTracer tracer = SiteQuarantine.CheckTracer.NONE;
 
     public ManagerApi() {
         this(Managers.ofThePlatform(), new JcrFormReader());
@@ -76,6 +78,11 @@ public class ManagerApi {
     @Reference
     public void setFileAccess(FileAccessSource fileAccess) {
         this.fileAccess = fileAccess;
+    }
+
+    @Reference
+    public void setRun(QuarantineRun run) {
+        this.tracer = run::trace;
     }
 
     /**
@@ -122,6 +129,6 @@ public class ManagerApi {
             return null;
         }
         return new SiteQuarantine(siteKey, new SiteQuarantine.Services(store, checkStore, queries,
-                operations::apply, retention::purge, managers, forms)).withFileAccess(fileAccess);
+                operations::apply, retention::purge, managers, forms)).withFileAccess(fileAccess).withTracer(tracer);
     }
 }

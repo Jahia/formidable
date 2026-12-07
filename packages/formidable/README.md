@@ -44,9 +44,10 @@ const helpId = helpText ? helpTextId(currentNode.getIdentifier()) : undefined;
 
 `validationDataAttributes(props)` turns the custom-message props of the validation mixins
 (`fmdbmix:validationMessages`, `fmdbmix:textValidationMessages`,
-`fmdbmix:rangeValidationMessages`) into the `data-fmdb-msg-*` attributes the validation client
-reads. Type your props with `BaseValidationMessageProps`, `TextValidationMessageProps` or
-`RangeValidationMessageProps`, and spread the result on the control:
+`fmdbmix:rangeValidationMessages`, `fmdbmix:fileValidationMessages`) into the `data-fmdb-msg-*`
+attributes the validation client reads. Type your props with `BaseValidationMessageProps`,
+`TextValidationMessageProps`, `RangeValidationMessageProps` or `FileValidationMessageProps`, and
+spread the result on the control:
 
 ```tsx
 interface MyFieldProps extends TextValidationMessageProps {

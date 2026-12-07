@@ -4,9 +4,11 @@ import graphql.annotations.annotationTypes.GraphQLDescription;
 import graphql.annotations.annotationTypes.GraphQLField;
 import graphql.annotations.annotationTypes.GraphQLName;
 import graphql.annotations.annotationTypes.GraphQLNonNull;
+import org.jahia.modules.formidable.quarantine.chain.CheckTrace;
 import org.jahia.modules.formidable.quarantine.ops.QuarantineOperations;
 import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.DecisionRecord;
+import org.jahia.modules.formidable.quarantine.store.HeldDetails;
 import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
@@ -15,14 +17,16 @@ import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * One held submission, for a manager of its site. The record comes with it; the outcomes, the decision, the audit and
  * the values are read when a query first selects one of them, for every submission of the request at once, with the
  * system session of the store, inside the site that the resolver checked. Each field that computes answers a failure
- * with the fixed message of {@link SiteQuarantine}.
+ * with the fixed message of {@link SiteQuarantine}, but the trace of the checks, as {@link SiteQuarantine} states.
  */
 @GraphQLName("FmdbqHeldSubmission")
 @GraphQLDescription("A held submission of the quarantine: its state, its files and their checks, and its audit")
@@ -130,23 +134,79 @@ public class GqlHeldSubmission {
 
     @GraphQLField
     @GraphQLNonNull
-    @GraphQLDescription("The files, in the order of the submission, with the outcome of each check")
+    @GraphQLDescription("The files, in the order of the submission, with each check of the list of the form")
     public List<@GraphQLNonNull GqlFile> getFiles() {
-        List<OutcomeRecord> outcomes = site.details(held.path()).outcomes();
-        Map<String, String> types = site.form(held.formId()).checkTypes();
+        HeldDetails details = site.details(held.path());
         return site.guarded("read the files", () -> {
             List<GqlFile> files = new ArrayList<>();
             for (ItemRecord item : held.items()) {
-                List<GqlCheckOutcome> checks = new ArrayList<>();
-                for (OutcomeRecord outcome : outcomes) {
-                    if (outcome.itemName().equals(item.name())) {
-                        checks.add(new GqlCheckOutcome(outcome, types.get(outcome.checkName())));
-                    }
-                }
-                files.add(new GqlFile(item, checks));
+                files.add(new GqlFile(item,
+                        () -> site.guarded("read the checks", () -> checksOf(item, held.items(), details.outcomes(),
+                                site.traces(held, details).getOrDefault(item.name(), List.of()),
+                                site.form(held.formId()).checkTypes())),
+                        () -> site.traces(held, details).containsKey(item.name())));
             }
             return files;
         });
+    }
+
+    /**
+     * The checks of the trace, in the order of the list, each with its outcomes or why it has none; then the outcomes
+     * of the checks that the list no longer holds.
+     */
+    private List<GqlCheckOutcome> checksOf(ItemRecord item, List<ItemRecord> items,
+                                                  List<OutcomeRecord> outcomes, List<CheckTrace.Traced> trace,
+                                                  Map<String, String> types) {
+        Map<String, List<OutcomeRecord>> recorded = new LinkedHashMap<>();
+        for (OutcomeRecord outcome : outcomes) {
+            if (outcome.itemName().equals(item.name())) {
+                recorded.computeIfAbsent(outcome.checkName(), name -> new ArrayList<>()).add(outcome);
+            }
+        }
+        List<GqlCheckOutcome> checks = new ArrayList<>();
+        for (CheckTrace.Traced traced : trace) {
+            List<OutcomeRecord> own = recorded.remove(traced.checkName());
+            String type = types.get(traced.checkName());
+            if (own == null && traced.status() == CheckTrace.Status.RECORDED) {
+                checks.add(shared(item, items, outcomes, traced.checkName(), type));
+            } else if (own == null) {
+                checks.add(new GqlCheckOutcome(traced.checkName(), type, GqlCheckStatus.of(traced.status())));
+            } else {
+                own.forEach(outcome -> checks.add(new GqlCheckOutcome(outcome, type)));
+            }
+        }
+        recorded.values().forEach(rest -> rest.forEach(outcome ->
+                checks.add(new GqlCheckOutcome(outcome, types.get(outcome.checkName())))));
+        return checks;
+    }
+
+    /**
+     * The outcome that a file of the same content shares with this one: the run writes it one item at a time, so a read
+     * between two writes, or after a failed one, finds it on another item. A file of the same name and type comes
+     * first, as a check of the metadata keys its outcome on them.
+     */
+    private GqlCheckOutcome shared(ItemRecord item, List<ItemRecord> items, List<OutcomeRecord> outcomes,
+                                          String checkName, String type) {
+        OutcomeRecord found = null;
+        for (OutcomeRecord outcome : outcomes) {
+            if (outcome.checkName().equals(checkName) && outcome.sha256().equals(item.sha256())) {
+                if (sameNameAndType(item, items, outcome.itemName())) {
+                    return new GqlCheckOutcome(outcome, type);
+                }
+                found = found == null ? outcome : found;
+            }
+        }
+        if (found != null) {
+            return new GqlCheckOutcome(found, type);
+        }
+        site.recordNotFound(held, item.name(), checkName);
+        return new GqlCheckOutcome(checkName, type, GqlCheckStatus.UNKNOWN);
+    }
+
+    private static boolean sameNameAndType(ItemRecord item, List<ItemRecord> items, String itemName) {
+        return items.stream().anyMatch(other -> other.name().equals(itemName)
+                && Objects.equals(other.fileName(), item.fileName())
+                && Objects.equals(other.mimeType(), item.mimeType()));
     }
 
     @GraphQLField

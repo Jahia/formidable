@@ -1,5 +1,6 @@
 package org.jahia.modules.formidable.quarantine.graphql;
 
+import org.jahia.modules.formidable.quarantine.chain.CheckTrace;
 import org.jahia.modules.formidable.quarantine.files.FileAccess;
 import org.jahia.modules.formidable.quarantine.files.FileAccessSource;
 import org.jahia.modules.formidable.quarantine.ops.Managers;
@@ -14,6 +15,7 @@ import org.jahia.modules.formidable.quarantine.store.HeldDetails;
 import org.jahia.modules.formidable.quarantine.store.HeldIds;
 import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
+import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStore;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
 import org.jahia.modules.graphql.provider.dxm.BaseGqlClientException;
@@ -41,7 +43,8 @@ import java.util.function.Supplier;
  * it answered in one session, on the first field that needs them. An operation reads the records and the form of its
  * submission before it answers, so that a failure of that read says that the operation ran.
  *
- * <p>Any failure answers a GraphQL error with a fixed message; the log line names the site and the class of the
+ * <p>Any failure answers a GraphQL error with a fixed message, but the trace of the checks: its failure answers the
+ * recorded outcomes of each file with {@code checksListed} false. The log line names the site and the class of the
  * failure, or the path, never a value.</p>
  */
 final class SiteQuarantine {
@@ -71,6 +74,17 @@ final class SiteQuarantine {
         QuarantineRetention.Report purge(String siteKey, Integer olderThanDays) throws QuarantineStoreException;
     }
 
+    /** Traces the checks of a held submission, as {@code QuarantineRun.trace}. */
+    @FunctionalInterface
+    interface CheckTracer {
+
+        /** No trace: the files show the recorded outcomes alone. */
+        CheckTracer NONE = (held, outcomes) -> Map.of();
+
+        Map<String, List<CheckTrace.Traced>> trace(HeldRecord held, List<OutcomeRecord> outcomes)
+                throws RepositoryException;
+    }
+
     /** The services of the module that a request reads and changes the quarantine through. */
     record Services(QuarantineStore store, CheckStore checkStore, HeldQueries queries, Operator operator,
                     Purger purger, Managers managers, FormReader forms) {
@@ -88,6 +102,8 @@ final class SiteQuarantine {
     private final Logger log;
     /** The file access of the platform, the site and the forms; none unless the API sets it. */
     private FileAccessSource fileAccess = FileAccessSource.NONE;
+    /** The trace of the checks; none unless the API sets it. */
+    private CheckTracer tracer = CheckTracer.NONE;
     /** Whether the user may download the files of the site, read once per request. */
     private Boolean mayAccessFiles;
     private FileAccess siteAccess;
@@ -96,6 +112,8 @@ final class SiteQuarantine {
     /** The form of each held submission this request answered, by path. */
     private final Map<String, String> answered = new LinkedHashMap<>();
     private final Map<String, HeldDetails> details = new HashMap<>();
+    /** The trace of the checks of each held submission whose checks this request read, by path. */
+    private final Map<String, Map<String, List<CheckTrace.Traced>>> traces = new HashMap<>();
     /**
      * The totals this request counted, by form and states: each alias of a field reads the count once. An operation or
      * a purge forgets them.
@@ -116,6 +134,39 @@ final class SiteQuarantine {
 
     String siteKey() {
         return siteKey;
+    }
+
+    /** Sets the trace of the checks that the field {@code files} reads. */
+    SiteQuarantine withTracer(CheckTracer tracer) {
+        this.tracer = tracer;
+        return this;
+    }
+
+    /**
+     * Why each check of the list of the form has an outcome for each item of the held submission, or has none: read
+     * once per request. A failure gives no trace, and each file says that its checks are the recorded outcomes alone.
+     */
+    synchronized Map<String, List<CheckTrace.Traced>> traces(HeldRecord held, HeldDetails details) {
+        return traces.computeIfAbsent(held.path(), path -> trace(held, details));
+    }
+
+    private Map<String, List<CheckTrace.Traced>> trace(HeldRecord held, HeldDetails details) {
+        try {
+            return tracer.trace(held, details.outcomes());
+        } catch (RepositoryException | RuntimeException e) {
+            // the class alone, as every failure of the API
+            if (log.isWarnEnabled()) {
+                log.warn("Could not trace the checks of {} in site {}: {}", held.path(), siteKey,
+                        e.getClass().getName());
+            }
+            return Map.of();
+        }
+    }
+
+    /** The trace reads a check as recorded for a file, and no outcome of the same content is found. */
+    void recordNotFound(HeldRecord held, String itemName, String checkName) {
+        log.warn("The check {} is recorded for the item {} of {} in site {}, and no outcome of its content was found",
+                checkName, itemName, held.path(), siteKey);
     }
 
     /** Sets the file access that the fields {@code fileAccess} and {@code canAccessFiles} read. */
@@ -269,7 +320,7 @@ final class SiteQuarantine {
             throw Refusal.of(String.format(NOT_FOUND, id), Refusal.Code.NOT_FOUND);
         }
         apply(id, path, operation);
-        details.remove(path);
+        forget(path);
         forgetTotals();
         GqlHeldSubmission after;
         try {
@@ -397,6 +448,12 @@ final class SiteQuarantine {
             }
             throw new DataFetchingException(READ_FAILED);
         }
+    }
+
+    /** An operation changed the held submission: the next read reads its records and traces its checks again. */
+    private synchronized void forget(String path) {
+        details.remove(path);
+        traces.remove(path);
     }
 
     /** An operation or a purge changed the counts: the next read counts again, and lists the forms again. */

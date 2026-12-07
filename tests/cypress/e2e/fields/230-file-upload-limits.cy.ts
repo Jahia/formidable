@@ -1,9 +1,11 @@
 import {
 	getInputFileNode,
 	type InputFileData,
+	type JahiaNode,
 	setUploadLimits,
 	UPLOAD_LIMITS_DEFAULT,
-	type UploadLimits
+	type UploadLimits,
+	withValidationMessages
 } from '../../support/fixtures';
 import {createPublishedLiveFormPage, visitLiveForm} from '../../support/fixtures/forms';
 import type {Form} from '../../page-object';
@@ -141,12 +143,17 @@ const waitForServerLimits = (form: Form, parts: Array<[string, TestFile]>, statu
 	form.get().then($form => cy.waitUntil(() => sendFrom($form, parts).then(answer => answer.status === status),
 		{timeout: 30000, interval: 1000, errorMsg: 'the new server limits never applied'}));
 
+const AUTHORED = {
+	msgFileTooLarge: 'Please send {{name}} in under {{limit}}.',
+	msgTooManyFiles: 'This field takes {{count}} documents.'
+};
+
 /** A live form of the two file fields, published in English and French. */
-const createForm = (slug: string) =>
+const createForm = (slug: string, limited: JahiaNode = getInputFileNode(LIMITED)) =>
 	createPublishedLiveFormPage(
 		`upload-limits-${slug}`,
 		'Upload limits form',
-		[getInputFileNode(LIMITED), getInputFileNode(EXTRA)],
+		[limited, getInputFileNode(EXTRA)],
 		`upload-limits-${slug}-page`,
 		'Upload limits form',
 		{
@@ -156,8 +163,8 @@ const createForm = (slug: string) =>
 		}
 	);
 
-const openForm = (slug: string, lang = 'en'): Cypress.Chainable<Form> =>
-	createForm(slug).then(({livePath}) => {
+const openForm = (slug: string, lang = 'en', limited?: JahiaNode): Cypress.Chainable<Form> =>
+	createForm(slug, limited).then(({livePath}) => {
 		const form = visitLiveForm(livePath, lang);
 		form.waitUntilHydrated();
 		return cy.wrap(form, {log: false});
@@ -429,6 +436,40 @@ describe('Form fields - 230 Upload limits of a file field', () => {
 			shouldBeValid(form, LIMITED_NAME);
 			form.submit();
 			form.waitForSubmit().shouldHaveSubmissionMessage(SUBMITTED);
+		});
+	});
+
+	it('gives the contributor\'s size and count messages at selection, their placeholders filled', () => {
+		openForm('authored-selection', 'en', withValidationMessages(getInputFileNode(LIMITED), AUTHORED)).then(form => {
+			select(form, LIMITED_NAME, [pdf('a.pdf'), pdf('big.pdf', OVER), pdf('b.pdf'), pdf('c.pdf')]);
+			shouldShowNotice(form, LIMITED_NAME, '2 files were not added:', [
+				'Please send big.pdf in under 512 kB.',
+				'This field takes 2 documents.'
+			]);
+		});
+	});
+
+	it('names each file too large before a contributor\'s message that does not', () => {
+		const limited = withValidationMessages(getInputFileNode(LIMITED), {msgFileTooLarge: 'Too heavy.'});
+		openForm('authored-unnamed', 'en', limited).then(form => {
+			select(form, LIMITED_NAME, [pdf('one.pdf', OVER), pdf('two.pdf', OVER + 1)]);
+			shouldShowFieldError(form, LIMITED_NAME, '"one.pdf": Too heavy. "two.pdf": Too heavy.');
+		});
+	});
+
+	it('gives the contributor\'s size message to the server refusal FMDB-019 of the field', () => {
+		openForm('authored-019', 'en', withValidationMessages(getInputFileNode(LIMITED), AUTHORED)).then(form => {
+			inject(form, LIMITED_NAME, [pdf('big.pdf', OVER)]);
+			form.submit();
+			shouldShowFieldError(form, LIMITED_NAME, 'Please send big.pdf in under 512 kB.');
+		});
+	});
+
+	it('gives the contributor\'s count message to the server refusal FMDB-020 of the field', () => {
+		openForm('authored-020', 'en', withValidationMessages(getInputFileNode(LIMITED), AUTHORED)).then(form => {
+			inject(form, LIMITED_NAME, pdfs(['a.pdf', 'b.pdf', 'c.pdf']));
+			form.submit();
+			shouldShowFieldError(form, LIMITED_NAME, 'This field takes 2 documents.');
 		});
 	});
 

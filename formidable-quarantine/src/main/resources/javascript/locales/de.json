@@ -36,6 +36,14 @@
 			"PENDING": "Ausstehend",
 			"FAILED": "Prüffehler"
 		},
+		"checkStatus": {
+			"NOT_APPLICABLE": "Gilt nicht für diese Datei",
+			"AFTER_STOP": "Nicht ausgeführt: eine frühere Prüfung hat diese Datei nicht freigegeben",
+			"NOT_RUN": "Nicht ausgeführt: über die Übermittlung wurde vor dieser Prüfung entschieden",
+			"WAITING": "Noch nicht ausgeführt",
+			"NO_QUALIFIER": "Nicht ausgeführt: kein Dienst bearbeitet diesen Prüfungstyp",
+			"UNKNOWN": "Unbekannt: der Status dieser Prüfung lässt sich nicht bestimmen, das Serverprotokoll nennt sie"
+		},
 		"reason": {
 			"CHECK_FAILED": "Prüfung nicht bestanden",
 			"INCONCLUSIVE": "Unklar",
@@ -110,6 +118,9 @@
 			"fileSize": "Größe",
 			"bytesDeleted": "Der Inhalt dieser Datei wurde gelöscht.",
 			"noChecks": "Für diese Datei hat noch keine Prüfung geantwortet.",
+			"noChecksListed": "Das Formular listet keine Prüfung.",
+			"checkUnlisted": "Nicht mehr in der Liste des Formulars",
+			"checksNotListed": "Die Prüfliste des Formulars ist nicht verfügbar (das Formular wurde gelöscht, oder die Liste konnte nicht gelesen werden): nur die gespeicherten Ergebnisse werden angezeigt.",
 			"check": "Prüfung",
 			"checksTable": "{{name}}: Prüfungen",
 			"verdict": "Ergebnis",

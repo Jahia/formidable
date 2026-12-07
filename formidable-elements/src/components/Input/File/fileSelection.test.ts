@@ -189,6 +189,35 @@ describe('selectionMessage', () => {
 			lines: ['The file "big.pdf" is too large. The maximum size is 2.5 MB.'],
 		});
 	});
+
+	it('gives the contributor\'s messages, their placeholders filled, in place of the translated ones', () => {
+		const selection = selectFiles([], [
+			file('a.pdf', 1, '', 1), file('big.pdf', 3 * MB, '', 2), file('b.pdf', 1, '', 3), file('c.pdf', 1, '', 4),
+		], limits);
+		const messages = {fileTooLarge: '{{name}} weighs more than {{limit}}, {{other}} stays.', tooManyFiles: 'At most {{count}}.'};
+
+		expect(selectionMessage(selection, translate('en'), 'en', messages)?.lines).toEqual([
+			'big.pdf weighs more than 2.5 MB, {{other}} stays.',
+			'At most 2.',
+		]);
+	});
+
+	it('names each file too large when the contributor\'s message does not', () => {
+		const selection = selectFiles([], [file('one.pdf', 3 * MB, '', 1), file('two.pdf', 4 * MB, '', 2)], limits);
+
+		expect(selectionMessage(selection, translate('en'), 'en', {fileTooLarge: 'Too big.'})?.lines).toEqual([
+			'"one.pdf": Too big.',
+			'"two.pdf": Too big.',
+		]);
+	});
+
+	it('keeps the translated message when the contributor\'s message is missing', () => {
+		const selection = selectFiles([], [file('big.pdf', 3 * MB, '', 1)], limits);
+
+		expect(selectionMessage(selection, translate('en'), 'en', {})?.lines).toEqual([
+			'The file "big.pdf" is too large. The maximum size is 2.5 MB.',
+		]);
+	});
 });
 
 describe('the upload messages of each locale', () => {

@@ -41,6 +41,11 @@ export const VERDICT_COLORS: Record<Verdict, ChipColor> = {
     FAILED: 'warning'
 };
 
+/** The statuses that the screen has a phrase for: a check of the list with no outcome for the file. */
+export const NO_OUTCOME_STATUSES: ReadonlySet<string> = new Set([
+    'NOT_APPLICABLE', 'AFTER_STOP', 'NOT_RUN', 'WAITING', 'NO_QUALIFIER', 'UNKNOWN'
+]);
+
 /** The reasons that the screen has a phrase for; any other shows as its code alone. */
 export const KNOWN_REASONS: ReadonlySet<string> = new Set([
     'CHECK_FAILED', 'INCONCLUSIVE', 'UNAVAILABLE', 'ATTEMPTS_EXHAUSTED', 'IN_PROCESS_FIRST', 'FILE_WITHHELD',
@@ -65,6 +70,7 @@ export function stateOfStored(stored: string): QuarantineState | undefined {
 export function isVerdict(value: string): value is Verdict {
     return (VERDICTS as readonly string[]).includes(value);
 }
+
 
 export function isState(value: string): value is QuarantineState {
     return (STATES as readonly string[]).includes(value);

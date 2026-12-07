@@ -1,0 +1,23 @@
+{
+	"nodeType": "fmdbmix:fileValidationMessages",
+	"priority": 2.0,
+	"sections": [
+		{
+			"name": "fieldSettings",
+			"labelKey": "fmdb.section.fieldSettings",
+			"rank": 1.05,
+			"fieldSets": [
+				{
+					"name": "validationMessages",
+					"labelKey": "fmdb.fieldset.validationMessages",
+					"descriptionKey": "fmdb.fieldset.validationMessages.description",
+					"rank": 5.0,
+					"fields": [
+						{ "name": "msgFileTooLarge", "rank": 2.0 },
+						{ "name": "msgTooManyFiles", "rank": 3.0 }
+					]
+				}
+			]
+		}
+	]
+}

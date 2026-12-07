@@ -1,5 +1,5 @@
 import type {FileTypes} from '~/utils/fileTypes.server';
-import {fileKey, formatByteLimit} from '~/utils/fileUtils';
+import {type FileMessages, fileKey, fileTooLargeLine, fillPlaceholders, formatByteLimit} from '~/utils/fileUtils';
 import {accepts, getDisplayFormats, isRestricted} from './fileAccept';
 
 /**
@@ -84,7 +84,12 @@ const typeMessageKey = (several: boolean, ignored: boolean): string => {
  * The message of a selection: one line for the refused types, one line per file too large, one line for the count.
  * The type line reads "was ignored" when the selection kept files, and "is not allowed" when it kept none.
  */
-export const selectionMessage = (selection: Selection, t: Translate, locale: string): SelectionMessage | null => {
+export const selectionMessage = (
+	selection: Selection,
+	t: Translate,
+	locale: string,
+	messages: FileMessages = {},
+): SelectionMessage | null => {
 	const refused = selection.refusedType.length + selection.refusedSize.length + selection.refusedCount.length;
 	if (refused === 0) return null;
 	const {limits} = selection;
@@ -102,11 +107,15 @@ export const selectionMessage = (selection: Selection, t: Translate, locale: str
 		// refusedSize holds a file only under a size limit, so the limit is a number here
 		const limit = formatByteLimit(limits.maxFileSizeBytes ?? 0, locale);
 		for (const file of selection.refusedSize) {
-			lines.push(t('fileTooLarge', {name: file.name, limit, interpolation: {escapeValue: false}}));
+			lines.push(messages.fileTooLarge
+				? fileTooLargeLine(messages.fileTooLarge, file.name, limit)
+				: t('fileTooLarge', {name: file.name, limit, interpolation: {escapeValue: false}}));
 		}
 	}
 	if (selection.refusedCount.length > 0) {
-		lines.push(t('tooManyFiles', {count: limits.maxFiles}));
+		lines.push(messages.tooManyFiles
+			? fillPlaceholders(messages.tooManyFiles, {count: limits.maxFiles ?? 0})
+			: t('tooManyFiles', {count: limits.maxFiles}));
 	}
 	// two files of one name over one limit say the same thing once
 	return {lead: t('notAdded', {count: refused}), lines: Array.from(new Set(lines))};

@@ -62,8 +62,11 @@ const HELD_DETAIL = gql`
             mimeType
             size
             bytesPresent
+            checksListed
             checks {
                 name
+                status
+                type
                 verdict
                 reasonCode
             }
@@ -161,9 +164,13 @@ export interface ListData {
     formidableQuarantine: {siteKey: string; submissions: SubmissionPage} | null;
 }
 
+/** One check of the list of the form for one file: RECORDED with its verdict, or why it has none. */
 export interface CheckOutcome {
     name: string;
-    verdict: string;
+    status: string;
+    /** Null for a check that the form no longer lists, or when the list is not available. */
+    type: string | null;
+    verdict: string | null;
     reasonCode: string | null;
 }
 
@@ -173,6 +180,8 @@ export interface HeldFile {
     mimeType: string | null;
     size: number | null;
     bytesPresent: boolean;
+    /** False when the form was deleted or its list could not be read: the checks are then the recorded outcomes alone. */
+    checksListed: boolean;
     checks: CheckOutcome[];
 }
 

@@ -80,7 +80,7 @@ const FIELD_ACTIONS_SWITCH = 'fmdbmix:fieldActions';
 const TEXT_MESSAGES = ['msgValueMissing', 'msgTypeMismatch', 'msgPatternMismatch', 'msgTooShort', 'msgTooLong'];
 const RANGE_MESSAGES = ['msgValueMissing', 'msgRangeUnderflow', 'msgRangeOverflow', 'msgStepMismatch', 'msgBadInput'];
 /** The one note under the Validation messages title, said once instead of under each message. */
-const VALIDATION_MESSAGES_NOTE = /browser/;
+const VALIDATION_MESSAGES_NOTE = /Formidable's for the size and the number of files/;
 /**
  * The form's Step navigation fieldset in Buttons: the Form experience choice, which decides what Previous and
  * Next move between, then the switch of the steps bar, then the two labels.
@@ -201,7 +201,7 @@ const LAYOUTS: Record<string, Layout> = {
 		settings: [
 			['helpAndPresentation', ['helpText']],
 			['constraints', ['maxFileSizeMb', 'maxFiles']],
-			['validationMessages', ['msgValueMissing']]
+			['validationMessages', ['msgValueMissing', 'msgFileTooLarge', 'msgTooManyFiles']]
 		]
 	},
 	'fmdb:inputColor': {
@@ -355,7 +355,7 @@ describe('Form fields - 225 The field editor layout', () => {
 				expect(names, `fields of ${fieldSetName} on ${name}`).to.deep.equal(fields);
 				expect(fieldSet?.visible, `${fieldSetName} visible on ${name}`).to.be.true;
 				if (fieldSetName === 'validationMessages') {
-					// Said once under the title ("a message left empty keeps the browser's"), not under each message.
+					// Said once under the title ("a message left empty keeps the default one"), not under each message.
 					expect(fieldSet?.description, `the Validation messages note on ${name}`).to.match(VALIDATION_MESSAGES_NOTE);
 				}
 			});

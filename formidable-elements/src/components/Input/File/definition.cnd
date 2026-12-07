@@ -1,5 +1,5 @@
 // File input component properties
-[fmdb:inputFile] > jnt:content, fmdbmix:element, fmdbmix:fileField, fmdbmix:validationMessages
+[fmdb:inputFile] > jnt:content, fmdbmix:element, fmdbmix:fileField, fmdbmix:validationMessages, fmdbmix:fileValidationMessages
  - helpText (string, richtext[ckeditor.toolbar='FormidableHelp',ckeditor.customConfig='$context/modules/formidable-engine/javascript/ckeditor/helpTextConfig.js']) i18n indexed=no
  - accept (string, choicelist[formidableMimeTypes]) multiple indexed=no
  - multiple (boolean) = false

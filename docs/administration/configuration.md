@@ -131,7 +131,8 @@ What the visitor sees:
 - **At selection**, the browser checks the type, the size of each file and the number of files of the field. It
   does not keep a file that breaks one of them, and keeps the other files. Under the field, one line names each
   problem: the refused extensions, each file too large with the limit in KB or MB in the number format of the
-  page's language, or the number of files the field takes. When no file
+  page's language, or the number of files the field takes. The editor can replace the size line and the count line
+  with the field's own messages, under **Validation messages**. When no file
   is left, the field shows its error, and the form cannot be sent until the visitor chooses other files. On a field
   that is not required, closing the file picker without a file lifts the error too.
 - **When the server refuses**, the form shows a message of its own for each refusal: under the field for a file
