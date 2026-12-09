@@ -1,15 +1,39 @@
 package org.jahia.modules.formidable.engine.config.captcha;
 
 import org.jahia.modules.formidable.engine.config.TestConfigs;
+import org.jahia.modules.formidable.engine.config.captcha.CaptchaConfigService.CaptchaVerificationException;
 import org.jahia.modules.formidable.engine.config.common.ConfigurationValues;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.URLDecoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Flow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class CaptchaConfigServiceTest {
 
@@ -78,7 +102,7 @@ class CaptchaConfigServiceTest {
         // Verifies the CAPTCHA verification endpoint scheme guard: a non-HTTPS endpoint disables verification,
         // and so do embedded credentials or a missing host — the widget side is untouched.
         for (String url : new String[] {"http://challenges.cloudflare.com/turnstile/v0/siteverify", "https://user:pw@verify.example/x", "https:///x", "::bad"}) {
-            Map<String, Object> values = new java.util.HashMap<>(CONFIGURED);
+            Map<String, Object> values = new HashMap<>(CONFIGURED);
             values.put("captchaVerifyUrl", url);
             CaptchaConfigService service = activated(values);
 
@@ -92,5 +116,162 @@ class CaptchaConfigServiceTest {
         // Verifies the two short-circuits of the verification: no configuration, no token — neither reaches the provider.
         assertFalse(activated(Map.of()).verifyCaptcha("token", "203.0.113.10"));
         assertFalse(activated(CONFIGURED).verifyCaptcha(" ", "203.0.113.10"));
+    }
+
+    @Test
+    void verifyCaptchaAnswersTrueWhenTheProviderAcceptsTheToken() throws Exception {
+        // Verifies the happy path: one call, the form carries the secret, the token and the client IP.
+        HttpClient client = clientAnswering("{\"success\":true}");
+        Clients clients = new Clients(client);
+
+        assertTrue(activated(CONFIGURED, clients).verifyCaptcha("the-token", "203.0.113.10"));
+
+        Map<String, String> form = form(sentRequests(client, 1).get(0));
+        assertEquals("secret-key", form.get("secret"));
+        assertEquals("the-token", form.get("response"));
+        assertEquals("203.0.113.10", form.get("remoteip"));
+        assertEquals(1, clients.built());
+    }
+
+    @Test
+    void verifyCaptchaAnswersFalseWhenTheProviderRejectsTheToken() throws Exception {
+        // Verifies that a rejected token is an answer, not a failure: no retry, no exception.
+        HttpClient client = clientAnswering("{\"success\":false,\"error-codes\":[\"invalid-input-response\"]}");
+
+        assertFalse(activated(CONFIGURED, new Clients(client)).verifyCaptcha("the-token", null));
+
+        sentRequests(client, 1);
+    }
+
+    @Test
+    void verifyCaptchaRetriesOnceOnANewClientWithTheSameIdempotencyKey() throws Exception {
+        // Verifies the recovery from a dead pooled connection: the second attempt runs on a new client, which then
+        // serves the next verification, and Turnstile gets the same idempotency key on both attempts.
+        HttpClient dead = clientFailing(new IOException("Connection reset"));
+        HttpClient fresh = clientAnswering("{\"success\":true}");
+        Clients clients = new Clients(dead, fresh);
+        CaptchaConfigService service = activated(CONFIGURED, clients);
+
+        assertTrue(service.verifyCaptcha("the-token", null));
+        assertTrue(service.verifyCaptcha("next-token", null));
+
+        String firstKey = form(sentRequests(dead, 1).get(0)).get("idempotency_key");
+        List<HttpRequest> retried = sentRequests(fresh, 2);
+        assertEquals(firstKey, UUID.fromString(form(retried.get(0)).get("idempotency_key")).toString());
+        assertNotEquals(firstKey, form(retried.get(1)).get("idempotency_key"));
+        assertEquals(2, clients.built());
+        assertEquals(clients.connectTimeouts.get(0), clients.connectTimeouts.get(1));
+    }
+
+    @Test
+    void verifyCaptchaThrowsWithTheCauseInTheMessageWhenTheRetryFailsToo() throws Exception {
+        // Verifies that two failures end the verification, and that the message names the cause, so a log cut
+        // before "Caused by:" still tells a network failure from a provider one.
+        HttpClient dead = clientFailing(new IOException("Connection reset"));
+        HttpClient alsoDead = clientFailing(new ConnectException("Connection refused"));
+        CaptchaConfigService service = activated(CONFIGURED, new Clients(dead, alsoDead));
+
+        CaptchaVerificationException e = assertThrows(CaptchaVerificationException.class,
+                () -> service.verifyCaptcha("the-token", null));
+
+        assertTrue(e.getMessage().contains("java.net.ConnectException: Connection refused"), e.getMessage());
+        assertEquals(1, e.getCause().getSuppressed().length);
+        sentRequests(dead, 1);
+        sentRequests(alsoDead, 1);
+    }
+
+    @Test
+    void verifyCaptchaSendsNoIdempotencyKeyToAnotherProvider() throws Exception {
+        // Verifies that the idempotency key is a Turnstile parameter only: another provider gets the plain form.
+        Map<String, Object> values = new HashMap<>(CONFIGURED);
+        values.put("captchaVerifyUrl", "https://www.google.com/recaptcha/api/siteverify");
+        HttpClient client = clientAnswering("{\"success\":true}");
+
+        assertTrue(activated(values, new Clients(client)).verifyCaptcha("the-token", null));
+
+        assertFalse(form(sentRequests(client, 1).get(0)).containsKey("idempotency_key"));
+    }
+
+    private static CaptchaConfigService activated(Map<String, Object> values, Clients clients) {
+        CaptchaConfigService service = new CaptchaConfigService(clients::next);
+        service.activate(TestConfigs.of(CaptchaConfig.class, values));
+        return service;
+    }
+
+    /** Hands out the given clients in order, one per build, and keeps the connect timeout of each build. */
+    private static final class Clients {
+        private final Deque<HttpClient> pending;
+        private final List<Duration> connectTimeouts = new ArrayList<>();
+
+        Clients(HttpClient... clients) {
+            this.pending = new ArrayDeque<>(List.of(clients));
+        }
+
+        HttpClient next(Duration connectTimeout) {
+            connectTimeouts.add(connectTimeout);
+            return pending.removeFirst();
+        }
+
+        int built() {
+            return connectTimeouts.size();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static HttpClient clientAnswering(String json) throws Exception {
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.body()).thenReturn(json);
+        HttpClient client = mock(HttpClient.class);
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+        return client;
+    }
+
+    private static HttpClient clientFailing(IOException failure) throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenThrow(failure);
+        return client;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<HttpRequest> sentRequests(HttpClient client, int count) throws Exception {
+        ArgumentCaptor<HttpRequest> captor = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(client, times(count)).send(captor.capture(), any(HttpResponse.BodyHandler.class));
+        return captor.getAllValues();
+    }
+
+    /** The decoded fields of the form the request sends. */
+    private static Map<String, String> form(HttpRequest request) {
+        Map<String, String> fields = new HashMap<>();
+        for (String pair : body(request).split("&")) {
+            String[] parts = pair.split("=", 2);
+            fields.put(parts[0], URLDecoder.decode(parts[1], StandardCharsets.UTF_8));
+        }
+        return fields;
+    }
+
+    private static String body(HttpRequest request) {
+        StringBuilder text = new StringBuilder();
+        request.bodyPublisher().orElseThrow().subscribe(new Flow.Subscriber<>() {
+            @Override
+            public void onSubscribe(Flow.Subscription subscription) {
+                subscription.request(Long.MAX_VALUE);
+            }
+
+            @Override
+            public void onNext(ByteBuffer item) {
+                text.append(StandardCharsets.UTF_8.decode(item));
+            }
+
+            @Override
+            public void onError(Throwable throwable) {
+                throw new IllegalStateException(throwable);
+            }
+
+            @Override
+            public void onComplete() {
+                // The body is read whole once the publisher completes.
+            }
+        });
+        return text.toString();
     }
 }

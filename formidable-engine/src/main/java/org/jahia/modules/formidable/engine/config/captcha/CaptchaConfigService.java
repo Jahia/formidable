@@ -15,6 +15,7 @@ import org.osgi.service.metatype.annotations.Designate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -23,6 +24,9 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 /**
  * The CAPTCHA theme read from {@code org.jahia.modules.formidable.captcha.cfg}: what the render filter hands
@@ -42,6 +46,10 @@ public class CaptchaConfigService implements CaptchaSetup {
         }
     }
 
+    /** Cloudflare Turnstile accepts an idempotency key, so a retried token is not refused as a duplicate. */
+    private static final String TURNSTILE_HOST = "challenges.cloudflare.com";
+
+    /** The client of a snapshot: a failed request replaces it, so a dead pooled connection is not reused. */
     private record Snapshot(
             String siteKey,
             String secretKey,
@@ -51,7 +59,7 @@ public class CaptchaConfigService implements CaptchaSetup {
             URI verifyUri,
             Duration connectTimeout,
             Duration requestTimeout,
-            HttpClient httpClient
+            AtomicReference<HttpClient> httpClient
     ) {
         boolean verificationConfigured() {
             return isSet(siteKey) && isSet(secretKey) && verifyUri != null;
@@ -68,7 +76,18 @@ public class CaptchaConfigService implements CaptchaSetup {
 
     private static final Logger log = LoggerFactory.getLogger(CaptchaConfigService.class);
 
-    private final ThemeLifecycle<CaptchaConfig, Snapshot> lifecycle = new ThemeLifecycle<>(PID, CaptchaConfig.class, CaptchaConfigService::read);
+    private final Function<Duration, HttpClient> clientFactory;
+    private final ThemeLifecycle<CaptchaConfig, Snapshot> lifecycle;
+
+    public CaptchaConfigService() {
+        this(ConfigurationValues::httpClient);
+    }
+
+    /** Builds each HTTP client with the given factory; for the tests. */
+    CaptchaConfigService(Function<Duration, HttpClient> clientFactory) {
+        this.clientFactory = clientFactory;
+        this.lifecycle = new ThemeLifecycle<>(PID, CaptchaConfig.class, this::read);
+    }
 
     @Reference(cardinality = ReferenceCardinality.OPTIONAL, policy = ReferencePolicy.DYNAMIC, unbind = "unsetConfigurationAdmin")
     public void setConfigurationAdmin(ConfigurationAdmin admin) {
@@ -90,7 +109,7 @@ public class CaptchaConfigService implements CaptchaSetup {
         lifecycle.configure(null, config);
     }
 
-    private static Snapshot read(CaptchaConfig config) {
+    private Snapshot read(CaptchaConfig config) {
         Duration connectTimeout = ConfigurationValues.timeoutSeconds("captchaHttpConnectTimeoutSeconds",
                 config.captchaHttpConnectTimeoutSeconds(), ConfigurationValues.DEFAULT_HTTP_CONNECT_TIMEOUT_SECONDS);
         Duration requestTimeout = ConfigurationValues.timeoutSeconds("captchaHttpRequestTimeoutSeconds",
@@ -104,7 +123,7 @@ public class CaptchaConfigService implements CaptchaSetup {
                 parseVerifyUri(config.captchaVerifyUrl()),
                 connectTimeout,
                 requestTimeout,
-                ConfigurationValues.httpClient(connectTimeout)
+                new AtomicReference<>(clientFactory.apply(connectTimeout))
         );
         log.info("CaptchaConfigService configured: verification={}, widget={}, connectTimeout={}s, requestTimeout={}s",
                 snapshot.verificationConfigured() ? "[set]" : "[missing]",
@@ -178,18 +197,14 @@ public class CaptchaConfigService implements CaptchaSetup {
         if (token == null || token.isBlank()) {
             return false;
         }
-        String body = "secret=" + encode(snapshot.secretKey())
-                + "&response=" + encode(token)
-                + (remoteIp != null ? "&remoteip=" + encode(remoteIp) : "");
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(snapshot.verifyUri())
+                .timeout(snapshot.requestTimeout())
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form(snapshot, token, remoteIp)))
+                .build();
         try {
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(snapshot.verifyUri())
-                    .timeout(snapshot.requestTimeout())
-                    .header("Content-Type", "application/x-www-form-urlencoded")
-                    .POST(HttpRequest.BodyPublishers.ofString(body))
-                    .build();
-            HttpResponse<String> response = snapshot.httpClient().send(request, HttpResponse.BodyHandlers.ofString());
-            String responseBody = response.body();
+            String responseBody = sendWithOneRetry(snapshot, request).body();
             boolean success = new JSONObject(responseBody).optBoolean("success", false);
             if (!success && log.isDebugEnabled()) {
                 log.debug("CAPTCHA verification failed. Provider response: {}", responseBody);
@@ -197,10 +212,51 @@ public class CaptchaConfigService implements CaptchaSetup {
             return success;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new CaptchaVerificationException("CAPTCHA verification request interrupted (verifyUrl=" + snapshot.verifyUri() + ").", e);
-        } catch (Exception e) {
-            throw new CaptchaVerificationException("CAPTCHA verification request failed (verifyUrl=" + snapshot.verifyUri() + ").", e);
+            throw new CaptchaVerificationException(failure("interrupted", snapshot, e), e);
+        } catch (IOException | RuntimeException e) {
+            throw new CaptchaVerificationException(failure("failed", snapshot, e), e);
         }
+    }
+
+    /** The verification form; the idempotency key goes with the request, so the retry sends the same one. */
+    private static String form(Snapshot snapshot, String token, String remoteIp) {
+        StringBuilder form = new StringBuilder("secret=").append(encode(snapshot.secretKey()))
+                .append("&response=").append(encode(token));
+        if (remoteIp != null) {
+            form.append("&remoteip=").append(encode(remoteIp));
+        }
+        if (TURNSTILE_HOST.equalsIgnoreCase(snapshot.verifyUri().getHost())) {
+            form.append("&idempotency_key=").append(UUID.randomUUID());
+        }
+        return form.toString();
+    }
+
+    /**
+     * Sends the request, and after an I/O failure sends it once more on a new client that replaces the old one:
+     * a connection a NAT or a load balancer dropped in silence stays in the pool of the old client.
+     */
+    private HttpResponse<String> sendWithOneRetry(Snapshot snapshot, HttpRequest request) throws IOException, InterruptedException {
+        HttpClient client = snapshot.httpClient().get();
+        try {
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException first) {
+            if (log.isWarnEnabled()) {
+                log.warn("CAPTCHA verification request failed ({}), retrying once on a new HTTP client (verifyUrl={}).",
+                        first.toString(), snapshot.verifyUri());
+            }
+            HttpClient fresh = snapshot.httpClient().updateAndGet(current -> current == client ? clientFactory.apply(snapshot.connectTimeout()) : current);
+            try {
+                return fresh.send(request, HttpResponse.BodyHandlers.ofString());
+            } catch (IOException second) {
+                second.addSuppressed(first);
+                throw second;
+            }
+        }
+    }
+
+    /** The message names the cause, so a log cut before its "Caused by:" still shows the network error. */
+    private static String failure(String what, Snapshot snapshot, Exception cause) {
+        return "CAPTCHA verification request " + what + " (verifyUrl=" + snapshot.verifyUri() + "): " + cause;
     }
 
     private static String encode(String value) {
