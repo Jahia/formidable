@@ -1,6 +1,13 @@
 import { type ComponentProps, useEffect, useRef } from "react";
 import type { Iso2, Iti, UiTranslations } from "intl-tel-input";
-import { countryOrder, hasDialCode, holdsBounds, suggestCountry, toCountryCodes } from "./phoneCountries";
+import {
+  countryOrder,
+  hasDialCode,
+  holdsBounds,
+  suggestCountry,
+  toCountryCodes,
+  withoutTrunkPrefix,
+} from "./phoneCountries";
 
 // Dispatched on the hidden mirror by a script that prefills the form (formidable-jexperience-engine): the island
 // takes the profile's number from the event, as the range slider of formidable-elements does.
@@ -83,7 +90,8 @@ export default function PhoneInput({
       if (disposed) {
         return;
       }
-      const known = new Set<string>(intlTelInput.getAllCountries().map((country) => country.iso2));
+      const countries = new Map(intlTelInput.getAllCountries().map((country) => [country.iso2 as string, country]));
+      const known = new Set<string>(countries.keys());
       const allowed = toCountryCodes(allowedCountries).filter((code) => known.has(code));
       const offered = (code: string) =>
         known.has(code) && (allowed.length === 0 || allowed.includes(code));
@@ -151,6 +159,29 @@ export default function PhoneInput({
         mirror.value = value;
         return true;
       };
+      // The dial code shows beside the flag, so a trunk prefix the visitor typed goes, and intl-tel-input formats the
+      // rest with the spaces of its country on the input event sent here. Returns whether it dropped one.
+      const dropTrunkPrefix = () => {
+        const country = countries.get(instance.getSelectedCountry()?.iso2 ?? "");
+        if (!rulesLoaded || !country) {
+          return false;
+        }
+        const rest = withoutTrunkPrefix(tel.value, country.nationalPrefix, country.dialCode, instance.getNumber("E164"));
+        if (rest === null) {
+          return false;
+        }
+        const focused = document.activeElement === tel;
+        const caret = tel.selectionStart ?? tel.value.length;
+        const dropped = tel.value.replace(/\D/g, "").length - rest.length;
+        const digitsBeforeCaret = tel.value.slice(0, caret).replace(/\D/g, "").length;
+        tel.value = rest;
+        if (focused) {
+          const position = Math.max(0, digitsBeforeCaret - dropped);
+          tel.setSelectionRange(position, position);
+        }
+        tel.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      };
       const announce = () => {
         mirror.dispatchEvent(new Event("input", { bubbles: true }));
         mirror.dispatchEvent(new Event("change", { bubbles: true }));
@@ -164,7 +195,10 @@ export default function PhoneInput({
           if (event.isTrusted) {
             answeredByVisitor = true;
           }
-          sync();
+          // The input event sent for the shorter number syncs the mirror.
+          if (!dropTrunkPrefix()) {
+            sync();
+          }
         },
         { signal: listeners.signal },
       );

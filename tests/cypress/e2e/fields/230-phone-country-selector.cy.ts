@@ -101,12 +101,13 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 		form.get().find('.fmdbext-phone .iti__selected-dial-code').should('have.text', '+49');
 	});
 
-	it('keeps digits only, formats the number with the spaces of its country and stores it in E.164', () => {
+	it('keeps digits only, drops the trunk prefix, formats the number with the spaces of its country and stores it in E.164', () => {
 		browserLanguages(['fr-FR']);
 		const form = openForm(livePath);
 
+		// The dial code shows beside the flag, so the trunk prefix 0 the visitor types goes.
 		form.get().find('.fmdbext-phone-input').type('06a12-34 56b78');
-		form.get().find('.fmdbext-phone-input').should('have.value', '06 12 34 56 78');
+		form.get().find('.fmdbext-phone-input').should('have.value', '6 12 34 56 78');
 		form.get().find('input[name="phone"]').should('have.value', '+33612345678');
 		form.submit();
 		form.waitForSubmit();

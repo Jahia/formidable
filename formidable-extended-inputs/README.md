@@ -75,6 +75,10 @@ SSR — no client Islands, all interactivity is native HTML + CSS.
 - **[intl-tel-input](https://github.com/jackocnr/intl-tel-input) (MIT, no dependency) draws it in an island.** It
   shows the flag and the dial code beside the number, keeps digits only (a leading `+` for a paste or an autofill),
   formats the number with the spaces of its country, and switches the flag on a number typed with its dial code.
+  The dial code shows beside the flag, so a trunk prefix the visitor types goes: `06 12 34 56 78` under +33 becomes
+  `6 12 34 56 78`. A 0 goes as soon as the next digit is typed, since no number of a country whose prefix is 0
+  starts with 0, and `00` stays. Another prefix (`1`, `8`, `06`) goes once libphonenumber drops it, when the number
+  is long enough: a Russian 8 can also start a number (`8 800…`). Italy has no trunk prefix, so its 0 stays.
   The core loads with the island (17 KB gzipped), then the number rules of libphonenumber (58 KB gzipped) and the
   flag sprite. The texts of the selector come in `de`, `es`, `fr`, `it`, `nl` and `pt`, and English otherwise.
 - **The visible input is unnamed, and a hidden input named after the field carries the value**, as the range

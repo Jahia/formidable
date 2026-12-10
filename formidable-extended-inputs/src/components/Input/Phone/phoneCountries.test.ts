@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countryOrder, hasDialCode, holdsBounds, regionOf, suggestCountry, toCountryCodes } from "./phoneCountries";
+import { countryOrder, hasDialCode, holdsBounds, regionOf, suggestCountry, toCountryCodes, withoutTrunkPrefix } from "./phoneCountries";
 
 const DEFAULT_PATTERN = String.raw`(?=(?:\D*\d){6,15}\D*$)\+?[\d .\(\)\-]+`;
 const everyCountry = () => true;
@@ -62,6 +62,27 @@ describe("countryOrder", () => {
 
   it("keeps only the allowed countries, and works with no suggestion", () => {
     expect(countryOrder("", ["fr", "us", "de"], only("fr", "de"))).toEqual(["fr", "de"]);
+  });
+});
+
+describe("withoutTrunkPrefix", () => {
+  it("drops a leading 0 as soon as another digit follows it", () => {
+    expect(withoutTrunkPrefix("0", "0", "33", "+330")).toBeNull();
+    expect(withoutTrunkPrefix("06", "0", "33", "+3306")).toBe("6");
+    expect(withoutTrunkPrefix("06 12 34 56 78", "0", "33", "+33612345678")).toBe("612345678");
+  });
+
+  it("keeps a number with no trunk prefix, an international 00 and a number typed with +", () => {
+    expect(withoutTrunkPrefix("0612345678", null, "39", "+390612345678")).toBeNull();
+    expect(withoutTrunkPrefix("612345678", "0", "33", "+33612345678")).toBeNull();
+    expect(withoutTrunkPrefix("0033612345678", "0", "33", "+330033612345678")).toBeNull();
+    expect(withoutTrunkPrefix("+33 6 12", "0", "33", "+33612")).toBeNull();
+  });
+
+  it("drops another prefix only once libphonenumber drops it", () => {
+    expect(withoutTrunkPrefix("8800", "8", "7", "+78800")).toBeNull();
+    expect(withoutTrunkPrefix("89123456789", "8", "7", "+79123456789")).toBe("9123456789");
+    expect(withoutTrunkPrefix("8001234567", "8", "7", "+78001234567")).toBeNull();
   });
 });
 

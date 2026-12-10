@@ -74,6 +74,31 @@ export function countryOrder(
 }
 
 /**
+ * The digits to show once the trunk prefix the visitor typed is dropped, or null when there is none to drop. The field
+ * shows the dial code beside the flag, so "06 12 34 56 78" under +33 becomes "612345678", which intl-tel-input then
+ * formats as "6 12 34 56 78". A leading 0 goes as soon as another digit follows it: no number of a country whose
+ * prefix is 0 starts with 0, and "00" starts an international number. Another prefix goes once libphonenumber drops
+ * it from the E.164 number, when the number is long enough: a Russian 8 can also start a number (8 800…).
+ */
+export function withoutTrunkPrefix(
+  typed: string,
+  nationalPrefix: string | null,
+  dialCode: string,
+  e164: string,
+): string | null {
+  if (!nationalPrefix || typed.includes("+")) {
+    return null;
+  }
+  const digits = typed.replace(/\D/g, "");
+  if (!digits.startsWith(nationalPrefix) || digits.length <= nationalPrefix.length) {
+    return null;
+  }
+  const rest = digits.slice(nationalPrefix.length);
+  const dropped = nationalPrefix === "0" ? !rest.startsWith("0") : e164 === `+${dialCode}${rest}`;
+  return dropped ? rest : null;
+}
+
+/**
  * Whether an E.164 number belongs to one of the allowed dial codes: the codes are prefix-free, so the start of the
  * number names its country code. Countries that share a code (+1, +7) pass together.
  */
