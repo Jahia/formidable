@@ -17,7 +17,7 @@ Each rule defines:
 - the comparison operator
 - the comparison value or values
 
-At runtime, Formidable evaluates all stored rules on the target field with `AND` semantics.
+At runtime, Formidable combines the stored rules of the target field as its `logicsMatch` property says. With `all`, the default, the field shows when every rule matches. With `any`, the field shows when one rule matches. `logicsMatch` is a plain choice list above this selector, and the selector does not read it.
 
 ## Files
 

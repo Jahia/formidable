@@ -4,6 +4,7 @@ import org.jahia.modules.formidable.engine.actions.field.FieldActionCollector;
 import org.jahia.modules.formidable.engine.actions.field.ResolvedFieldAction;
 import org.jahia.modules.formidable.engine.api.FmdbMixin;
 import org.jahia.modules.formidable.engine.api.FmdbNodeName;
+import org.jahia.modules.formidable.engine.logic.LogicMatch;
 import org.jahia.modules.formidable.engine.servlet.FormDataParser;
 import org.jahia.services.content.JCRNodeIteratorWrapper;
 import org.jahia.services.content.JCRPropertyWrapper;
@@ -713,6 +714,40 @@ class FormFieldMetadataCollectorTest {
 
         // Expected outcome: one parent only — the step. No self-edge.
         assertEquals(Set.of("step"), result.fieldParentContainers().get("address"));
+    }
+
+    @Test
+    void readsTheRuleModeOfFieldsAndContainers() throws Exception {
+        // logicsMatch = any is collected under the element's name, on a container as on a field.
+        // A field with 'all', or without the property, combines its rules with ALL: it gets no entry.
+        JCRPropertyWrapper rules = multiValueProperty(
+                "{\"sourceFieldName\":\"gate\",\"operator\":\"in\",\"values\":[\"open\"]}");
+        Set<String> logicField = Set.of("fmdbmix:formElement", "fmdbmix:formLogicElement");
+
+        JCRNodeWrapper anyField = node("anyField", "fmdb:text", logicField,
+                Map.of("logics", rules, "logicsMatch", stringProperty("any")), List.of());
+        JCRNodeWrapper allField = node("allField", "fmdb:text", logicField,
+                Map.of("logics", rules, "logicsMatch", stringProperty("all")), List.of());
+        JCRNodeWrapper plainField = node("plainField", "fmdb:text", logicField,
+                Map.of("logics", rules), List.of());
+        JCRNodeWrapper step = node("step", "fmdb:step", Set.of("fmdbmix:formContainer"),
+                Map.of("logics", rules, "logicsMatch", stringProperty("any")),
+                List.of(anyField, allField, plainField));
+
+        FormFieldMetadataCollector.Result result = FormFieldMetadataCollector.collectFromFormNode(
+                formNodeWithFields(step)
+        );
+
+        assertEquals(Map.of("step", LogicMatch.ANY, "anyField", LogicMatch.ANY), result.logicMatch());
+        assertNotNull(result.fieldLogicRules().get("allField"));
+        assertNotNull(result.fieldLogicRules().get("plainField"));
+    }
+
+    @Test
+    void aResultBuiltWithoutTheRuleModeCombinesEveryElementWithAll() {
+        FormFieldMetadataCollector.Result result = new FormFieldMetadataCollector.Result(Map.of(), Map.of(), Map.of(), Map.of());
+
+        assertTrue(result.logicMatch().isEmpty());
     }
 
     @Test

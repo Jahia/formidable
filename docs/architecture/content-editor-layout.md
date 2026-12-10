@@ -31,7 +31,8 @@ Field settings  1.05    1 Help & presentation                           help tex
                         5 Validation messages                           the messages replacing the browser's
                         6 Field actions                                 the switch (docs/architecture/field-actions.md)
 Conditional display  1.10  renamed from "Logic" (2026-10-02): the rules show or hide the field;
-                           edit dialog only (2026-10-23): absent while the field is being created
+                           edit dialog only (2026-10-23): absent while the field is being created;
+                           "Show this element when" above the rules (2026-12-07): all rules or one
 jExperience     1.15    unchanged (formidable-jexperience-engine)
 Metadata, Layout, List ordering, Visibility: the platform's own sections, unchanged
 ```
@@ -241,7 +242,7 @@ What follows from the three rules, and shaped the overrides:
   per-field tooltips repeated. The GraphQL model carries a section description as well
   (`GqlEditorFormSection.description`), but the editor does not render it (measured 2026-10-03): the sentence
   common to a section's single fieldset can go on that fieldset, untitled — its description renders right
-  under the section title — though Conditional display ended with the sentence in its one field's tooltip
+  under the section title — though Conditional display ended with the sentence in the tooltip of its Rules field
   instead, one layer less.
 - **`priority`** orders the overrides among themselves; the generated form merges first. Every override of
   this repository uses 2.0 — their fields never collide, so the order among them does not matter.
@@ -325,3 +326,4 @@ the sample's setting and `fields/223` for the switch.
 | 2026-10-05 | **The Field actions switch closes Field settings** (HDU: « déplace Field actions à la fin de FIELD SETTINGS »), superseding the 2026-10-01 choice | The children block that kept it next to Content is hidden since #371, so nothing ties the switch to Content any more; at the end of Field settings it follows the settings instead of sitting alone between the title fields and the section titles. Moved from the mixin's own file with `"alwaysPresent"` and the section declared there, so that the hidden input, with no other setting, keeps it |
 | 2026-10-05 | **The Field actions switch is placed by elements' override of the engine mixin**, the engine's file keeping only the children-block hide (HDU review of #377, then « pourquoi le design n'était pas le bon dès le début ? ») | The first cut shipped the placement from the engine, whose bundle then had to hold a copy of the section's label; every other engine mixin of Field settings is placed by elements, from elements' bundle. Measured on 8.2.4: last in Field settings on every type, alone in the section on the hidden input (en, fr), saved from the editor with its list |
 | 2026-10-23 | **Conditional display is an edit-dialog section**: `"displayModes": ["edit"]` on the `logic` section of the engine override, so the create dialog of a field or a container has no such section (HDU, #448) | At creation the author names and configures the field; the rules come once it exists among its siblings. jContent keeps a section only when its `displayModes` is unset or names the dialog's mode, `create` when no node exists yet, `edit` otherwise (`EditorFormServiceImpl.getEditorForm`, after `hide` and `requiredPermission`); jcontent's own `nt_base.json` does the same for its `listOrdering` section, and an override's `condition` block has no mode key. Verified on jcontent 3.7.2 through the `createForm` / `editForm` queries, which spec 513 repeats |
+| 2026-12-07 | **Conditional display gets a "Show this element when" choice above the rules: all rules match, the default, or at least one rule matches** (customer request: « (a et b) ou c ») | One choice per element covers an OR without groups of rules or nesting, and most "(a and b) or c" requests reduce to one OR when the field they test is required. The choice sits above the rules because it starts the sentence the rules complete. It is a choice list, not a switch: each value is a phrase the author reads, and a switch would only say "on". It is the field `logicsMatch` of the untitled `rules` fieldset, ranked before `logics`, so the section still shows no fieldset title (2026-10-03) |

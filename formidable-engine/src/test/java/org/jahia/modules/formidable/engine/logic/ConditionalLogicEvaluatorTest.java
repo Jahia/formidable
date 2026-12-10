@@ -915,7 +915,7 @@ class ConditionalLogicEvaluatorTest {
         // A 'between' mixing the sentinel with a fixed date can be emptied by time
         // alone: [today → past date] once the date is over, [future date → today]
         // until the date is reached. Such a rule matches nothing by construction, so
-        // it is ignored (satisfied) instead of hiding its field forever — on every
+        // it is ignored (no part in the verdict) instead of hiding its field forever — on every
         // window day here, hence a plain VISIBLE whatever the submitted value.
         Map<String, List<ConditionalLogicRule>> expired = Map.of("target",
                 List.of(rule("start", "date", "between", null, List.of("today", "2026-06-01"))));
@@ -952,5 +952,132 @@ class ConditionalLogicEvaluatorTest {
         );
 
         assertEquals(ConditionalLogicEvaluator.Visibility.VISIBLE, evaluator.visibility("target"));
+    }
+
+    // --- logicsMatch = any: one matching rule shows the element ---
+
+    /** The rules of a two-step form: step 2 shows for an amount of 3M or more, or for a coming change. */
+    private static final List<ConditionalLogicRule> AMOUNT_OR_CHANGE = List.of(
+            rule("amount", "choice", "in", null, List.of("3to5", "5to10", "gt10")),
+            rule("change", "choice", "in", null, List.of("sale", "job", "property", "inheritance", "maturity")));
+
+    private static ConditionalLogicEvaluator anyEvaluator(
+            Map<String, List<ConditionalLogicRule>> fieldLogicRules,
+            Map<String, List<String>> submittedValues,
+            Map<String, Set<String>> fieldParentContainers,
+            String... anyElements
+    ) {
+        Map<String, LogicMatch> modes = new java.util.HashMap<>();
+        for (String element : anyElements) {
+            modes.put(element, LogicMatch.ANY);
+        }
+        return new ConditionalLogicEvaluator(fieldLogicRules, Map.of(), fieldParentContainers, submittedValues,
+                LogicStateDeclaration.EMPTY, modes);
+    }
+
+    @Test
+    void anyModeShowsTheElementWhenOneRuleMatches() {
+        // Under 3M with an inheritance coming: only the second rule matches, and it is enough.
+        ConditionalLogicEvaluator changeOnly = anyEvaluator(Map.of("step2", AMOUNT_OR_CHANGE),
+                Map.of("amount", List.of("lt3"), "change", List.of("inheritance")), Map.of(), "step2");
+        assertEquals(ConditionalLogicEvaluator.Visibility.VISIBLE, changeOnly.visibility("step2"));
+
+        // Over 10M with no change: only the first rule matches.
+        ConditionalLogicEvaluator amountOnly = anyEvaluator(Map.of("step2", AMOUNT_OR_CHANGE),
+                Map.of("amount", List.of("gt10"), "change", List.of("no")), Map.of(), "step2");
+        assertEquals(ConditionalLogicEvaluator.Visibility.VISIBLE, amountOnly.visibility("step2"));
+    }
+
+    @Test
+    void allModeIsTheDefaultForAnElementWithoutAMode() {
+        // The same rules and answers as above, with no mode: every rule must match, as before the mode existed.
+        ConditionalLogicEvaluator evaluator = anyEvaluator(Map.of("step2", AMOUNT_OR_CHANGE),
+                Map.of("amount", List.of("lt3"), "change", List.of("inheritance")), Map.of());
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_MEASURED, evaluator.visibility("step2"));
+    }
+
+    @Test
+    void anyModeIsMeasuredHiddenWhenEveryRuleFailsMeasurably() {
+        ConditionalLogicEvaluator evaluator = anyEvaluator(Map.of("step2", AMOUNT_OR_CHANGE),
+                Map.of("amount", List.of("lt3"), "change", List.of("no")), Map.of(), "step2");
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_MEASURED, evaluator.visibility("step2"));
+    }
+
+    @Test
+    void anyModeIsFailsafeHiddenWhenAFailedRuleCouldNotBeEvaluated() {
+        // The undeclared cookie rule might have matched, so the hidden verdict proves nothing.
+        ConditionalLogicEvaluator evaluator = anyEvaluator(
+                Map.of("target", List.of(
+                        rule("plan", "in", null, List.of("pro")),
+                        providerRule("cookie", "consent", "exists", null))),
+                Map.of("plan", List.of("starter")), Map.of(), "target");
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_FAILSAFE, evaluator.visibility("target"));
+    }
+
+    @Test
+    void anyModeShowsOnAMatchNextToARuleThatCouldNotBeEvaluated() {
+        ConditionalLogicEvaluator evaluator = anyEvaluator(
+                Map.of("target", List.of(
+                        rule("plan", "in", null, List.of("pro")),
+                        providerRule("cookie", "consent", "exists", null))),
+                Map.of("plan", List.of("pro")), Map.of(), "target");
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.VISIBLE, evaluator.visibility("target"));
+    }
+
+    @Test
+    void anyModeLeavesAnEmptiedIntervalOutOfTheVerdict() {
+        // Counted as satisfied, the emptied interval would show the element forever under ANY.
+        ConditionalLogicRule emptied = rule("start", "date", "between", null, List.of("today", "2026-06-01"));
+        Map<String, List<String>> submitted = Map.of("start", List.of("2026-06-05"), "plan", List.of("starter"));
+
+        ConditionalLogicEvaluator withAFailingRule = new ConditionalLogicEvaluator(
+                Map.of("target", List.of(emptied, rule("plan", "in", null, List.of("pro")))), Map.of(), Map.of(),
+                submitted, LogicStateDeclaration.EMPTY, Map.of("target", LogicMatch.ANY), FIXED_CLOCK);
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_MEASURED, withAFailingRule.visibility("target"));
+
+        // Every rule ignored: the element shows, as one without rules does.
+        ConditionalLogicEvaluator alone = new ConditionalLogicEvaluator(
+                Map.of("target", List.of(emptied)), Map.of(), Map.of(),
+                submitted, LogicStateDeclaration.EMPTY, Map.of("target", LogicMatch.ANY), FIXED_CLOCK);
+        assertEquals(ConditionalLogicEvaluator.Visibility.VISIBLE, alone.visibility("target"));
+    }
+
+    @Test
+    void anyModeElementInsideAHiddenContainerStaysHidden() {
+        // The container hides its content whatever the content's own mode and rules.
+        ConditionalLogicEvaluator evaluator = anyEvaluator(
+                Map.of("step2", List.of(rule("gate", "in", null, List.of("open"))),
+                        "details", AMOUNT_OR_CHANGE),
+                Map.of("gate", List.of("closed"), "amount", List.of("gt10"), "change", List.of("no")),
+                Map.of("details", Set.of("step2")),
+                "details");
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_MEASURED, evaluator.visibility("details"));
+    }
+
+    @Test
+    void anyModeIgnoresValuesSentForSourcesTheVisitorCouldNotSee() {
+        // An intermediary never sees the amount nor the change: values sent for them cannot open step 2.
+        Map<String, List<ConditionalLogicRule>> rules = Map.of(
+                "amount", List.of(rule("identity", "choice", "in", null, List.of("private"))),
+                "change", List.of(rule("identity", "choice", "in", null, List.of("private"))),
+                "step2", AMOUNT_OR_CHANGE);
+        ConditionalLogicEvaluator evaluator = anyEvaluator(rules,
+                Map.of("identity", List.of("intermediary"), "amount", List.of("gt10"), "change", List.of("job")),
+                Map.of(), "step2");
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_MEASURED, evaluator.visibility("step2"));
+    }
+
+    @Test
+    void anUnknownStoredModeReadsAsAll() {
+        assertEquals(LogicMatch.ALL, LogicMatch.fromStored(null));
+        assertEquals(LogicMatch.ALL, LogicMatch.fromStored("all"));
+        assertEquals(LogicMatch.ALL, LogicMatch.fromStored("none"));
+        assertEquals(LogicMatch.ANY, LogicMatch.fromStored("any"));
     }
 }

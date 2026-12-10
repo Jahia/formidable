@@ -18,7 +18,7 @@ This document describes the conditional logic scenarios covered by the automated
 Location: `formidable-engine/src/test/java/org/jahia/modules/formidable/engine/logic/`
 
 - `ConditionalLogicRule.parse` — rule parsing and normalization
-- `ConditionalLogicEvaluator` — all operators (in/notIn, isChecked/isUnchecked, containsAny/containsAll, before/after/on/between), transitive visibility, AND logic, the today sentinel (declared-day resolution, plausibility clamp, ambiguity-window fail-safe)
+- `ConditionalLogicEvaluator` — all operators (in/notIn, isChecked/isUnchecked, containsAny/containsAll, before/after/on/between), transitive visibility, AND logic, OR logic when `logicsMatch` is `any`, the today sentinel (declared-day resolution, plausibility clamp, ambiguity-window fail-safe)
 - `FormLogicSyncService` — logicId normalization, sourceNodeId normalization, weakref preservation, duplicate-parent visibility, degraded fallback to sourceFieldName
 
 ## Test fixture (Cypress)

@@ -536,17 +536,33 @@ export const buildLogicStateHeader = (form: HTMLFormElement): string | null => {
 	return hasAny ? toBase64(JSON.stringify(declaration)) : null;
 };
 
-const evaluateRule = (rule: ConditionalLogicRule, sourceWrapper: HTMLElement): boolean => {
+/** A rule that takes no part in its element's verdict: a 'between' interval the submission day emptied. */
+const IGNORED = 'ignored';
+type RuleVerdict = boolean | typeof IGNORED;
+
+/**
+ * Combines the verdicts of an element's rules: every one must match with ALL, one is enough with ANY.
+ * An ignored rule takes no part, and an element whose rules are all ignored shows, as one without
+ * rules does. Mirrors the server's ConditionalLogicEvaluator.
+ */
+const combineRuleVerdicts = (verdicts: RuleVerdict[], anyMatch: boolean): boolean => {
+	const counted = verdicts.filter((verdict): verdict is boolean => verdict !== IGNORED);
+	if (counted.length === 0) return true;
+	return anyMatch ? counted.some(Boolean) : counted.every(Boolean);
+};
+
+const evaluateRule = (rule: ConditionalLogicRule, sourceWrapper: HTMLElement): RuleVerdict => {
 	if (ruleReferencesToday(rule)) {
 		rule = withTodayResolved(rule);
 
 		// A 'between' interval emptied by the submission day (its fixed bound now
 		// past "today", or not yet reached) matches nothing by construction: the
-		// rule is ignored — counts as satisfied — rather than hiding its field
-		// forever. The rule editor warns about it. Mirrors the server evaluator.
+		// rule is ignored — takes no part in the verdict — rather than hiding its
+		// field forever, or showing it forever under ANY. The rule editor warns
+		// about it. Mirrors the server evaluator.
 		const [from, to] = rule.values ?? [];
 		if (rule.operator === 'between' && from && to && compareDate(from, to) > 0) {
-			return true;
+			return IGNORED;
 		}
 	}
 
@@ -713,7 +729,7 @@ export const applyConditionalLogicVisibility = (form: HTMLFormElement) => {
 			delete wrapper.dataset.fmdbLogicUnresolved;
 		}
 
-		const visible = rules.every(rule => {
+		const verdicts = rules.map((rule): RuleVerdict => {
 			if (isNonFieldRule(rule)) {
 				const provider = getLogicProvider(rule.sourceType);
 				// Unknown provider or missing reference: unevaluable (reported above), so
@@ -737,6 +753,6 @@ export const applyConditionalLogicVisibility = (form: HTMLFormElement) => {
 			return evaluateRule(rule, sourceWrapper);
 		});
 
-		setWrapperVisibility(wrapper, visible);
+		setWrapperVisibility(wrapper, combineRuleVerdicts(verdicts, wrapper.dataset.fmdbLogicsMatch === 'any'));
 	}
 };

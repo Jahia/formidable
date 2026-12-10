@@ -43,8 +43,9 @@ Example:
 }
 ```
 
-A field is shown when **all** its rules are satisfied. The keys of a rule, and what each side does
-when one is missing:
+An element is shown when **all** its rules are satisfied, or **one** of them when its `logicsMatch` is `any`
+([How the rules of an element combine](#how-the-rules-of-an-element-combine)). The keys of a rule, and what
+each side does when one is missing:
 
 ### The fields of a rule
 
@@ -101,6 +102,42 @@ Each evaluator resolves the sentinel at evaluation time: the browser uses the vi
 local calendar day on every re-evaluation, and the server uses the day the submission
 declared (see the logic state header below). The stored rule always keeps the sentinel,
 never a resolved date.
+
+## How the rules of an element combine
+
+The `logicsMatch` property of `fmdbmix:formLogicElement` sets how the rules of one element combine. The
+editor shows it above the rules as **Show this element when**:
+
+- `all`, **all rules match**: the element shows when every rule is satisfied. This is the default. An
+  absent or unknown value reads as `all`, so a form saved before the property existed keeps its behavior.
+- `any`, **at least one rule matches**: the element shows when one rule is satisfied.
+
+The choice has no effect on an element with one rule or none. There are no groups of rules and no
+nesting. A request such as "(a and b) or c" often reduces to one OR. Example: a step shows for "an amount
+of 3 million or more, or an amount under 3 million and a change expected". When the amount is a required
+field, this condition is the same as "an amount of 3 million or more, or a change expected". The step then
+takes two rules in `any` mode.
+
+A container still applies AND across levels: a hidden step or fieldset hides every element inside it,
+whatever the mode of that element.
+
+The render writes `data-fmdb-logics-match="any"` next to `data-fmdb-logics`, and only for `any`, so the
+browser reads `all` when the attribute is absent. `FormFieldMetadataCollector` reads the property for the
+server, and `ConditionalLogicEvaluator` keeps three results per rule: satisfied, failed by measurement,
+and failed by the fail-safe. [Server-side consequence](#server-side-consequence) defines the fail-safe.
+The evaluator combines the results as follows:
+
+| Rule results | `all` | `any` |
+| -- | -- | -- |
+| one rule is satisfied | the other rules decide | visible |
+| measured failures only | hidden, measured | hidden, measured |
+| measured and fail-safe failures, no rule satisfied | hidden, measured | hidden, fail-safe |
+| satisfied rules and fail-safe failures only | hidden, fail-safe | visible |
+| ignored rules only | visible | visible |
+
+A measured verdict lets the server reject a value sent for the hidden element (`FMDB-013`). A fail-safe
+verdict only skips the required validation. In `any` mode, a rule that cannot be evaluated makes a
+"no match" verdict a fail-safe, because that rule could have matched.
 
 ## Sources outside the form: providers
 
@@ -209,7 +246,9 @@ ever rejecting a value the visitor's own picker legitimately allowed.
 A `between` rule mixing the submission day with a fixed date can be **emptied by time
 alone**: `[today → fixed]` once the fixed date is over, `[fixed → today]` until it is
 reached. Such an interval matches nothing by construction, so both evaluators **ignore
-the rule** (it counts as satisfied) instead of hiding its field forever; near the flip,
+the rule**: it takes no part in the verdict, and an element whose rules are all ignored
+shows, as an element without rules does. Counted as satisfied, it would show an element
+in `any` mode forever, and counted as failed, it would hide it forever. Near the flip,
 the ambiguity window makes the verdict a fail-safe like any day-dependent one. The rule
 editor steers away from authoring these (each calendar is bounded by the other side,
 equality included since both bounds are) and warns when a stored rule currently matches
