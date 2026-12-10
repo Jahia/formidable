@@ -121,6 +121,12 @@ export function getCardNode(data: CardData): JahiaNode {
 export interface PhoneData extends BaseFormElementData {
 	placeholder?: string;
 	defaultValue?: string;
+	/** False keeps the plain input of phase 1; left out, the CND autocreates true (formidable#159). */
+	countrySelector?: boolean;
+	/** ISO 3166-1 alpha-2 codes, as Jahia's country list stores them ("FR"). */
+	defaultCountry?: string;
+	topCountries?: string[];
+	allowedCountries?: string[];
 	/** False turns the format check off; left out, the CND autocreates true. */
 	checkFormat?: boolean;
 	/** Left out, the field keeps the pattern its CND autocreates. */
@@ -137,6 +143,10 @@ export function getPhoneNode(data: PhoneData): JahiaNode {
 	if (data.helpText) properties.push({name: 'helpText', value: data.helpText, language: 'en'});
 	if (data.placeholder) properties.push({name: 'placeholder', value: data.placeholder, language: 'en'});
 	if (data.defaultValue) properties.push({name: 'defaultValue', value: data.defaultValue, language: 'en'});
+	if (data.countrySelector !== undefined) properties.push({name: 'countrySelector', value: String(data.countrySelector), type: 'BOOLEAN'});
+	if (data.defaultCountry) properties.push({name: 'defaultCountry', value: data.defaultCountry});
+	if (data.topCountries) properties.push({name: 'topCountries', values: data.topCountries});
+	if (data.allowedCountries) properties.push({name: 'allowedCountries', values: data.allowedCountries});
 	if (data.checkFormat !== undefined) properties.push({name: 'checkFormat', value: String(data.checkFormat), type: 'BOOLEAN'});
 	if (data.pattern !== undefined) properties.push({name: 'pattern', value: data.pattern});
 	if (data.minLength !== undefined) properties.push({name: 'minLength', value: String(data.minLength), type: 'LONG'});

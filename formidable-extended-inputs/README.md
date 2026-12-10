@@ -63,11 +63,31 @@ SSR — no client Islands, all interactivity is native HTML + CSS.
   writes each `\` as `\\`, because the CND lexer reads an escape in a quoted value.
 - **`autocomplete` is autocreated as `tel`**, so the browser offers the visitor's full number. An author can set
   another token, such as `tel-national`, or `off`.
-- **The number is stored as the visitor typed it**: no normalisation to E.164, no country selector, no mask. A
-  country-aware check needs a phone number library in the browser and on the server; a fixed national format is
-  already the mask of the text field.
+- **Without the country selector, the number is stored as the visitor typed it**: no normalisation, no mask. A
+  fixed national format is already the mask of the text field.
 - **The import of Jahia Forms still creates a text field** for a Forms phone field. Its mapping to `fmdbext:phone`
   when this module is deployed, as for the switch, the rating and the consent, is a follow-up.
+
+### Country selector (issue [#159](https://github.com/Jahia/formidable/issues/159), phase 2)
+
+- **`countrySelector` is autocreated as `true`**, so a new field shows it. A field created before it has no value,
+  which the view reads as off: an existing form keeps its plain input and its stored values.
+- **[intl-tel-input](https://github.com/jackocnr/intl-tel-input) (MIT, no dependency) draws it in an island.** It
+  shows the flag and the dial code beside the number, keeps digits only (a leading `+` for a paste or an autofill),
+  formats the number with the spaces of its country, and switches the flag on a number typed with its dial code.
+  The core loads with the island (17 KB gzipped), then the number rules of libphonenumber (58 KB gzipped) and the
+  flag sprite. The texts of the selector come in `de`, `es`, `fr`, `it`, `nl` and `pt`, and English otherwise.
+- **The visible input is unnamed, and a hidden input named after the field carries the value**, as the range
+  slider of formidable-elements does. The form posts it, the conditional logic reads it, and the jExperience
+  prefill writes it and sends `formidable:prefill`, which the island turns into a formatted number.
+- **The stored value is the number in E.164**, such as `+33612345678`, which the default pattern accepts. The
+  island refuses a number that is not valid for its country (any type: mobile, landline, toll-free) and checks the
+  author's pattern and length bounds on the E.164 value, as the server does.
+- **The suggested country** is the region of the first browser language that names an offered country, then the
+  author's **Default country**, else none. It comes first in the list, then the **Top countries**. A letter typed in
+  the open list moves to the first country whose name starts with it.
+- **Allowed countries** narrow the list, and the island refuses a number of another dial code. The server checks
+  only the pattern: the engine has no phone library.
 
 ## Password field (issue [#447](https://github.com/Jahia/formidable/issues/447))
 

@@ -19,5 +19,8 @@
   "fmdbext_choiceField": {
     "sourceUnavailable": "The options of this field are currently unavailable.",
     "sourceUnavailableRequired": "The options of this required field are currently unavailable. The form cannot be submitted, please try again later."
+  },
+  "fmdbext_phone": {
+    "invalidNumber": "Enter a valid phone number for the selected country."
   }
 }

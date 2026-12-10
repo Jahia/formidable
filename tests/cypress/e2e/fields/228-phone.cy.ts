@@ -24,12 +24,14 @@ const SAVE_TO_JCR_ACTION = {
 const DEFAULT_PATTERN = String.raw`(?=(?:\D*\d){6,15}\D*$)\+?[\d .\(\)\-]+`;
 
 const PHONE = getPhoneNode({
+	countrySelector: false,
 	name: 'phone',
 	title: 'Your phone number',
 	required: true,
 	placeholder: '+33 6 12 34 56 78'
 });
 
+// The plain phone input of phase 1: an author turns the country selector off. 230-phone-country-selector covers it on.
 describe('Form fields - 228 Phone (extended-inputs)', () => {
 	useFormidableSite();
 
@@ -127,6 +129,7 @@ describe('Form fields - 228 Phone (extended-inputs)', () => {
 			'phone-bounds-form',
 			'Phone Bounds Form',
 			[getPhoneNode({
+				countrySelector: false,
 				name: 'workPhone',
 				helpText: 'Your office line',
 				minLength: 14,
@@ -174,7 +177,7 @@ describe('Form fields - 228 Phone (extended-inputs)', () => {
 		createPublishedLiveFormPage(
 			'phone-swiss-form',
 			'Phone Swiss Form',
-			[getPhoneNode({name: 'phone', title: 'Swiss phone', pattern: swissPattern})],
+			[getPhoneNode({countrySelector: false, name: 'phone', title: 'Swiss phone', pattern: swissPattern})],
 			'phone-swiss-form-page',
 			'Phone swiss form page'
 		).then(result => {
@@ -210,7 +213,7 @@ describe('Form fields - 228 Phone (extended-inputs)', () => {
 	it('keeps the format check off on a copy of the form', () => {
 		cy.login();
 		createFormNode('phone-unchecked-form', 'Phone Unchecked Form', [
-			getPhoneNode({name: 'phone', title: 'Phone or extension', checkFormat: false})
+			getPhoneNode({countrySelector: false, name: 'phone', title: 'Phone or extension', checkFormat: false})
 		]).then(() => {
 			copyNode(`${CONTENT_PATH}/phone-unchecked-form`, CONTENT_PATH, 'phone-unchecked-form-copy');
 			getNodeByPath(`${CONTENT_PATH}/phone-unchecked-form-copy/fields/phone`, ['checkFormat', 'pattern'])
@@ -228,7 +231,7 @@ describe('Form fields - 228 Phone (extended-inputs)', () => {
 		createPublishedLiveFormPage(
 			'phone-free-form',
 			'Phone Free Form',
-			[getPhoneNode({name: 'phone', title: 'Phone or extension', checkFormat: false})],
+			[getPhoneNode({countrySelector: false, name: 'phone', title: 'Phone or extension', checkFormat: false})],
 			'phone-free-form-page',
 			'Phone free form page'
 		).then(result => {
