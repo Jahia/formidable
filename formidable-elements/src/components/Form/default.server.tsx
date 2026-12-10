@@ -38,8 +38,8 @@ const isPlatformReadOnly = (): boolean => {
 
 /**
  * Whether the captcha of the instance is set up end to end, the widget and its server-side verification, as
- * the engine reads it from its captcha configuration. Asked while authoring only, to warn the contributor of
- * a form that cannot be sent: preview and live read the widget's settings off the request attributes
+ * the engine reads it from its captcha configuration. Asked in edit mode and preview only, to warn the
+ * contributor of a form that cannot be sent: the widget itself reads its settings off the request attributes
  * CaptchaRenderFilter sets. A setup that cannot be read counts as complete — the line then says nothing
  * wrong, and the engine log does.
  */
@@ -146,12 +146,14 @@ jahiaComponent(
 			: undefined;
 
 		const isEditMode = renderContext.isEditMode();
+		const isPreviewMode = renderContext.isPreviewMode();
 		const {scriptUrl, config: captchaConfig} = readCaptchaConfig(renderContext);
 		// While authoring, the widget and its script are left out: a line in their place says that preview and live show it.
 		const captcha = isEditMode ? undefined : captchaConfig;
 		const hasCaptcha = currentNode.isNodeType('fmdbmix:captcha');
-		// Read once per authoring render: the line below says whether the form can be sent at all.
-		const captchaSetUp = isEditMode && hasCaptcha ? isCaptchaSetUp() : true;
+		// Read once per render in edit mode and preview, the two places a contributor looks at the form: the
+		// warning below says whether the form can be sent at all. Live never asks.
+		const captchaSetUp = (isEditMode || isPreviewMode) && hasCaptcha ? isCaptchaSetUp() : true;
 		// The engine-owned semantic the submission pipeline reads (fmdbmix:requireAuthentication extends it).
 		const requiresSignIn = currentNode.isNodeType('fmdbmix:authenticatedOnlyForm');
 
@@ -159,7 +161,7 @@ jahiaComponent(
 			console.warn(`[Formidable] fmdbmix:captcha is applied on form '${currentNode.getPath()}' but CAPTCHA is not fully configured (siteKey, scriptUrl, widgetVar or tokenField missing). The widget will not be rendered.`);
 		}
 
-		const isSubmitDisabled = isEditMode || renderContext.isPreviewMode();
+		const isSubmitDisabled = isEditMode || isPreviewMode;
 		// /modules/… is a mapping inside the Jahia webapp: under a context path the bare path 404s
 		const submitActionUrl = `${renderContext.getRequest().getContextPath()}/modules/formidable-engine/form-submit?fid=${currentNode.getIdentifier()}&lang=${currentNode.getLanguage()}`;
 		// The field-action pre-check, same shape: the island asks it about a field carrying actions as the
@@ -264,7 +266,9 @@ jahiaComponent(
 				    each, drawn as the line of a hidden field (authoring.css): a form for signed-in visitors
 				    only, and the captcha, whose widget is left out of the Page Builder. While the instance
 				    has no captcha set up, the captcha line turns loud instead: the form cannot be sent, and
-				    the administrator is the one to tell — what to set is their job, not the contributor's. */}
+				    the administrator is the one to tell — what to set is their job, not the contributor's.
+				    The loud line shows in preview too, where the widget is missing or cannot be verified;
+				    the quiet one does not, since preview renders the widget itself. */}
 				{isEditMode && requiresSignIn && (
 					<div className="fmdb-authoring-hidden-field fmdb-authoring-sign-in" data-fmdb-authoring="sign-in">
 						<LockIcon/>
@@ -279,7 +283,7 @@ jahiaComponent(
 						<span className="fmdb-authoring-hidden-field-value">{t("captchaAuthoringDescription")}</span>
 					</div>
 				)}
-				{isEditMode && hasCaptcha && !captchaSetUp && (
+				{(isEditMode || isPreviewMode) && hasCaptcha && !captchaSetUp && (
 					<div className="fmdb-authoring-hidden-field fmdb-authoring-captcha fmdb-authoring-captcha-alert" data-fmdb-authoring="captcha" data-fmdb-authoring-state="unconfigured">
 						<AlertIcon/>
 						<span className="fmdb-authoring-hidden-field-label">{t("captchaAuthoringTitle")}</span>

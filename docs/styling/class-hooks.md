@@ -213,12 +213,14 @@ the widget's keys or the verification's, the same line turns into the one loud l
 colours: a warning triangle, and the words that the form cannot be sent and that the administrator is the
 one to tell — what to set is in the engine log and the administration guide, not in the Page Builder. A form
 for signed-in visitors only gets a padlock, "Sign-in required", and the words that an anonymous visitor's
-submission is refused. Nothing of these lines exists in live or preview.
+submission is refused. Preview shows the loud captcha line only, under the fields: preview renders the widget
+itself when its keys are set, and a contributor checking the form there learns that no visitor can send it.
+Nothing of these lines exists in live.
 
 | Class | Element |
 |---|---|
 | `fmdb-authoring-captcha` | The captcha line, next to `fmdb-authoring-hidden-field` on the same `div` — the hook that tells it from a hidden field; `data-fmdb-authoring="captcha"` |
-| `fmdb-authoring-captcha-alert` | Added to the captcha line while the instance has no captcha set up, with `data-fmdb-authoring-state="unconfigured"`; coloured by `--fmdb-zone-actions-error-*` |
+| `fmdb-authoring-captcha-alert` | Added to the captcha line while the instance has no captcha set up, with `data-fmdb-authoring-state="unconfigured"`, in edit mode and in preview; coloured by `--fmdb-zone-actions-error-*` |
 | `fmdb-authoring-sign-in` | The sign-in line, next to `fmdb-authoring-hidden-field` on the same `div`; `data-fmdb-authoring="sign-in"` |
 | `fmdb-authoring-hidden-field-glyph`, `fmdb-authoring-hidden-field-label`, `fmdb-authoring-hidden-field-value` | The glyph (shield or padlock; the triangle is the actions zone's, `fmdb-authoring-actions-glyph`), the label, and the words |
 

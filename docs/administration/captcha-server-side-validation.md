@@ -23,8 +23,10 @@ This author-facing mixin extends `fmdbmix:captchaProtectedForm`.
 The widget shows in preview and live. In edit mode the Page Builder shows a **Captcha enabled** line in its
 place and loads no provider script ([Class hooks](../styling/class-hooks.md#captcha-and-sign-in-edit-mode)).
 While the settings above are not all set — the widget's or the verification's — that line turns into a
-warning: the form cannot be sent, and the contributor is told to inform you; the engine log names the
-settings missing, and the submission pipeline refuses every submission meanwhile (`FMDB-005`).
+warning, in edit mode and in preview: the form cannot be sent, and the contributor is told to inform you; the
+engine log names the settings missing, and the submission pipeline refuses every submission meanwhile
+(`FMDB-005`). Live shows no warning: a visitor sees the form, without the widget when its keys are missing,
+and the submission fails.
 
 ---
 
