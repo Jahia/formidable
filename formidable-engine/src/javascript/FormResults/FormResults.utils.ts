@@ -476,11 +476,11 @@ export function uiContext(): UiContext {
     return (globalThis as typeof globalThis & {contextJsParameters?: UiContext}).contextJsParameters ?? {};
 }
 
-const JCONTENT_APP_ROUTE = /^\/jahia\/jcontent\/([^/]+)\/[^/]+\/apps\//;
+const JCONTENT_APP_ROUTE = /^\/jahia\/jcontent\/([^/]+)\/[^/]+\/(?:apps|formidable)\//;
 
 /**
- * The site key of a jContent app route (`<contextPath>/jahia/jcontent/<siteKey>/<lang>/apps/...`),
- * or undefined elsewhere. The pathname carries the servlet context path (`/dx/jahia/...` on an
+ * The site key of a jContent app route (`<contextPath>/jahia/jcontent/<siteKey>/<lang>/apps/...`) or of a
+ * route of the Formidable accordion (`.../<lang>/formidable/...`), or undefined elsewhere. The pathname carries the servlet context path (`/dx/jahia/...` on an
  * instance deployed under /dx), hence the prefix: without it the route would never match there and
  * the caller would silently fall back to the global it is meant to avoid.
  */

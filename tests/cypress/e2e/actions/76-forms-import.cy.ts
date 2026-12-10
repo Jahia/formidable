@@ -1,12 +1,12 @@
 import {deleteNode, enableModule, publishAndWaitJobEnding} from '@jahia/cypress';
+import {FORMS_PATH, RESULTS_PAGE} from '../../support/constants';
 import {createFormNode, FORMIDABLE_TEST_SITE, getSelectNode, type JahiaNode} from '../../support/fixtures';
 import {withSameOriginHeaders} from '../security/support';
 import {useFormidableSite} from '../support/useFormidableSite';
 
 const SITE = FORMIDABLE_TEST_SITE.key;
-const RESULTS_PAGE = `/jahia/jcontent/${SITE}/en/apps/formidableResults`;
-const CONTENTS_PATH = `/sites/${SITE}/contents`;
-const IMPORTED_FORMS_PATH = `${CONTENTS_PATH}/imported-forms`;
+/** Where the import creates its forms: the forms folder of the site, which it creates when missing. */
+const IMPORTED_FORMS_PATH = FORMS_PATH;
 const RESULTS_ROOT_PATH = `/sites/${SITE}/formidable-results`;
 const SAMPLE_EXPORT = 'cypress/fixtures/imports/formFactory-sample.zip';
 const SAMPLE_FIXTURE = 'imports/formFactory-sample.zip';
@@ -91,6 +91,19 @@ const children = (path: string, workspace: Workspace): Cypress.Chainable<NamedNo
 			nodeByPath(path: $path) { children { nodes { name primaryNodeType { name } } } } } }`,
 		{path, workspace}
 	).then(data => data.jcr.nodeByPath.children.nodes);
+
+/** The names of the nodes of the forms folder, none while the folder does not exist. */
+const formsInFolder = (workspace: Workspace): Cypress.Chainable<string[]> =>
+	graphql<{jcr: {nodeByPath: {folder: {children: {nodes: Array<{name: string}>}} | null}}}>(
+		`query FormsFolder($site: String!, $workspace: Workspace!) { jcr(workspace: $workspace) { nodeByPath(path: $site) {
+			folder: descendant(relPath: "formidable/forms") { children { nodes { name } } } } } }`,
+		{site: `/sites/${SITE}`, workspace}
+	).then(data => (data.jcr.nodeByPath.folder?.children.nodes ?? []).map(node => node.name));
+
+/** No form of the sample export in the forms folder: what a dry run, or an import of the results alone, leaves. */
+const expectNoSampleForm = () => formsInFolder('EDIT').then(names => {
+	SAMPLE.forms.forEach(form => expect(names, `${form} in the forms folder`).not.to.include(form));
+});
 
 const countSubmissions = (entryPath: string): Cypress.Chainable<number> =>
 	graphql<{jcr: {nodesByQuery: {pageInfo: {totalCount: number}}}}>(
@@ -241,7 +254,7 @@ const openFirstSubmission = (name: string) => {
  * The Import button of the Results page, shown once the module is enabled on the site, takes the zip export of a
  * Jahia Forms formFactory node: a dry run shows what the import will do, and the administrator chooses, per
  * form or for all of them at once, what receives its results — the results alone, as an entry without a form,
- * or a form created in the imported-forms folder; nothing is imported until chosen. One import runs at a time
+ * or a form created in the forms folder; nothing is imported until chosen. One import runs at a time
  * per site, and a later run adds only what is missing, under the names the fields have by then.
  */
 describe('Actions - 76 Importing the forms and results of Jahia Forms', () => {
@@ -285,7 +298,7 @@ describe('Actions - 76 Importing the forms and results of Jahia Forms', () => {
 		cy.get('[data-sel-role="import-choice"][data-sel-value="resultsOnly"]').should('have.length', SAMPLE.forms.length);
 		reportForm('contact-us').should('contain', 'Contact Us').and('contain', 'Results only');
 		// the dry run wrote nothing
-		children(CONTENTS_PATH, 'EDIT').then(nodes => expect(nodes.map(n => n.name)).not.to.include('imported-forms'));
+		expectNoSampleForm();
 
 		// a second dry run, reviewed and ready, waits for the Import of the first to be clicked
 		uploadThroughApi(SAMPLE_FIXTURE).then(otherJob => {
@@ -322,7 +335,7 @@ describe('Actions - 76 Importing the forms and results of Jahia Forms', () => {
 		cy.get('[data-sel-role="import-results-dialog"]').should('not.exist');
 
 		// no form was created, the entries carry the marker and no parentForm
-		children(CONTENTS_PATH, 'EDIT').then(nodes => expect(nodes.map(n => n.name)).not.to.include('imported-forms'));
+		expectNoSampleForm();
 		SAMPLE.forms.forEach(form => parentFormOf(`${RESULTS_ROOT_PATH}/${form}`).should('be.null'));
 	});
 
@@ -397,7 +410,7 @@ describe('Actions - 76 Importing the forms and results of Jahia Forms', () => {
 		cy.get('[data-sel-role="form-results-entry"] [data-sel-role="form-unpublished"]').should('have.length', SAMPLE.forms.length);
 	});
 
-	it('created the forms in the imported-forms folder, with their fields, labels, markers and actions', () => {
+	it('created the forms in the forms folder, with their fields, labels, markers and actions', () => {
 		children(IMPORTED_FORMS_PATH, 'EDIT').then(forms => {
 			expect(forms.filter(f => f.primaryNodeType.name === 'fmdb:form').map(f => f.name)).to.have.members(SAMPLE.forms);
 		});
@@ -648,10 +661,9 @@ describe('Actions - 76 Importing the forms and results of Jahia Forms', () => {
 	});
 
 	it('imports a file a visitor uploaded under its submission, readable by the readers of the results only', () => {
-		// a clean slate: the forms and every entry the earlier cases left go, the import jobs stay
-		deleteNode(IMPORTED_FORMS_PATH);
-		deleteNode(IMPORTED_FORMS_PATH, 'LIVE');
-		deleteNode(`${CONTENTS_PATH}/${ATTACH.form}`);
+		// a clean slate: the forms and every entry the earlier cases left go, the import jobs and the forms folder stay
+		formsInFolder('EDIT').then(names => names.forEach(name => deleteNode(`${IMPORTED_FORMS_PATH}/${name}`)));
+		formsInFolder('LIVE').then(names => names.forEach(name => deleteNode(`${IMPORTED_FORMS_PATH}/${name}`, 'LIVE')));
 		children(RESULTS_ROOT_PATH, 'LIVE').then(nodes => nodes
 			.filter(node => node.primaryNodeType.name !== 'fmdb:importJobs')
 			.forEach(node => deleteNode(`${RESULTS_ROOT_PATH}/${node.name}`, 'LIVE')));

@@ -82,7 +82,7 @@
 			},
 			"plan": {
 				"resultsOnly": "Its submissions show on this page, without a form.",
-				"created": "Creates the form, unpublished, in the Imported from Jahia Forms folder, with its submissions.",
+				"created": "Creates the form, unpublished, in the Forms of the Formidable accordion, with its submissions.",
 				"attached": "Its submissions join the results of \"{{name}}\".",
 				"attachPending": "Pick the form its submissions join.",
 				"found": "Already imported: its new submissions join \"{{name}}\".",

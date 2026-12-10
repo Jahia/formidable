@@ -26,6 +26,12 @@ public final class FmdbNodeName {
     /** The ordered list of actions: under a form ({@code fmdb:actionList}) and under a field ({@code fmdb:fieldActionList}), the same word. */
     public static final String ACTIONS = "actions";
 
+    /** Under a site node, the {@code fmdb:formidableFolder} that holds the {@link #FORMS} folder. */
+    public static final String FORMIDABLE = "formidable";
+
+    /** Under the {@link #FORMIDABLE} folder of a site, the {@code fmdb:formsFolder} of its forms. */
+    public static final String FORMS = "forms";
+
     private FmdbNodeName() {
     }
 }

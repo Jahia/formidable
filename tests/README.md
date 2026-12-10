@@ -23,11 +23,11 @@ yarn playground
 
 Rebuilds the `FormidableSite4Tests` site with a ready-to-use, published set of
 live forms for manual UI and submission testing (this is provisioning, not a
-test — CI never runs it). The forms sit in the content folder
-`/sites/FormidableSite4Tests/contents/forms/playground`, each on a page of its own under
-`/sites/FormidableSite4Tests/home` (`<form name>-page.html`), and every one of them comes in
-two looks, told apart by the prefix of its name and title. The nodes are created in title
-order (CSS before Plain, Complete form first), which is the order jContent's trees show them in:
+test — CI never runs it). The forms sit in the forms folder
+`/sites/FormidableSite4Tests/formidable/forms` (Forms, in the Formidable accordion of jContent),
+each on a page of its own under `/sites/FormidableSite4Tests/home` (`<form name>-page.html`), and
+every one of them comes in two looks, told apart by the prefix of its name and title. The nodes are created in title
+order (CSS before Plain, Complete form first), which is the order jContent shows them in:
 
 | Look | Prefix | What it shows |
 |---|---|---|

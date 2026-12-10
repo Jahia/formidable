@@ -8,7 +8,7 @@ import {
 	getInputTextNode,
 	getStepNode
 } from '../../support/fixtures';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {useFormidableSite} from './support';
 
 const RENDER_VIEW = gql`
@@ -95,7 +95,7 @@ describe('Validation - 40 cm inspection view', () => {
 				children: [getInputTextNode({name: 'cmComment', title: 'Comment'})]
 			})
 		]).then(() => {
-			renderView(`${CONTENT_PATH}/${formName}`, 'cm').then(output => {
+			renderView(`${FORMS_PATH}/${formName}`, 'cm').then(output => {
 				expect(output).to.contain('Identity');
 				expect(output).to.contain('Details');
 				expect(output).to.contain('cmEmployeeCode');
@@ -126,7 +126,7 @@ describe('Validation - 40 cm inspection view', () => {
 			// fallback rendering was missing; its marker is the unambiguous witness
 			// (a bare 'fmdb-form' substring would match the children's fmdb-form-element).
 			// One hop up (the field list)...
-			renderView(`${CONTENT_PATH}/${formName}/fields`, 'cm').then(output => {
+			renderView(`${FORMS_PATH}/${formName}/fields`, 'cm').then(output => {
 				expect(output).to.contain('data-fmdb-cm-view');
 				expect(output).to.contain(cssMarker);
 				expect(output).to.contain('Shell step');
@@ -134,7 +134,7 @@ describe('Validation - 40 cm inspection view', () => {
 			});
 
 			// ...and two hops up (a step), the depth a bare getParent() would miss.
-			renderView(`${CONTENT_PATH}/${formName}/fields/shellStepCm`, 'cm').then(output => {
+			renderView(`${FORMS_PATH}/${formName}/fields/shellStepCm`, 'cm').then(output => {
 				expect(output).to.contain('data-fmdb-cm-view');
 				expect(output).to.contain(cssMarker);
 				expect(output).to.contain('cmShellField');

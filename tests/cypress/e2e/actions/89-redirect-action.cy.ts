@@ -10,7 +10,7 @@ import {
 	visitEditForm,
 	visitLiveForm
 } from '../../support/fixtures';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_JCONTENT_PATH, FORMS_PATH} from '../../support/constants';
 import {postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
 import {useFormidableSite} from '../support/useFormidableSite';
 
@@ -231,7 +231,7 @@ describe('Actions - 89 Redirect', () => {
 		createPublishedLiveFormPage('redirect-editor-target-form', 'Redirect, editor target page', nameField(), 'redirect-editor-target', 'Editor target');
 		createFormNode(formName, 'Redirect, editor', nameField());
 
-		const editor = JContent.visit(FORMIDABLE_TEST_SITE.key, 'en', `content-folders/contents/${formName}/actions`).createContent('fmdb:redirectAction');
+		const editor = JContent.visit(FORMIDABLE_TEST_SITE.key, 'en', `${FORMS_JCONTENT_PATH}/${formName}/actions`).createContent('fmdb:redirectAction');
 		// the default target is a page: its picker is there, and takes a page
 		const page = editor.getPickerField('fmdbmix:redirectToPage_page');
 		const picker = page.open();
@@ -252,7 +252,7 @@ describe('Actions - 89 Redirect', () => {
 				query: `query Redirect($path: String!) { jcr { nodeByPath(path: $path) { children(typesFilter: {types: ["fmdb:redirectAction"]}) { nodes {
 					mixinTypes { name } targetType: property(name: "targetType") { value } url: property(name: "url", language: "en") { value }
 					page: property(name: "page") { value } } } } } }`,
-				variables: {path: `${CONTENT_PATH}/${formName}/actions`}
+				variables: {path: `${FORMS_PATH}/${formName}/actions`}
 			}
 		}).its('body.data.jcr.nodeByPath.children.nodes').should(nodes => {
 			expect(nodes).to.have.length(1);

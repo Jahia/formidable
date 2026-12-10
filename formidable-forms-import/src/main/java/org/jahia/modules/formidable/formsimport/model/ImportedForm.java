@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * A form the import creates in the {@code imported-forms} folder of the site, with the entry of results
+ * A form the import creates in the forms folder of the site ({@code formidable/forms}), with the entry of results
  * that the writer attaches to it. Source-agnostic: the source system and the keys of the form in it are
  * what {@code fmdbmix:importedForm} records (docs/architecture/forms-import.md, "Content model").
  *

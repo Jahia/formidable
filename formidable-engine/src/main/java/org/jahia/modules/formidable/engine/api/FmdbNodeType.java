@@ -27,6 +27,12 @@ public final class FmdbNodeType {
     /** The ordered list of a field's actions, the child named {@link FmdbNodeName#ACTIONS} of a field carrying {@link FmdbMixin#FIELD_ACTIONS}. */
     public static final String FIELD_ACTION_LIST = "fmdb:fieldActionList";
 
+    // Form storage: /sites/<site>/formidable/forms
+    /** The folder {@link FmdbNodeName#FORMIDABLE} under a site node; it creates its {@link #FORMS_FOLDER}. */
+    public static final String FORMIDABLE_FOLDER = "fmdb:formidableFolder";
+    /** The folder {@link FmdbNodeName#FORMS} of the forms of a site, under the {@link #FORMIDABLE_FOLDER}. */
+    public static final String FORMS_FOLDER = "fmdb:formsFolder";
+
     // Submission storage
     public static final String RESULTS_FOLDER = "fmdb:resultsFolder";
     public static final String FORM_RESULTS = "fmdb:formResults";

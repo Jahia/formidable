@@ -1,16 +1,16 @@
 import gql from 'graphql-tag';
 import {createPublishedLiveFormPage, expectNoLiveOwnedProperty, getSelectNode, SELECT_SINGLE, visitLiveForm} from '../../support/fixtures';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {useFormidableSite} from '../support/useFormidableSite';
 
 const FORM_NAME = 'legacy-options-form';
-const SELECT_PATH = `${CONTENT_PATH}/${FORM_NAME}/fields/legacySelect`;
-const RADIO_PATH = `${CONTENT_PATH}/${FORM_NAME}/fields/legacyRadio`;
+const SELECT_PATH = `${FORMS_PATH}/${FORM_NAME}/fields/legacySelect`;
+const RADIO_PATH = `${FORMS_PATH}/${FORM_NAME}/fields/legacyRadio`;
 const BILINGUAL_FORM_NAME = 'legacy-options-bilingual-form';
-const BILINGUAL_SELECT_PATH = `${CONTENT_PATH}/${BILINGUAL_FORM_NAME}/fields/legacySelect`;
+const BILINGUAL_SELECT_PATH = `${FORMS_PATH}/${BILINGUAL_FORM_NAME}/fields/legacySelect`;
 const SWITCHED_FORM_NAME = 'switched-options-form';
-const SWITCHED_SELECT_PATH = `${CONTENT_PATH}/${SWITCHED_FORM_NAME}/fields/switchedSelect`;
-const SWITCHED_RADIO_PATH = `${CONTENT_PATH}/${SWITCHED_FORM_NAME}/fields/legacyRadio`;
+const SWITCHED_SELECT_PATH = `${FORMS_PATH}/${SWITCHED_FORM_NAME}/fields/switchedSelect`;
+const SWITCHED_RADIO_PATH = `${FORMS_PATH}/${SWITCHED_FORM_NAME}/fields/legacyRadio`;
 
 const GET_MIGRATED_FIELD = gql`
 	query getMigratedField($path: String!, $workspace: Workspace!, $language: String!) {

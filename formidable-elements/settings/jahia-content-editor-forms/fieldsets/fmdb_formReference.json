@@ -1,0 +1,12 @@
+{
+	"name": "fmdb:formReference",
+	"fields": [
+		{
+			"name": "j:node",
+			"selectorType": "Picker",
+			"selectorOptionsMap": {
+				"type": "formidableForm"
+			}
+		}
+	]
+}
