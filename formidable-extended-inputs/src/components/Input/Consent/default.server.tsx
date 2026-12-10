@@ -9,6 +9,7 @@ import { type BaseValidationMessageProps, validationDataAttributes } from "@jahi
 import { HelpText, helpTextId } from "@jahia/formidable-library";
 import "~/design/edit-warning.css";
 import "./consent.css";
+import { statementHtml } from "./statementHtml";
 
 interface ConsentProps extends BaseValidationMessageProps {
   "jcr:title"?: string;
@@ -35,6 +36,7 @@ jahiaComponent(
     const inputId = `consent-${nodeId}`;
     const vAttrs = validationDataAttributes(validationMsgs);
     const helpId = helpText ? helpTextId(nodeId) : undefined;
+    const statementMarkup = statementHtml(statement);
     // The property is set but its target is not resolvable in this workspace
     // (unpublished or not visible): the link is silently dropped for visitors,
     // so surface it to the contributor in edit mode.
@@ -56,11 +58,17 @@ jahiaComponent(
             aria-describedby={helpId}
             // aria-label fallback: statement is mandatory but only enforced on edited
             // locales — an untouched language would leave the checkbox unnamed
-            aria-label={statement ? undefined : inputName}
+            aria-label={statementMarkup ? undefined : inputName}
             {...vAttrs}
           />
           <label htmlFor={inputId} className="fmdbext-consent-label">
-            {statement && <span className="fmdbext-consent-statement">{statement}</span>}
+            {/* Contributor-authored rich text, rendered as HTML like the help text. */}
+            {statementMarkup && (
+              <span
+                className="fmdbext-consent-statement"
+                dangerouslySetInnerHTML={{ __html: statementMarkup }}
+              />
+            )}
             {required && (
               <span className="fmdb-required-indicator" aria-hidden="true">
                 *

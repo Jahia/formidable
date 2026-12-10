@@ -36,8 +36,8 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 				.and('have.attr', 'required');
 			cy.get('@consent').find('.fmdb-required-indicator').should('exist');
 
-			// The statement is plain text (it renders inside the checkbox label).
-			cy.get('@consent').find('.fmdbext-consent-statement')
+			// A statement stored as plain text, as before it became a rich text, renders inside the label.
+			cy.get('@consent').find('.fmdbext-consent-label .fmdbext-consent-statement')
 				.should('have.text', 'I accept the terms of service');
 
 			// Consent supports help text like the other fields, linked via aria-describedby.
@@ -46,6 +46,81 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 
 			cy.get('@consent').find('input[name="gdpr"]').check({force: true});
 			cy.get('@consent').find('input[name="gdpr"]').should('be.checked');
+		});
+	});
+
+	it('renders the links of a rich-text statement inside the label', () => {
+		createPublishedLiveFormPage(
+			'consent-links-form',
+			'Consent Links Form',
+			[getConsentNode({
+				name: 'gdpr-links',
+				statement: '<p>I accept the <a href="https://www.example.com/terms-of-use">terms of use</a> and the <a href="https://www.example.com/privacy-policy">privacy policy</a>.</p>'
+			})]
+		).then(({livePath}) => {
+			const form = visitLiveForm(livePath);
+
+			form.get().find('.fmdbext-consent').as('consent').should('be.visible');
+			cy.get('@consent').find('input[name="gdpr-links"]').as('checkbox');
+
+			// The paragraph that wraps the rich text is gone: the label holds inline content only.
+			cy.get('@consent').find('.fmdbext-consent-label p').should('not.exist');
+			cy.get('@consent').find('.fmdbext-consent-label .fmdbext-consent-statement')
+				.should('have.text', 'I accept the terms of use and the privacy policy.');
+
+			// Both links sit inside the label and open in a new tab.
+			cy.get('@consent').find('.fmdbext-consent-label a').should('have.length', 2).each($link => {
+				cy.wrap($link).should('have.attr', 'target', '_blank').and('have.attr', 'rel', 'noopener noreferrer');
+			});
+			cy.get('@consent').find('.fmdbext-consent-label a').eq(0)
+				.should('have.text', 'terms of use').and('have.attr', 'href', 'https://www.example.com/terms-of-use');
+			cy.get('@consent').find('.fmdbext-consent-label a').eq(1)
+				.should('have.text', 'privacy policy').and('have.attr', 'href', 'https://www.example.com/privacy-policy');
+
+			// The label names the checkbox, with the text of its links.
+			cy.get('@checkbox').should('not.have.attr', 'aria-label');
+			cy.get('@checkbox').then($checkbox => {
+				const labels = ($checkbox[0] as HTMLInputElement).labels;
+				expect(labels, 'labels of the checkbox').to.have.length(1);
+				expect(labels?.[0].textContent).to.contain('I accept the terms of use and the privacy policy.');
+			});
+
+			// A keyboard user reaches each link with the Tab key.
+			cy.get('@checkbox').focus();
+			cy.realPress('Tab');
+			cy.focused().should('have.text', 'terms of use');
+			cy.realPress('Tab');
+			cy.focused().should('have.text', 'privacy policy');
+
+			// A click on a link follows it and does not tick the box. The link points at
+			// a fragment of this page here, so the test stays on the form.
+			cy.get('@consent').find('.fmdbext-consent-label a').eq(1)
+				.invoke('removeAttr', 'target')
+				.invoke('attr', 'href', '#privacy-link-followed')
+				.realClick();
+			cy.location('hash').should('eq', '#privacy-link-followed');
+			cy.get('@checkbox').should('not.be.checked');
+
+			// A click on the rest of the statement ticks the box.
+			cy.get('@consent').find('.fmdbext-consent-statement').realClick({x: 4, y: 4});
+			cy.get('@checkbox').should('be.checked');
+		});
+	});
+
+	it('shows a plain-text statement with < and & as text', () => {
+		createPublishedLiveFormPage(
+			'consent-plain-text-form',
+			'Consent Plain Text Form',
+			[getConsentNode({
+				name: 'gdpr-plain',
+				statement: 'I am over 16 & I accept the <terms> of use'
+			})]
+		).then(({livePath}) => {
+			const form = visitLiveForm(livePath);
+
+			form.get().find('.fmdbext-consent-statement')
+				.should('have.text', 'I am over 16 & I accept the <terms> of use')
+				.find('*').should('not.exist');
 		});
 	});
 
@@ -70,7 +145,8 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 			).then(({livePath}) => {
 				const form = visitLiveForm(livePath);
 
-				form.get().find('.fmdbext-consent a.fmdbext-consent-terms-link')
+				// The terms link stays after the label, outside the statement.
+				form.get().find('.fmdbext-consent-label + a.fmdbext-consent-terms-link')
 					.should('contain.text', 'Read our terms')
 					.and('have.attr', 'target', '_blank')
 					.and('have.attr', 'href')
