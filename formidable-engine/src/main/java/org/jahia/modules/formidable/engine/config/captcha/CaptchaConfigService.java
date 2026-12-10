@@ -242,7 +242,7 @@ public class CaptchaConfigService implements CaptchaSetup {
         } catch (IOException first) {
             if (log.isWarnEnabled()) {
                 log.warn("CAPTCHA verification request failed ({}), retrying once on a new HTTP client (verifyUrl={}).",
-                        first.toString(), snapshot.verifyUri());
+                        first, snapshot.verifyUri());
             }
             HttpClient fresh = snapshot.httpClient().updateAndGet(current -> current == client ? clientFactory.apply(snapshot.connectTimeout()) : current);
             try {
