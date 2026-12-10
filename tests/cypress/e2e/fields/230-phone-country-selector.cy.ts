@@ -72,7 +72,7 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 
 		form.get().find('.fmdbext-phone .iti__selected-country .iti__flag').should('have.class', 'iti__fr');
 		form.get().find('.fmdbext-phone .iti__selected-dial-code').should('have.text', '+33');
-		// The visible input is unnamed: the hidden mirror carries the value the form posts.
+		// Once the selector has started, the hidden mirror carries the value the form posts.
 		form.get().find('.fmdbext-phone-input').should('not.have.attr', 'name');
 		form.get().find('input[name="phone"]').should('have.attr', 'type', 'hidden');
 	});
@@ -141,6 +141,25 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 		form.get().find('.fmdbext-phone .fmdb-validation-error').should('be.visible')
 			.and('have.text', 'Enter a valid phone number for the selected country.');
 		form.getMessage().should('not.exist');
+	});
+
+	it('stays the plain phone field and posts the typed number when the selector cannot load', () => {
+		cy.intercept('GET', /\/formidable-extended-inputs\/dist\/assets\/intlTelInput-[^/]+\.js$/, {statusCode: 404});
+		const form = visitLiveForm(livePath);
+		form.waitUntilHydrated();
+
+		form.get().find('.fmdbext-phone .iti').should('not.exist');
+		form.get().find('.fmdbext-phone-input').should('have.attr', 'name', 'phone').type('+33 6 12 34 56 78');
+		form.submit();
+		form.waitForSubmit();
+
+		getLatestLiveFormSubmission('phone-intl-form').then(({path}) => {
+			getNodeByPath(`${path}/data`, ['phone'], '', [], 'LIVE')
+				.then((response: StoredValueResponse) => {
+					const stored = response.data?.jcr?.nodeByPath?.properties?.find(p => p.name === 'phone');
+					expect(stored?.value).to.eq('+33 6 12 34 56 78');
+				});
+		});
 	});
 
 	it('keeps the server check on the pattern of the stored number', () => {

@@ -81,9 +81,11 @@ SSR — no client Islands, all interactivity is native HTML + CSS.
   is long enough: a Russian 8 can also start a number (`8 800…`). Italy has no trunk prefix, so its 0 stays.
   The core loads with the island (17 KB gzipped), then the number rules of libphonenumber (58 KB gzipped) and the
   flag sprite. The texts of the selector come in `de`, `es`, `fr`, `it`, `nl` and `pt`, and English otherwise.
-- **The visible input is unnamed, and a hidden input named after the field carries the value**, as the range
+- **Once the selector has started, a hidden input named after the field carries the value**, as the range
   slider of formidable-elements does. The form posts it, the conditional logic reads it, and the jExperience
-  prefill writes it and sends `formidable:prefill`, which the island turns into a formatted number.
+  prefill writes it and sends `formidable:prefill`, which the island turns into a formatted number. Until then,
+  without JavaScript or when the library fails to load, the visible input keeps the name: the field is the plain
+  phone input, and the server checks the pattern on the number as typed.
 - **The stored value is the number in E.164**, such as `+33612345678`, which the default pattern accepts. The
   island refuses a number that is not valid for its country (any type: mobile, landline, toll-free) and checks the
   author's pattern and length bounds on the E.164 value, as the server does.

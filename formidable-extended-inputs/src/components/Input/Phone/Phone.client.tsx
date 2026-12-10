@@ -46,12 +46,13 @@ interface PhoneInputProps {
 }
 
 /**
- * The phone field with a country selector (formidable#159, phase 2). The visible input is unnamed:
- * intl-tel-input shows the flag and the dial code beside it, keeps digits only, and formats the
- * number with the spaces of its country. The hidden named mirror holds the number in E.164
- * (+33612345678): what the form posts, what the conditional logic reads and what a prefill writes.
- * React renders both inputs once and never again, since intl-tel-input moves the visible one into
- * its own wrapper.
+ * The phone field with a country selector (formidable#159, phase 2). intl-tel-input shows the flag
+ * and the dial code beside the visible input, keeps digits only, and formats the number with the
+ * spaces of its country. Once it has started, the hidden mirror takes the field's name and holds
+ * the number in E.164 (+33612345678): what the form posts, what the conditional logic reads and
+ * what a prefill writes. Until then, without JavaScript or when the library fails to load, the
+ * visible input keeps the name and the field is the plain phone input. React renders both inputs
+ * once and never again, since intl-tel-input moves the visible one into its own wrapper.
  */
 export default function PhoneInput({
   name,
@@ -90,7 +91,9 @@ export default function PhoneInput({
       if (disposed) {
         return;
       }
-      const countries = new Map(intlTelInput.getAllCountries().map((country) => [country.iso2 as string, country]));
+      const countries = new Map(
+        intlTelInput.getAllCountries().map((country) => [country.iso2 as string, country]),
+      );
       const known = new Set<string>(countries.keys());
       const allowed = toCountryCodes(allowedCountries).filter((code) => known.has(code));
       const offered = (code: string) =>
@@ -166,7 +169,12 @@ export default function PhoneInput({
         if (!rulesLoaded || !country) {
           return false;
         }
-        const rest = withoutTrunkPrefix(tel.value, country.nationalPrefix, country.dialCode, instance.getNumber("E164"));
+        const rest = withoutTrunkPrefix(
+          tel.value,
+          country.nationalPrefix,
+          country.dialCode,
+          instance.getNumber("E164"),
+        );
         if (rest === null) {
           return false;
         }
@@ -268,14 +276,18 @@ export default function PhoneInput({
         { signal: listeners.signal },
       );
 
-      // A default value or an autofill written before the rules loaded.
-      if (sync()) {
+      // The visible input posted the field until here; the mirror takes over with the number in E.164.
+      const typed = tel.value.trim();
+      sync();
+      tel.removeAttribute("name");
+      mirror.name = name;
+      if (mirror.value !== typed) {
         announce();
       }
     };
 
     start().catch(() => {
-      // Without intl-tel-input the field stays a plain tel input; the mirror keeps the server's value.
+      // Without intl-tel-input the visible input keeps the name: the field stays the plain phone input.
     });
 
     return () => {
@@ -283,14 +295,18 @@ export default function PhoneInput({
       clearTimeout(resetTimer);
       listeners.abort();
       iti?.destroy();
+      if (mirror.name) {
+        mirror.removeAttribute("name");
+        tel.name = name;
+      }
     };
     // The props come from the server and never change on the page.
   }, []);
 
   return (
     <div className="fmdbext-phone-control">
-      <input ref={telRef} type="tel" {...inputAttributes} defaultValue={defaultValue} />
-      <input ref={mirrorRef} type="hidden" name={name} defaultValue={defaultValue ?? ""} />
+      <input ref={telRef} type="tel" name={name} {...inputAttributes} defaultValue={defaultValue} />
+      <input ref={mirrorRef} type="hidden" defaultValue={defaultValue ?? ""} />
     </div>
   );
 }
