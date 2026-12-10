@@ -72,7 +72,8 @@ public @interface CaptchaConfig {
 
     @AttributeDefinition(
             name = "CAPTCHA HTTP request timeout (seconds)",
-            description = "Maximum total time allowed for the server-side CAPTCHA verification request. Default: 10 seconds.",
+            description = "Maximum time allowed for one server-side CAPTCHA verification request. A failed request can be "
+                    + "sent once more, so a verification can take up to twice the connect and request timeouts. Default: 10 seconds.",
             type = AttributeType.LONG
     )
     long captchaHttpRequestTimeoutSeconds() default ConfigurationValues.DEFAULT_HTTP_REQUEST_TIMEOUT_SECONDS;

@@ -16,9 +16,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -225,26 +227,33 @@ public class CaptchaConfigService implements CaptchaSetup {
         if (remoteIp != null) {
             form.append("&remoteip=").append(encode(remoteIp));
         }
-        if (TURNSTILE_HOST.equalsIgnoreCase(snapshot.verifyUri().getHost())) {
+        if (isTurnstile(snapshot.verifyUri())) {
             form.append("&idempotency_key=").append(UUID.randomUUID());
         }
         return form.toString();
     }
 
+    private static boolean isTurnstile(URI verifyUri) {
+        return TURNSTILE_HOST.equalsIgnoreCase(verifyUri.getHost());
+    }
+
     /**
-     * Sends the request, and after an I/O failure sends it once more on a new client that replaces the old one:
-     * a connection a NAT or a load balancer dropped in silence stays in the pool of the old client.
+     * Sends the request, and after an I/O failure replaces the client, since a connection a NAT or a load balancer
+     * dropped in silence stays in the pool of the old one. The request goes once more on the new client when the
+     * token stays valid for it: always for Turnstile, which gets an idempotency key, and otherwise only when the
+     * connection failed, because the provider may already have used a token that it received.
      */
     private HttpResponse<String> sendWithOneRetry(Snapshot snapshot, HttpRequest request) throws IOException, InterruptedException {
         HttpClient client = snapshot.httpClient().get();
         try {
             return client.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException first) {
-            if (log.isWarnEnabled()) {
-                log.warn("CAPTCHA verification request failed ({}), retrying once on a new HTTP client (verifyUrl={}).",
-                        first, snapshot.verifyUri());
-            }
+            URI verifyUri = snapshot.verifyUri();
             HttpClient fresh = snapshot.httpClient().updateAndGet(current -> current == client ? clientFactory.apply(snapshot.connectTimeout()) : current);
+            if (!isTurnstile(verifyUri) && !neverSent(first)) {
+                throw first;
+            }
+            log.warn("CAPTCHA verification request failed ({}), retrying once on a new HTTP client (verifyUrl={}).", first, verifyUri);
             try {
                 return fresh.send(request, HttpResponse.BodyHandlers.ofString());
             } catch (IOException second) {
@@ -252,6 +261,11 @@ public class CaptchaConfigService implements CaptchaSetup {
                 throw second;
             }
         }
+    }
+
+    /** A failure to connect: the provider never received the token. */
+    private static boolean neverSent(IOException failure) {
+        return failure instanceof ConnectException || failure instanceof HttpConnectTimeoutException;
     }
 
     /** The message names the cause, so a log cut before its "Caused by:" still shows the network error. */

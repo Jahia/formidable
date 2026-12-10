@@ -10,8 +10,10 @@ import java.io.IOException;
 import java.net.ConnectException;
 import java.net.URLDecoder;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -44,6 +46,14 @@ class CaptchaConfigServiceTest {
             "captchaWidgetVar", "captchaWidget",
             "captchaTokenField", "captcha-token",
             "captchaVerifyUrl", "https://challenges.cloudflare.com/turnstile/v0/siteverify");
+
+    private static final Map<String, Object> RECAPTCHA = Map.of(
+            "captchaSiteKey", "site-key",
+            "captchaSecretKey", "secret-key",
+            "captchaScriptUrl", "https://www.google.com/recaptcha/api.js",
+            "captchaWidgetVar", "grecaptcha",
+            "captchaTokenField", "g-recaptcha-response",
+            "captchaVerifyUrl", "https://www.google.com/recaptcha/api/siteverify");
 
     private static CaptchaConfigService activated(Map<String, Object> values) {
         CaptchaConfigService service = new CaptchaConfigService();
@@ -192,6 +202,54 @@ class CaptchaConfigServiceTest {
         assertFalse(form(sentRequests(client, 1).get(0)).containsKey("idempotency_key"));
     }
 
+    @Test
+    void verifyCaptchaDoesNotResendATokenWithoutAnIdempotencyKeyOnceItMayHaveReachedTheProvider() throws Exception {
+        // Verifies that a timeout on reCAPTCHA is a technical failure, not a retry: the provider may have used the
+        // token, and a resend would be refused as a duplicate. The next verification still runs on a new client.
+        HttpClient dead = clientFailing(new HttpTimeoutException("request timed out"));
+        HttpClient fresh = clientAnswering("{\"success\":true}");
+        CaptchaConfigService service = activated(RECAPTCHA, new Clients(dead, fresh));
+
+        CaptchaVerificationException e = assertThrows(CaptchaVerificationException.class,
+                () -> service.verifyCaptcha("the-token", null));
+
+        assertTrue(e.getMessage().contains("request timed out"), e.getMessage());
+        assertTrue(service.verifyCaptcha("next-token", null));
+        sentRequests(dead, 1);
+        assertEquals("next-token", form(sentRequests(fresh, 1).get(0)).get("response"));
+    }
+
+    @Test
+    void verifyCaptchaResendsATokenWithoutAnIdempotencyKeyWhenTheConnectionFailed() throws Exception {
+        // Verifies that a failure to connect is retried for every provider: the request never left.
+        for (IOException failure : new IOException[] {new ConnectException("Connection refused"), new HttpConnectTimeoutException("connect timed out")}) {
+            HttpClient dead = clientFailing(failure);
+            HttpClient fresh = clientAnswering("{\"success\":true}");
+
+            assertTrue(activated(RECAPTCHA, new Clients(dead, fresh)).verifyCaptcha("the-token", null), failure.toString());
+
+            sentRequests(dead, 1);
+            sentRequests(fresh, 1);
+        }
+    }
+
+    @Test
+    void verifyCaptchaDoesNotRetryAnInterruptedRequestAndKeepsTheInterrupt() throws Exception {
+        // Verifies that an interrupt ends the verification at once, as a technical failure, with the interrupt
+        // flag set again for the caller.
+        HttpClient client = clientFailing(new InterruptedException());
+        Clients clients = new Clients(client);
+        CaptchaConfigService service = activated(CONFIGURED, clients);
+
+        CaptchaVerificationException e = assertThrows(CaptchaVerificationException.class,
+                () -> service.verifyCaptcha("the-token", null));
+
+        assertTrue(Thread.interrupted());
+        assertTrue(e.getMessage().contains("interrupted"), e.getMessage());
+        sentRequests(client, 1);
+        assertEquals(1, clients.built());
+    }
+
     private static CaptchaConfigService activated(Map<String, Object> values, Clients clients) {
         CaptchaConfigService service = new CaptchaConfigService(clients::next);
         service.activate(TestConfigs.of(CaptchaConfig.class, values));
@@ -226,7 +284,7 @@ class CaptchaConfigServiceTest {
         return client;
     }
 
-    private static HttpClient clientFailing(IOException failure) throws Exception {
+    private static HttpClient clientFailing(Exception failure) throws Exception {
         HttpClient client = mock(HttpClient.class);
         when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenThrow(failure);
         return client;

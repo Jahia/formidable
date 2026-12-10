@@ -15,7 +15,7 @@ CAPTCHA is configured globally in `org.jahia.modules.formidable.captcha.cfg`, on
 | `captchaVerifyUrl` | Provider siteverify endpoint — used for server-side verification |
 | `captchaSecretKey` | Secret key — used for server-side verification, never exposed to the client |
 | `captchaHttpConnectTimeoutSeconds` | Server-side connect timeout to the provider. Also used client-side as the maximum time to wait for the provider script to expose the widget API before giving up rendering (some scripts, like Google's `api.js`, expose `render` asynchronously after a second script loads) |
-| `captchaHttpRequestTimeoutSeconds` | Server-side total timeout for the verification request |
+| `captchaHttpRequestTimeoutSeconds` | Server-side timeout of one verification request. A failed request can be sent once more (see [How verification works](#how-verification-works)), so a verification can take up to twice the connect and request timeouts |
 
 To enable CAPTCHA on a form, apply the `fmdbmix:captcha` mixin to the `fmdb:form` node.
 This author-facing mixin extends `fmdbmix:captchaProtectedForm`.
@@ -46,9 +46,17 @@ during maintenance, for instance — is refused without the token ever being ver
 2. Reads the `X-Formidable-Captcha-Token` request header
 3. Calls `CaptchaConfigService.verifyCaptcha(token, remoteAddr)`
 4. `CaptchaConfigService` reads `captchaSecretKey` and `captchaVerifyUrl` from its configuration file
-5. It POSTs to `captchaVerifyUrl` with `secret` + `response` + optional `remoteip`
-6. If the provider rejects the submitted token, the pipeline stops with `FMDB-006` / HTTP 400
-7. If server-side verification cannot complete because of a technical failure
+5. It POSTs to `captchaVerifyUrl` with `secret` + `response` + optional `remoteip`.
+   For Cloudflare Turnstile it also sends an `idempotency_key`, a random UUID for
+   each verification
+6. After a network failure, it builds a new HTTP client, which replaces the old
+   one, so a connection that a NAT or a load balancer dropped is not reused. It
+   sends the same request once more on the new client: always for Turnstile,
+   whose idempotency key keeps the token valid for the second request, and for
+   the other providers only when the connection failed, because they may already
+   have used a token they received
+7. If the provider rejects the submitted token, the pipeline stops with `FMDB-006` / HTTP 400
+8. If server-side verification cannot complete because of a technical failure
    (for example timeout, DNS failure, network error, or provider outage), the
    pipeline stops with `FMDB-500` / HTTP 500
 
@@ -73,7 +81,7 @@ so the hook knows which field to strip.
 | hCaptcha | `https://hcaptcha.com/siteverify` |
 | Google reCAPTCHA v2 | `https://www.google.com/recaptcha/api/siteverify` |
 
-All three share the same request shape (`secret` + `response` + optional `remoteip`) and the same `{ "success": boolean }` response.
+All three share the same request shape (`secret` + `response` + optional `remoteip`) and the same `{ "success": boolean }` response. Only the request to Turnstile also carries `idempotency_key`.
 
 ---
 
