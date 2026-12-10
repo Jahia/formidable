@@ -95,7 +95,7 @@ form.fmdb-form [data-fmdb-edit-mode="true"]             the form; a div [data-fm
 │  │     └─ aside.fmdb-authoring-actions.fmdb-authoring-field-actions   edit mode only: the field actions zone, inside the field's wrapper
 │  └─ div [data-fmdb-node-*] …                          an element placed directly in the form: same wrapper, no fmdb-form-element
 ├─ div.fmdb-authoring-hidden-field.fmdb-authoring-sign-in   edit mode only: a form for signed-in visitors only
-├─ div.fmdb-form-group.fmdb-captcha                     a protected form, on its last step; in edit mode, div.fmdb-authoring-hidden-field.fmdb-authoring-captcha in its place (.fmdb-authoring-captcha-alert while the instance has no captcha set up)
+├─ div.fmdb-form-group.fmdb-captcha                     a protected form, on its last step; in edit mode, div.fmdb-authoring-hidden-field.fmdb-authoring-captcha in its place (.fmdb-authoring-captcha-alert while the instance has no captcha set up); in preview, that alert line alone, before the widget
 ├─ span [hidden]                                        One-at-a-time: the sentence a field that moves on with a pick points at
 └─ div.fmdb-form-actions
    └─ button.fmdb-btn.fmdb-btn-{primary|secondary}      submit, reset; .fmdb-prev-btn and .fmdb-next-btn on a multi-step or One-at-a-time form;
