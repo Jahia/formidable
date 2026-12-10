@@ -146,14 +146,15 @@ jahiaComponent(
 			: undefined;
 
 		const isEditMode = renderContext.isEditMode();
-		const isPreviewMode = renderContext.isPreviewMode();
+		// Edit mode and preview: the two places a contributor looks at the form, where nothing can be sent.
+		const isContributorView = isEditMode || renderContext.isPreviewMode();
 		const {scriptUrl, config: captchaConfig} = readCaptchaConfig(renderContext);
 		// While authoring, the widget and its script are left out: a line in their place says that preview and live show it.
 		const captcha = isEditMode ? undefined : captchaConfig;
 		const hasCaptcha = currentNode.isNodeType('fmdbmix:captcha');
-		// Read once per render in edit mode and preview, the two places a contributor looks at the form: the
-		// warning below says whether the form can be sent at all. Live never asks.
-		const captchaSetUp = (isEditMode || isPreviewMode) && hasCaptcha ? isCaptchaSetUp() : true;
+		// Read once per render in a contributor's view: the warning below says whether the form can be sent at
+		// all. Live never asks.
+		const captchaSetUp = isContributorView && hasCaptcha ? isCaptchaSetUp() : true;
 		// The engine-owned semantic the submission pipeline reads (fmdbmix:requireAuthentication extends it).
 		const requiresSignIn = currentNode.isNodeType('fmdbmix:authenticatedOnlyForm');
 
@@ -161,7 +162,7 @@ jahiaComponent(
 			console.warn(`[Formidable] fmdbmix:captcha is applied on form '${currentNode.getPath()}' but CAPTCHA is not fully configured (siteKey, scriptUrl, widgetVar or tokenField missing). The widget will not be rendered.`);
 		}
 
-		const isSubmitDisabled = isEditMode || isPreviewMode;
+		const isSubmitDisabled = isContributorView;
 		// /modules/… is a mapping inside the Jahia webapp: under a context path the bare path 404s
 		const submitActionUrl = `${renderContext.getRequest().getContextPath()}/modules/formidable-engine/form-submit?fid=${currentNode.getIdentifier()}&lang=${currentNode.getLanguage()}`;
 		// The field-action pre-check, same shape: the island asks it about a field carrying actions as the
@@ -283,7 +284,7 @@ jahiaComponent(
 						<span className="fmdb-authoring-hidden-field-value">{t("captchaAuthoringDescription")}</span>
 					</div>
 				)}
-				{(isEditMode || isPreviewMode) && hasCaptcha && !captchaSetUp && (
+				{isContributorView && hasCaptcha && !captchaSetUp && (
 					<div className="fmdb-authoring-hidden-field fmdb-authoring-captcha fmdb-authoring-captcha-alert" data-fmdb-authoring="captcha" data-fmdb-authoring-state="unconfigured">
 						<AlertIcon/>
 						<span className="fmdb-authoring-hidden-field-label">{t("captchaAuthoringTitle")}</span>
