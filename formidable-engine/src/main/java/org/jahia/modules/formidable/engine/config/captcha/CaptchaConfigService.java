@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * The CAPTCHA theme read from {@code org.jahia.modules.formidable.captcha.cfg}: what the render filter hands
@@ -51,7 +52,32 @@ public class CaptchaConfigService implements CaptchaSetup {
     /** Cloudflare Turnstile accepts an idempotency key, so a retried token is not refused as a duplicate. */
     private static final String TURNSTILE_HOST = "challenges.cloudflare.com";
 
-    /** The client of a snapshot: a failed request replaces it, so a dead pooled connection is not reused. */
+    /** The HTTP client of a snapshot, which a failed request replaces, so a dead pooled connection is not reused. */
+    private static final class ReplaceableClient {
+        private final Supplier<HttpClient> factory;
+        private final AtomicReference<HttpClient> client;
+
+        ReplaceableClient(Supplier<HttpClient> factory) {
+            this.factory = factory;
+            this.client = new AtomicReference<>(factory.get());
+        }
+
+        HttpClient current() {
+            return client.get();
+        }
+
+        /** Replaces the failed client, unless another request already did, and answers the client to use. */
+        HttpClient replace(HttpClient failed) {
+            HttpClient current = client.get();
+            if (current != failed) {
+                return current;
+            }
+            HttpClient fresh = factory.get();
+            return client.compareAndSet(failed, fresh) ? fresh : client.get();
+        }
+    }
+
+    /** The configuration that the getters serve, read once per change; only its client changes in between. */
     private record Snapshot(
             String siteKey,
             String secretKey,
@@ -61,7 +87,7 @@ public class CaptchaConfigService implements CaptchaSetup {
             URI verifyUri,
             Duration connectTimeout,
             Duration requestTimeout,
-            AtomicReference<HttpClient> httpClient
+            ReplaceableClient httpClient
     ) {
         boolean verificationConfigured() {
             return isSet(siteKey) && isSet(secretKey) && verifyUri != null;
@@ -125,7 +151,7 @@ public class CaptchaConfigService implements CaptchaSetup {
                 parseVerifyUri(config.captchaVerifyUrl()),
                 connectTimeout,
                 requestTimeout,
-                new AtomicReference<>(clientFactory.apply(connectTimeout))
+                new ReplaceableClient(() -> clientFactory.apply(connectTimeout))
         );
         log.info("CaptchaConfigService configured: verification={}, widget={}, connectTimeout={}s, requestTimeout={}s",
                 snapshot.verificationConfigured() ? "[set]" : "[missing]",
@@ -244,19 +270,19 @@ public class CaptchaConfigService implements CaptchaSetup {
      * connection failed, because the provider may already have used a token that it received.
      */
     private HttpResponse<String> sendWithOneRetry(Snapshot snapshot, HttpRequest request) throws IOException, InterruptedException {
-        HttpClient client = snapshot.httpClient().get();
+        HttpClient client = snapshot.httpClient().current();
         try {
             return client.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException first) {
             URI verifyUri = snapshot.verifyUri();
-            HttpClient fresh = snapshot.httpClient().updateAndGet(current -> current == client ? clientFactory.apply(snapshot.connectTimeout()) : current);
+            HttpClient fresh = snapshot.httpClient().replace(client);
             if (!isTurnstile(verifyUri) && !neverSent(first)) {
                 throw first;
             }
             log.warn("CAPTCHA verification request failed ({}), retrying once on a new HTTP client (verifyUrl={}).", first, verifyUri);
             try {
                 return fresh.send(request, HttpResponse.BodyHandlers.ofString());
-            } catch (IOException second) {
+            } catch (IOException | InterruptedException | RuntimeException second) {
                 second.addSuppressed(first);
                 throw second;
             }

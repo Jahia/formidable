@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Flow;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -150,17 +151,77 @@ class CaptchaConfigServiceTest {
 
         assertFalse(activated(CONFIGURED, new Clients(client)).verifyCaptcha("the-token", null));
 
-        sentRequests(client, 1);
+        assertFalse(form(sentRequests(client, 1).get(0)).containsKey("remoteip"));
+    }
+
+    @Test
+    void verifyCaptchaThrowsWhenTheProviderAnswersNoJson() throws Exception {
+        // Verifies that an HTML error page, as a load balancer returns, is a technical failure and not a rejected token.
+        HttpClient client = clientAnswering("<html><body>502 Bad Gateway</body></html>");
+        CaptchaConfigService service = activated(CONFIGURED, new Clients(client));
+
+        assertThrows(CaptchaVerificationException.class, () -> service.verifyCaptcha("the-token", null));
+    }
+
+    @Test
+    void verifyCaptchaSendsTheIdempotencyKeyWhateverTheCaseOfTheTurnstileHost() throws Exception {
+        // Verifies that the host match ignores case, as hostnames do.
+        Map<String, Object> values = new HashMap<>(CONFIGURED);
+        values.put("captchaVerifyUrl", "https://Challenges.Cloudflare.com/turnstile/v0/siteverify");
+        HttpClient client = clientAnswering("{\"success\":true}");
+
+        assertTrue(activated(values, new Clients(client)).verifyCaptcha("the-token", null));
+
+        assertTrue(form(sentRequests(client, 1).get(0)).containsKey("idempotency_key"));
+    }
+
+    @Test
+    void verifyCaptchaKeepsTheClientThatAnotherVerificationAlreadyReplaced() throws Exception {
+        // Verifies that two verifications that fail on the same dead client build one new client, not two: the
+        // second one to fail finds the client replaced and retries on it.
+        AtomicReference<CaptchaConfigService> service = new AtomicReference<>();
+        HttpClient dead = mock(HttpClient.class);
+        when(dead.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenAnswer(call -> {
+                    assertTrue(service.get().verifyCaptcha("other-token", null));
+                    throw new IOException("Connection reset");
+                })
+                .thenThrow(new IOException("Connection reset"));
+        HttpClient fresh = clientAnswering("{\"success\":true}");
+        Clients clients = new Clients(dead, fresh);
+        service.set(activated(CONFIGURED, clients));
+
+        assertTrue(service.get().verifyCaptcha("the-token", null));
+
+        sentRequests(fresh, 2);
+        assertEquals(2, clients.built());
+    }
+
+    @Test
+    void verifyCaptchaKeepsTheFirstFailureWhenTheRetryIsInterrupted() throws Exception {
+        // Verifies that the first failure stays on the exception whatever ends the retry, so its trace is not lost.
+        HttpClient dead = clientFailing(new IOException("Connection reset"));
+        HttpClient interrupted = clientFailing(new InterruptedException());
+        CaptchaConfigService service = activated(CONFIGURED, new Clients(dead, interrupted));
+
+        CaptchaVerificationException e = assertThrows(CaptchaVerificationException.class,
+                () -> service.verifyCaptcha("the-token", null));
+
+        assertTrue(Thread.interrupted());
+        assertEquals("Connection reset", e.getCause().getSuppressed()[0].getMessage());
     }
 
     @Test
     void verifyCaptchaRetriesOnceOnANewClientWithTheSameIdempotencyKey() throws Exception {
-        // Verifies the recovery from a dead pooled connection: the second attempt runs on a new client, which then
-        // serves the next verification, and Turnstile gets the same idempotency key on both attempts.
+        // Verifies the recovery from a dead pooled connection: the second attempt runs on a new client, built on the
+        // configured connect timeout, which then serves the next verification; Turnstile gets the same idempotency
+        // key on both attempts.
         HttpClient dead = clientFailing(new IOException("Connection reset"));
         HttpClient fresh = clientAnswering("{\"success\":true}");
         Clients clients = new Clients(dead, fresh);
-        CaptchaConfigService service = activated(CONFIGURED, clients);
+        Map<String, Object> values = new HashMap<>(CONFIGURED);
+        values.put("captchaHttpConnectTimeoutSeconds", 7L);
+        CaptchaConfigService service = activated(values, clients);
 
         assertTrue(service.verifyCaptcha("the-token", null));
         assertTrue(service.verifyCaptcha("next-token", null));
@@ -169,8 +230,7 @@ class CaptchaConfigServiceTest {
         List<HttpRequest> retried = sentRequests(fresh, 2);
         assertEquals(firstKey, UUID.fromString(form(retried.get(0)).get("idempotency_key")).toString());
         assertNotEquals(firstKey, form(retried.get(1)).get("idempotency_key"));
-        assertEquals(2, clients.built());
-        assertEquals(clients.connectTimeouts.get(0), clients.connectTimeouts.get(1));
+        assertEquals(List.of(Duration.ofSeconds(7), Duration.ofSeconds(7)), clients.connectTimeouts);
     }
 
     @Test
