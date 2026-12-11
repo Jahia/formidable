@@ -23,15 +23,16 @@ const SAVE_TO_JCR_ACTION = {
 /** The pattern the CND autocreates, as the browser and the server read it. */
 const DEFAULT_PATTERN = String.raw`(?=(?:\D*\d){6,15}\D*$)\+?[\d .\(\)\-]+`;
 
+// No countrySelector value, as a field saved before the country selector.
 const PHONE = getPhoneNode({
-	countrySelector: false,
 	name: 'phone',
 	title: 'Your phone number',
 	required: true,
 	placeholder: '+33 6 12 34 56 78'
 });
 
-// The plain phone input of phase 1: an author turns the country selector off. 230-phone-country-selector covers it on.
+// The plain phone input of phase 1: a field saved before the country selector, or one whose author turned it off.
+// 230-phone-country-selector covers it on.
 describe('Form fields - 228 Phone (extended-inputs)', () => {
 	useFormidableSite();
 

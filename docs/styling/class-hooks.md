@@ -225,7 +225,9 @@ submission is refused. Nothing of these lines exists in live or preview.
 ## Extended inputs
 
 The optional `formidable-extended-inputs` module adds seven fields — card, consent, password, phone, rating, scale
-and switch — rendered server-side with no client island: every state is native HTML and CSS. Each keeps
+and switch — rendered server-side. Every state is native HTML and CSS, except the country selector of the phone,
+which an island draws with [intl-tel-input](https://github.com/jackocnr/intl-tel-input) and its own `iti__` classes.
+Each keeps
 the shared hooks of the form (`fmdb-form-group` on its wrapper, `fmdb-group-legend`, `fmdb-form-label`
 on the phone's and the password's labels, `fmdb-required-indicator`, `fmdb-form-help`, `fmdb-form-control` on the
 consent checkbox, the password input and the phone input) and adds
@@ -239,6 +241,7 @@ hooks of its own under the `fmdbext-` prefix. Its stylesheet hard-codes nothing 
 | `fmdbext-consent`, `fmdbext-consent-input`, `fmdbext-consent-label`, `fmdbext-consent-statement`, `fmdbext-consent-terms-link` | The consent field: its group, the checkbox, the label, the statement in it, and the link to the terms |
 | `fmdbext-password`, `fmdbext-password-input` | The password field: its group, and the `type="password"` input, which keeps the look of a text input |
 | `fmdbext-phone`, `fmdbext-phone-input` | The phone field: its group, and the `type="tel"` input, which keeps the look of a text input |
+| `fmdbext-phone-control`, `fmdbext-phone-iti` | The phone field with its country selector: the box around the visible input and the hidden one the form posts, and the `iti` container that intl-tel-input wraps around the visible input |
 | `fmdbext-rating`, `fmdbext-rating-body`, `fmdbext-rating-items`, `fmdbext-rating-item`, `fmdbext-rating-input`, `fmdbext-rating-label` | The rating field: a `fieldset`, its body, the row of items (carries `data-fmdbext-icon`: `star`, `heart`, `thumb` or `number`), and each item's radio input and label |
 | `fmdbext-scale`, `fmdbext-scale-body`, `fmdbext-scale-items`, `fmdbext-scale-item`, `fmdbext-scale-input`, `fmdbext-scale-label` | The scale field: a `fieldset`, its body, the row of chips, and each chip's radio input and label |
 | `fmdbext-switch`, `fmdbext-switch-toggle-wrapper`, `fmdbext-switch-input`, `fmdbext-switch-toggle-label`, `fmdbext-switch-track`, `fmdbext-switch-text`, `fmdbext-switch-state`, `fmdbext-switch-state-on`, `fmdbext-switch-state-off` | The switch field in its `toggle` display mode: the group, the checkbox and its label, the track drawn beside the text, and the on/off state texts |

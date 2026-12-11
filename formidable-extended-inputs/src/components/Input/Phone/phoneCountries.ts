@@ -1,13 +1,8 @@
-/** A country as intl-tel-input names it: an ISO 3166-1 alpha-2 code in lower case, such as "fr". */
+/** An ISO 3166-1 alpha-2 code in lower case, as intl-tel-input writes it: "fr". */
 export type CountryCode = string;
 
 const ISO2 = /^[a-z]{2}$/;
 
-/**
- * The countries an author picked, as intl-tel-input reads them. Jahia's `country` choicelist stores
- * upper-case codes ("FR"), one value or several: the codes come back in lower case, each once, in
- * the author's order.
- */
 export function toCountryCodes(values: unknown): CountryCode[] {
   const list = Array.isArray(values)
     ? values
@@ -16,6 +11,7 @@ export function toCountryCodes(values: unknown): CountryCode[] {
       : [values];
   const codes: CountryCode[] = [];
   for (const value of list) {
+    // Jahia's `country` choicelist stores upper-case codes.
     const code = String(value).trim().toLowerCase();
     if (ISO2.test(code) && !codes.includes(code)) {
       codes.push(code);
@@ -24,10 +20,6 @@ export function toCountryCodes(values: unknown): CountryCode[] {
   return codes;
 }
 
-/**
- * The region of a language tag ("fr-FR" gives "fr"), or "" when the tag names none or a numeric one
- * ("es-419").
- */
 export function regionOf(languageTag: string): CountryCode {
   let region: string | undefined;
   try {
@@ -36,14 +28,19 @@ export function regionOf(languageTag: string): CountryCode {
     region = /^[a-z]{2,3}[-_]([a-z]{2})(?:[-_]|$)/i.exec(languageTag)?.[1];
   }
   const code = (region ?? "").toLowerCase();
+  // A UN M.49 region such as "419" names no country.
   return ISO2.test(code) ? code : "";
 }
 
-/**
- * The country the field suggests: the region of the first browser language that names an offered
- * country, then the author's default country when it is offered, else none — the visitor then types
- * the dial code. A language without a region ("fr") suggests nothing: its country is a guess.
- */
+/** The page language as a BCP 47 tag that `Intl.DisplayNames` accepts, or undefined. */
+export function languageTag(locale: string): string | undefined {
+  try {
+    return Intl.getCanonicalLocales(locale)[0];
+  } catch {
+    return undefined;
+  }
+}
+
 export function suggestCountry(
   languages: readonly string[],
   defaultCountry: CountryCode | undefined,
@@ -58,7 +55,6 @@ export function suggestCountry(
   return defaultCountry && offered(defaultCountry) ? defaultCountry : "";
 }
 
-/** The head of the country list: the suggested country, then the author's top countries, each once. */
 export function countryOrder(
   suggested: CountryCode,
   topCountries: readonly CountryCode[],
@@ -73,13 +69,6 @@ export function countryOrder(
   return order;
 }
 
-/**
- * The digits to show once the trunk prefix the visitor typed is dropped, or null when there is none to drop. The field
- * shows the dial code beside the flag, so "06 12 34 56 78" under +33 becomes "612345678", which intl-tel-input then
- * formats as "6 12 34 56 78". A leading 0 goes as soon as another digit follows it: no number of a country whose
- * prefix is 0 starts with 0, and "00" starts an international number. Another prefix goes once libphonenumber drops
- * it from the E.164 number, when the number is long enough: a Russian 8 can also start a number (8 800…).
- */
 export function withoutTrunkPrefix(
   typed: string,
   nationalPrefix: string | null,
@@ -94,24 +83,16 @@ export function withoutTrunkPrefix(
     return null;
   }
   const rest = digits.slice(nationalPrefix.length);
+  // No national number starts with 0 where the prefix is 0; libphonenumber drops another prefix only when it is one.
   const dropped = nationalPrefix === "0" ? !rest.startsWith("0") : e164 === `+${dialCode}${rest}`;
   return dropped ? rest : null;
 }
 
-/**
- * Whether an E.164 number belongs to one of the allowed dial codes: the codes are prefix-free, so the start of the
- * number names its country code. Countries that share a code (+1, +7) pass together.
- */
 export function hasDialCode(value: string, dialCodes: readonly string[]): boolean {
+  // ITU-T E.164 country codes are prefix-free.
   return dialCodes.length === 0 || dialCodes.some((code) => value.startsWith(`+${code}`));
 }
 
-/**
- * Whether the stored number holds the author's bounds: the pattern, read with the `v` flag as the
- * browser reads a `pattern` attribute and anchored as the server anchors it, and the length bounds.
- * The server checks the same value against the same bounds, so the visitor sees the refusal here
- * rather than an error after sending.
- */
 export function holdsBounds(
   value: string,
   pattern: string | undefined,
@@ -128,9 +109,10 @@ export function holdsBounds(
     return true;
   }
   try {
+    // The HTML `pattern` attribute compiles with the `v` flag and matches the whole value.
     return new RegExp(`^(?:${pattern})$`, "v").test(value);
   } catch {
-    // A browser without the `v` flag, or a pattern it cannot compile: the server still checks it.
+    // The HTML `pattern` attribute ignores a pattern that does not compile.
     return true;
   }
 }

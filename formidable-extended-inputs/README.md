@@ -17,12 +17,12 @@ and serves as a real-world validation of it.
 | `fmdbext:scale` (view `nps`) | Standard Net Promoter Score presentation — forces 0–10, translated default end labels                    | number `0..10`         |
 | `fmdbext:switch`             | Boolean yes/no; `toggle` or `buttons` display mode, presentation-only state labels                       | boolean `true`/`false` |
 | `fmdbext:consent`            | Explicit terms/GDPR consent checkbox with rich-text statement and optional link to a terms page/document | `true`                 |
-| `fmdbext:phone`              | Phone number as an `<input type="tel">`: the phone keypad on mobile, `tel` autofill, a default format pattern | the number as typed    |
+| `fmdbext:phone`              | Phone number as an `<input type="tel">`: the phone keypad on mobile, `tel` autofill, a default format pattern | the number in E.164 with the country selector, else as typed |
 | `fmdbext:password`           | Password as an `<input type="password">`, a **sensitive field**: its value goes only to the actions that consume it (a sign-up or sign-in action of another module), never to Save to JCR, e-mail, forward or jExperience | none: kept from every action but the ones that consume it |
 
 All types extend `fmdbmix:element` + `fmdbmix:validationMessages` (the phone and the password through `fmdbmix:textValidationMessages`), use the standard `fmdb-` markup
-conventions (`name` = node name, `id` = `<type>-<uuid>`, `fmdb-form-group` wrapper), and are pure
-SSR — no client Islands, all interactivity is native HTML + CSS.
+conventions (`name` = node name, `id` = `<type>-<uuid>`, `fmdb-form-group` wrapper), and render server-side.
+One client island: the country selector of the phone. Everything else is native HTML + CSS.
 
 ## Design decisions (from issue #158)
 
@@ -50,9 +50,9 @@ SSR — no client Islands, all interactivity is native HTML + CSS.
 - **The mixins of a text field**: `fmdbmix:textField` and `fmdbmix:textValidationMessages`. Conditional logic
   (is filled, is empty, equals, contains), field actions and the profile mapping work with no code of their own,
   and the server checks the length bounds and the pattern.
-- **The format check is a pattern, not a phone library.** The `pattern` property is autocreated with a default
-  that accepts an optional leading `+`, then digits, spaces, dots, hyphens and parentheses, with 6 to 15 digits
-  (the E.164 maximum). The browser and the server check the same stored value. An author can replace it with a
+- **Without the country selector, the format check is a pattern, not a phone library.** The `pattern` property is
+  autocreated with a default that accepts an optional leading `+`, then digits, spaces, dots, hyphens and
+  parentheses, with 6 to 15 digits (the E.164 maximum). The browser and the server check the same stored value. An author can replace it with a
   stricter pattern, or turn **Check the phone format** (`checkFormat`) off to accept any value.
 - **The pattern is mandatory, and a switch turns the check off.** The Content Editor removes a property an author
   clears, and a copy of the node, such as a duplicated form, autocreates the default pattern again: a cleared
@@ -70,8 +70,9 @@ SSR — no client Islands, all interactivity is native HTML + CSS.
 
 ### Country selector (issue [#159](https://github.com/Jahia/formidable/issues/159), phase 2)
 
-- **`countrySelector` is autocreated as `true`**, so a new field shows it. A field created before it has no value,
-  which the view reads as off: an existing form keeps its plain input and its stored values.
+- **The Content Editor proposes `countrySelector` as `true`**, so a new field shows it. The property is not
+  autocreated: a field created before it has no value, which the view reads as off, and so has a copy or an import
+  of such a field. An existing form keeps its plain input and its stored values.
 - **[intl-tel-input](https://github.com/jackocnr/intl-tel-input) (MIT, no dependency) draws it in an island.** It
   shows the flag and the dial code beside the number, keeps digits only (a leading `+` for a paste or an autofill),
   formats the number with the spaces of its country, and switches the flag on a number typed with its dial code.
@@ -79,21 +80,28 @@ SSR — no client Islands, all interactivity is native HTML + CSS.
   `6 12 34 56 78`. A 0 goes as soon as the next digit is typed, since no number of a country whose prefix is 0
   starts with 0, and `00` stays. Another prefix (`1`, `8`, `06`) goes once libphonenumber drops it, when the number
   is long enough: a Russian 8 can also start a number (`8 800…`). Italy has no trunk prefix, so its 0 stays.
-  The core loads with the island (17 KB gzipped), then the number rules of libphonenumber (58 KB gzipped) and the
-  flag sprite. The texts of the selector come in `de`, `es`, `fr`, `it`, `nl` and `pt`, and English otherwise.
+  The core (17 KB gzipped) and the number rules of libphonenumber (58 KB gzipped) load together once the island
+  mounts, then the flag sprite. The stylesheet of intl-tel-input is a file of its own, which only a page with the
+  selector loads. The texts of the selector come in `de`, `es`, `fr`, `it`, `nl` and `pt`, and English otherwise.
 - **Once the selector has started, a hidden input named after the field carries the value**, as the range
   slider of formidable-elements does. The form posts it, the conditional logic reads it, and the jExperience
-  prefill writes it and sends `formidable:prefill`, which the island turns into a formatted number. Until then,
-  without JavaScript or when the library fails to load, the visible input keeps the name: the field is the plain
-  phone input, and the server checks the pattern on the number as typed.
+  prefill writes it and sends `formidable:prefill`, which the island turns into a formatted number. The island
+  applies the `then` of the prefill itself, and hides no number it refuses. It checks again a number that the
+  prefill wrote into the plain input before it started. Until it starts, without JavaScript, or when the library
+  fails to load, the visible input keeps the name, the pattern and the length bounds: the field is the plain phone
+  input, and the server checks the pattern on the number as typed. A failed load leaves a warning in the browser
+  console.
 - **The stored value is the number in E.164**, such as `+33612345678`, which the default pattern accepts. The
-  island refuses a number that is not valid for its country (any type: mobile, landline, toll-free) and checks the
-  author's pattern and length bounds on the E.164 value, as the server does.
+  island refuses a number whose length does not fit its country, which libphonenumber calls a possible number (any
+  type: mobile, landline, toll-free), and asks for a country when none is selected. It checks the author's pattern
+  and length bounds on the E.164 value, as the server does.
 - **The suggested country** is the region of the first browser language that names an offered country, then the
   author's **Default country**, else none. It comes first in the list, then the **Top countries**. A letter typed in
   the open list moves to the first country whose name starts with it.
-- **Allowed countries** narrow the list, and the island refuses a number of another dial code. The server checks
-  only the pattern: the engine has no phone library.
+- **Allowed countries** narrow the list, and the island refuses a number of another dial code, a number of no country
+  such as `+800` included. A Default country or a Top country outside them is ignored. A code that intl-tel-input
+  does not list is ignored too, with a warning in the browser console. The server checks only the pattern: the
+  engine has no phone library.
 
 ## Password field (issue [#447](https://github.com/Jahia/formidable/issues/447))
 
@@ -130,7 +138,7 @@ Same workflow as `formidable-elements`:
 ```bash
 yarn install          # from repo root
 cd formidable-extended-inputs
-yarn build            # tsc + vite build + yarn pack -> dist/package.tgz
+yarn build            # tsc + vitest + vite build + yarn pack -> dist/package.tgz
 yarn deploy           # jahia-deploy to the local Jahia
 ```
 

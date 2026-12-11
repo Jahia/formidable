@@ -2,7 +2,7 @@ import { AddResources, buildModuleFileUrl, Island, jahiaComponent } from "@jahia
 import { useTranslation } from "react-i18next";
 import { type TextValidationMessageProps, validationDataAttributes } from "@jahia/formidable-library";
 import { HelpText, helpTextId } from "@jahia/formidable-library";
-import "intl-tel-input/styles";
+import itiStyles from "intl-tel-input/styles?url";
 import "./phone.css";
 import PhoneInput from "./Phone.client";
 
@@ -55,6 +55,7 @@ jahiaComponent(
     const inputId = `phone-${nodeId}`;
     const helpId = helpText ? helpTextId(nodeId) : undefined;
 
+    const locale = currentResource.getLocale();
     const inputAttributes = {
       id: inputId,
       className: "fmdb-form-control fmdbext-phone-input",
@@ -69,9 +70,11 @@ jahiaComponent(
 
     return (
       <div className="fmdb-form-group fmdbext-phone">
-        {/* A field from before the country selector has no countrySelector value: it keeps the plain input. */}
         {countrySelector === true && (
-          <AddResources type="css" resources={buildModuleFileUrl("dist/assets/style.css")} />
+          <>
+            <AddResources type="css" resources={buildModuleFileUrl(itiStyles)} />
+            <AddResources type="css" resources={buildModuleFileUrl("dist/assets/style.css")} />
+          </>
         )}
         {label && (
           <label htmlFor={inputId} className="fmdb-form-label">
@@ -85,15 +88,14 @@ jahiaComponent(
         )}
         <HelpText id={helpId} text={helpText} />
         {countrySelector === true ? (
-          // The pattern and the length bounds apply to the stored E.164 number, which the island checks: on the
-          // visible input they would judge the formatted national number.
           <Island
             component={PhoneInput}
             props={{
               name: inputName,
               defaultValue,
-              // Java writes a locale as fr or fr_FR; the browser reads fr-FR.
-              locale: String(currentResource.getLocale()).replace(/_/g, "-"),
+              locale: [locale.getLanguage(), locale.getScript(), locale.getCountry()]
+                .filter(Boolean)
+                .join("-"),
               defaultCountry,
               topCountries,
               allowedCountries,
@@ -102,6 +104,7 @@ jahiaComponent(
               minLength,
               maxLength,
               invalidMessage: t("invalidNumber"),
+              noCountryMessage: t("noCountry"),
               inputAttributes,
             }}
           />

@@ -121,7 +121,7 @@ export function getCardNode(data: CardData): JahiaNode {
 export interface PhoneData extends BaseFormElementData {
 	placeholder?: string;
 	defaultValue?: string;
-	/** False keeps the plain input of phase 1; left out, the CND autocreates true (formidable#159). */
+	/** Left out, the field has no value, as one saved before formidable#159, and keeps the plain input. */
 	countrySelector?: boolean;
 	/** ISO 3166-1 alpha-2 codes, as Jahia's country list stores them ("FR"). */
 	defaultCountry?: string;

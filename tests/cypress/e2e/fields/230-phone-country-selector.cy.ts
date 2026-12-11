@@ -1,5 +1,7 @@
-import {getNodeByPath} from '@jahia/cypress';
-import {getLatestLiveFormSubmission, getPhoneNode} from '../../support/fixtures';
+import {addNode, copyNode, getNodeByPath} from '@jahia/cypress';
+import gql from 'graphql-tag';
+import {DIRECT_SUBMIT_PATH} from '../../support/constants';
+import {FORMIDABLE_TEST_SITE, getLatestLiveFormSubmission, getPhoneNode} from '../../support/fixtures';
 import {createPublishedLiveFormPage, visitLiveForm} from '../../support/fixtures/forms';
 import {expectErrorResponse, expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
 import {useFormidableSite} from './support';
@@ -14,8 +16,38 @@ const SAVE_TO_JCR_ACTION = {
 	properties: [] as Array<{name: string; value: string}>
 };
 
+const RESET_BUTTON = {name: 'showResetBtn', value: 'true', type: 'BOOLEAN' as const};
+
 // intl-tel-input and its number rules load after the island mounts.
 const ITI_TIMEOUT = 15000;
+
+const CHUNK = (name: string) => new RegExp(`/formidable-extended-inputs/dist/assets/${name}-[^/]+\\.js$`);
+
+/** Chrome keeps a module of an earlier visit in its memory cache, where no intercept reaches it. */
+const refetchAssets = () => cy.wrap(Cypress.automation('remote:debugger:protocol', {command: 'Network.clearBrowserCache'}));
+
+const NEW_FIELD_DEFAULTS = gql`
+	query newPhoneField($parent: String!) {
+		forms {
+			createForm(uiLocale: "en", locale: "en", primaryNodeType: "fmdbext:phone", uuidOrPath: $parent) {
+				sections {
+					fieldSets {
+						fields {
+							name
+							defaultValues {
+								string
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+`;
+
+interface NewFieldResponse {
+	data?: {forms?: {createForm?: {sections: Array<{fieldSets: Array<{fields: Array<{name: string; defaultValues?: Array<{string: string}>}>}>}>}}};
+}
 
 /** The browser languages of the visitor, set before the page scripts read them. */
 const browserLanguages = (languages: string[]) => {
@@ -25,24 +57,37 @@ const browserLanguages = (languages: string[]) => {
 	});
 };
 
-/**
- * Opens the form and waits for the number rules: intl-tel-input then writes an example number as the placeholder of
- * a field that has none.
- */
-const openForm = (livePath: string) => {
-	const form = visitLiveForm(livePath);
+/** Opens the form and waits until intl-tel-input writes an example number as the placeholder of each field. */
+const openForm = (livePath: string, lang = 'en') => {
+	const form = visitLiveForm(livePath, lang);
 	form.waitUntilHydrated();
 	form.get().find('.fmdbext-phone .iti .fmdbext-phone-input', {timeout: ITI_TIMEOUT})
 		.should('have.attr', 'placeholder').and('match', /\d/);
 	return form;
 };
 
-// The phone field with its country selector (formidable#159, phase 2), on by default on a new field.
+const storedValue = (formName: string) => getLatestLiveFormSubmission(formName).then(({path}) =>
+	getNodeByPath(`${path}/data`, ['phone'], '', [], 'LIVE')
+		.then((response: StoredValueResponse) => response.data?.jcr?.nodeByPath?.properties?.find(p => p.name === 'phone')?.value));
+
+/** What a prefill script does to a field whose named control is the island's mirror. */
+const prefill = (name: string, value: string, then?: 'readOnly' | 'hidden') => {
+	cy.get(`input[type="hidden"][name="${name}"]`).then($mirror => {
+		$mirror[0].dispatchEvent(new CustomEvent('formidable:prefill', {bubbles: true, detail: {value, then}}));
+	});
+};
+
+const wrapperOf = (name: string) => cy.get(`[data-fmdb-node-name="${name}"]`);
+
+const field = (name: string) => wrapperOf(name).find('.fmdbext-phone-input');
+
+// The phone field with its country selector (formidable#159, phase 2).
 describe('Form fields - 230 Phone with a country selector (extended-inputs)', () => {
 	useFormidableSite();
 
 	let formId: string;
 	let livePath: string;
+	let resetLivePath: string;
 
 	before(() => {
 		cy.login();
@@ -53,6 +98,7 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 				name: 'phone',
 				title: 'Your phone number',
 				required: true,
+				countrySelector: true,
 				defaultCountry: 'CH',
 				topCountries: ['DE', 'FR']
 			})],
@@ -63,7 +109,39 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 			formId = result.formId;
 			livePath = result.livePath;
 		});
+		createPublishedLiveFormPage(
+			'phone-reset-form',
+			'Phone Reset Form',
+			[
+				getPhoneNode({name: 'phone', title: 'Phone', countrySelector: true, defaultCountry: 'CH', defaultValue: '079 123 45 67'}),
+				getPhoneNode({name: 'other', title: 'Other phone', countrySelector: true})
+			],
+			'phone-reset-form-page',
+			'Phone reset form page',
+			{
+				properties: [RESET_BUTTON],
+				pageProperties: [{name: 'jcr:title', value: 'Formulaire téléphone', language: 'fr'}],
+				publishLanguages: ['en', 'fr']
+			}
+		).then(result => {
+			resetLivePath = result.livePath;
+		});
 		cy.logout();
+	});
+
+	it('proposes the country selector on a new field, and gives a copy of a field saved before it no value', () => {
+		const parent = `/sites/${FORMIDABLE_TEST_SITE.key}/contents`;
+		cy.apollo({query: NEW_FIELD_DEFAULTS, variables: {parent}})
+			.then((response: NewFieldResponse) => {
+				const fields = response.data?.forms?.createForm?.sections.flatMap(s => s.fieldSets.flatMap(f => f.fields)) ?? [];
+				expect(fields.find(f => f.name === 'countrySelector')?.defaultValues?.map(v => v.string)).to.deep.equal(['true']);
+			});
+
+		addNode({parentPathOrId: parent, name: 'legacy-phone', primaryNodeType: 'fmdbext:phone'});
+		copyNode(`${parent}/legacy-phone`, parent, 'legacy-phone-copy');
+		getNodeByPath(`${parent}/legacy-phone-copy`, ['countrySelector']).then((response: StoredValueResponse) => {
+			expect(response.data?.jcr?.nodeByPath?.properties ?? []).to.be.empty;
+		});
 	});
 
 	it('suggests the country of the browser language and shows its dial code', () => {
@@ -109,16 +187,11 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 		form.get().find('.fmdbext-phone-input').type('06a12-34 56b78');
 		form.get().find('.fmdbext-phone-input').should('have.value', '6 12 34 56 78');
 		form.get().find('input[name="phone"]').should('have.value', '+33612345678');
+		form.get().find('[name="phone"]').should('have.length', 1);
 		form.submit();
 		form.waitForSubmit();
 
-		getLatestLiveFormSubmission('phone-intl-form').then(({path}) => {
-			getNodeByPath(`${path}/data`, ['phone'], '', [], 'LIVE')
-				.then((response: StoredValueResponse) => {
-					const stored = response.data?.jcr?.nodeByPath?.properties?.find(p => p.name === 'phone');
-					expect(stored?.value).to.eq('+33612345678');
-				});
-		});
+		storedValue('phone-intl-form').should('eq', '+33612345678');
 	});
 
 	it('switches the flag when the browser fills in a number with its dial code', () => {
@@ -131,34 +204,36 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 		form.get().find('input[name="phone"]').should('have.value', '+4989123456789');
 	});
 
-	it('refuses a number that is not valid for its country and submits nothing', () => {
+	it('refuses a number too short for its country that the pattern accepts, and submits nothing', () => {
 		browserLanguages(['fr-FR']);
+		cy.intercept('POST', `**${DIRECT_SUBMIT_PATH}*`).as('submit');
 		const form = openForm(livePath);
 
-		form.get().find('.fmdbext-phone-input').type('0612');
+		form.get().find('.fmdbext-phone-input').type('0612345');
+		form.get().find('.fmdbext-phone-input').should('have.value', '6 12 34 5');
 		form.submit();
 
 		form.get().find('.fmdbext-phone .fmdb-validation-error').should('be.visible')
 			.and('have.text', 'Enter a valid phone number for the selected country.');
-		form.getMessage().should('not.exist');
+		cy.get('@submit.all').should('have.length', 0);
 	});
 
-	it('stays the plain phone field and posts the typed number when the selector cannot load', () => {
-		cy.intercept('GET', /\/formidable-extended-inputs\/dist\/assets\/intlTelInput-[^/]+\.js$/, {statusCode: 404});
-		const form = visitLiveForm(livePath);
-		form.waitUntilHydrated();
+	['intlTelInput', 'utils'].forEach(chunk => {
+		it(`stays the plain phone field, with its pattern, and posts the typed number when ${chunk} cannot load`, () => {
+			refetchAssets();
+			cy.intercept('GET', CHUNK(chunk), {statusCode: 404}).as('chunk');
+			const form = visitLiveForm(livePath);
+			form.waitUntilHydrated();
+			cy.wait('@chunk');
 
-		form.get().find('.fmdbext-phone .iti').should('not.exist');
-		form.get().find('.fmdbext-phone-input').should('have.attr', 'name', 'phone').type('+33 6 12 34 56 78');
-		form.submit();
-		form.waitForSubmit();
+			form.get().find('.fmdbext-phone .iti').should('not.exist');
+			form.get().find('.fmdbext-phone-input').should('have.attr', 'name', 'phone')
+				.and('have.attr', 'pattern');
+			form.get().find('.fmdbext-phone-input').type('+33 6 12 34 56 78');
+			form.submit();
+			form.waitForSubmit();
 
-		getLatestLiveFormSubmission('phone-intl-form').then(({path}) => {
-			getNodeByPath(`${path}/data`, ['phone'], '', [], 'LIVE')
-				.then((response: StoredValueResponse) => {
-					const stored = response.data?.jcr?.nodeByPath?.properties?.find(p => p.name === 'phone');
-					expect(stored?.value).to.eq('+33 6 12 34 56 78');
-				});
+			storedValue('phone-intl-form').should('eq', '+33 6 12 34 56 78');
 		});
 	});
 
@@ -176,12 +251,18 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 		}).then(expectSuccessResponse);
 	});
 
-	it('lists only the allowed countries and refuses a number of another one', () => {
+	it('lists only the allowed countries and refuses a number of another one, a regionless one included', () => {
 		cy.login();
 		createPublishedLiveFormPage(
 			'phone-allowed-form',
 			'Phone Allowed Form',
-			[getPhoneNode({name: 'phone', title: 'Swiss or French phone', defaultCountry: 'FR', allowedCountries: ['CH', 'FR']})],
+			[getPhoneNode({
+				name: 'phone',
+				title: 'Swiss or French phone',
+				countrySelector: true,
+				defaultCountry: 'FR',
+				allowedCountries: ['CH', 'FR']
+			})],
 			'phone-allowed-form-page',
 			'Phone allowed form page'
 		).then(result => {
@@ -195,10 +276,111 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 				expect($items.toArray().map(item => item.dataset.iso2).sort()).to.deep.equal(['ch', 'fr']);
 			});
 
+			// +800 belongs to no country, so libphonenumber finds it valid with no country selected.
+			form.get().find('.fmdbext-phone-input').invoke('val', '+800 1234 5678').trigger('input');
+			form.get().find('input[name="phone"]').should('have.value', '+80012345678');
+			form.submit();
+			form.get().find('.fmdbext-phone .fmdb-validation-error').should('be.visible');
+
 			form.get().find('.fmdbext-phone-input').invoke('val', '+49 89 123456789').trigger('input');
 			form.submit();
 			form.get().find('.fmdbext-phone .fmdb-validation-error').should('be.visible');
-			form.getMessage().should('not.exist');
 		});
+	});
+
+	it('asks for a country when none is selected', () => {
+		browserLanguages(['en']);
+		const form = openForm(resetLivePath);
+
+		wrapperOf('other').find('.iti__selected-dial-code').should('have.text', '');
+		field('other').type('612345678');
+		form.submit();
+		wrapperOf('other').find('.fmdb-validation-error').should('be.visible')
+			.and('have.text', 'Choose the country of the number.');
+	});
+
+	it('takes a prefilled number, locks or hides it as the prefill asks, and hides no number it refuses', () => {
+		browserLanguages(['en']);
+		openForm(resetLivePath);
+
+		prefill('phone', '+33612345678', 'readOnly');
+		field('phone').should('have.value', '6 12 34 56 78').and('have.attr', 'readonly');
+		wrapperOf('phone').should('have.attr', 'data-fmdb-prefilled', 'readonly')
+			.find('.iti__selected-country').should('have.attr', 'disabled');
+		cy.get('input[type="hidden"][name="phone"]').should('have.value', '+33612345678');
+
+		prefill('other', '+33612', 'hidden');
+		wrapperOf('other').should('be.visible').and('not.have.attr', 'data-fmdb-prefilled');
+		prefill('other', '+41791234567', 'hidden');
+		wrapperOf('other').should('not.be.visible').and('have.attr', 'data-fmdb-prefilled', 'hidden');
+	});
+
+	it('applies a prefill that came before the selector started, and shows a hidden number the selector refuses', () => {
+		browserLanguages(['en']);
+		refetchAssets();
+		cy.intercept('GET', CHUNK('intlTelInput'), req => {
+			req.on('response', res => {
+				res.setDelay(4000);
+			});
+		}).as('core');
+		const form = visitLiveForm(resetLivePath);
+		form.waitUntilHydrated();
+
+		// What the prefill script does to a field whose named control is the plain input.
+		field('phone').should('have.attr', 'name', 'phone').then($input => {
+			$input.val('+41 79 765 43 21');
+			$input.prop('readOnly', true);
+			($input[0].closest('[data-fmdb-node-name]') as HTMLElement).dataset.fmdbPrefilled = 'readonly';
+		});
+		field('other').should('have.attr', 'name', 'other').then($input => {
+			$input.val('+33 612345');
+			const wrapper = $input[0].closest('[data-fmdb-node-name]') as HTMLElement;
+			wrapper.dataset.fmdbPrefilled = 'hidden';
+			wrapper.style.display = 'none';
+			wrapper.setAttribute('aria-hidden', 'true');
+		});
+		cy.wait('@core');
+
+		wrapperOf('phone').find('.iti__selected-country', {timeout: ITI_TIMEOUT}).should('have.attr', 'disabled');
+		cy.get('input[type="hidden"][name="phone"]').should('have.value', '+41797654321');
+		wrapperOf('other').should('be.visible').and('not.have.attr', 'data-fmdb-prefilled');
+	});
+
+	it('goes back to the suggested country and the default value on a reset, then keeps what a prefill script writes again', () => {
+		browserLanguages(['en']);
+		const form = openForm(resetLivePath);
+
+		cy.get('input[type="hidden"][name="phone"]').should('have.value', '+41791234567');
+		wrapperOf('phone').find('.iti__selected-country').click();
+		wrapperOf('phone').find('li.iti__country[data-iso2="de"]').click();
+		prefill('phone', '+33612345678', 'readOnly');
+		form.reset();
+
+		wrapperOf('phone').find('.iti__selected-country .iti__flag').should('have.class', 'iti__ch');
+		field('phone').should('not.have.attr', 'readonly');
+		wrapperOf('phone').should('not.have.attr', 'data-fmdb-prefilled');
+		cy.get('input[type="hidden"][name="phone"]').should('have.value', '+41791234567');
+
+		// A prefill script fills the form again once the form announces its reset.
+		cy.document().then(doc => doc.addEventListener('formidable:reset', () => {
+			doc.querySelector('input[type="hidden"][name="phone"]')?.dispatchEvent(
+				new CustomEvent('formidable:prefill', {bubbles: true, detail: {value: '+33612345678', then: 'readOnly'}}));
+		}));
+		form.reset();
+		field('phone').should('have.value', '6 12 34 56 78').and('have.attr', 'readonly');
+		cy.get('input[type="hidden"][name="phone"]').should('have.value', '+33612345678');
+	});
+
+	it('speaks the language of the page', () => {
+		browserLanguages(['fr-FR']);
+		const form = openForm(resetLivePath, 'fr');
+
+		wrapperOf('other').find('.iti__selected-country').click();
+		wrapperOf('other').find('li.iti__country[data-iso2="de"] .iti__country-name').should('contain.text', 'Allemagne');
+		wrapperOf('other').find('li.iti__country[data-iso2="de"]').click();
+		field('other').type('89');
+		form.submit();
+		wrapperOf('other').find('.fmdb-validation-error').should('be.visible')
+			.and('have.text', 'Saisissez un numéro de téléphone valide pour le pays sélectionné.');
 	});
 });

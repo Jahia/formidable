@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { countryOrder, hasDialCode, holdsBounds, regionOf, suggestCountry, toCountryCodes, withoutTrunkPrefix } from "./phoneCountries";
+import {
+  countryOrder,
+  hasDialCode,
+  holdsBounds,
+  languageTag,
+  regionOf,
+  suggestCountry,
+  toCountryCodes,
+  withoutTrunkPrefix,
+} from "./phoneCountries";
 
 const DEFAULT_PATTERN = String.raw`(?=(?:\D*\d){6,15}\D*$)\+?[\d .\(\)\-]+`;
 const everyCountry = () => true;
@@ -31,6 +40,18 @@ describe("regionOf", () => {
     expect(regionOf("fr")).toBe("");
     expect(regionOf("es-419")).toBe("");
     expect(regionOf("not a tag")).toBe("");
+  });
+});
+
+describe("languageTag", () => {
+  it("keeps a BCP 47 tag, with its script", () => {
+    expect(languageTag("fr-FR")).toBe("fr-FR");
+    expect(languageTag("sr-Latn-RS")).toBe("sr-Latn-RS");
+  });
+
+  it("gives nothing for what Intl refuses, such as the Java form of a script locale", () => {
+    expect(languageTag("sr-RS-#Latn")).toBeUndefined();
+    expect(languageTag("")).toBeUndefined();
   });
 });
 
@@ -98,6 +119,15 @@ describe("holdsBounds", () => {
   it("accepts an E.164 number under the default pattern, as the server does", () => {
     expect(holdsBounds("+33612345678", DEFAULT_PATTERN)).toBe(true);
     expect(holdsBounds("+4989123456789", DEFAULT_PATTERN)).toBe(true);
+  });
+
+  it("refuses a number with too few or too many digits under the default pattern", () => {
+    expect(holdsBounds("+12345", DEFAULT_PATTERN)).toBe(false);
+    expect(holdsBounds("+1234567890123456", DEFAULT_PATTERN)).toBe(false);
+  });
+
+  it("leaves a pattern that does not compile to the server, as the browser does", () => {
+    expect(holdsBounds("+33612345678", "(")).toBe(true);
   });
 
   it("refuses a number the author's pattern or length bounds refuse", () => {
