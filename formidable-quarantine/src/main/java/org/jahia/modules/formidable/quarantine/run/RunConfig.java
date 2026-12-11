@@ -37,4 +37,9 @@ public @interface RunConfig {
     @AttributeDefinition(description = "How long the lock of the run of a site stays held, in seconds, when the server "
             + "that holds it stops without releasing it. The run extends it while it works.")
     long lockLeaseSeconds() default 600;
+
+    @AttributeDefinition(description = "How long the run waits for one call of a check, a submit or a poll, in "
+            + "seconds. A call that takes longer counts as a retryable failure, check.timeout, and the run moves on. "
+            + "At most half of lockLeaseSeconds.")
+    long checkTimeoutSeconds() default 120;
 }

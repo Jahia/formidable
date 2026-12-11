@@ -58,6 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -158,6 +159,11 @@ class QuarantineRunTest {
             @Override
             public long lockLeaseSeconds() {
                 return QuarantineRun.DEFAULT_LEASE.toSeconds();
+            }
+
+            @Override
+            public long checkTimeoutSeconds() {
+                return settings.checkTimeout().toSeconds();
             }
         };
     }
@@ -329,6 +335,60 @@ class QuarantineRunTest {
         assertEquals(HeldStates.NEEDS_REVIEW, held.state);
         assertEquals("ATTEMPTS_EXHAUSTED", held.decision.reason());
         assertNull(held.nextAttempt);
+    }
+
+    /** The run with a time limit of one second on each call of a check, and a check whose service hangs. */
+    private HangingQualifier hangingCheck(boolean hangOnPoll) {
+        run = newRun(new RunSettings(false, Backoff.DEFAULT, Duration.ofSeconds(1)));
+        HangingQualifier hanging = new HangingQualifier(hangOnPoll);
+        run.addQualifier(hanging);
+        lists.put(FORM, List.of(CheckSettings.withDefaults(HangingQualifier.TYPE, "hangingCheck")));
+        return hanging;
+    }
+
+    @Test
+    void aCheckThatNeverAnswersNoLongerHoldsTheRunOfTheSite() throws Exception {
+        // before the time limit, the pass waited for the call, and held the lock of the site, for as long as it lasted
+        HangingQualifier hanging = hangingCheck(false);
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        try {
+            assertTimeoutPreemptively(Duration.ofSeconds(10), this::runIgnoringSchedule);
+
+            assertEquals(HeldStates.CHECKING, held.state);
+            assertEquals(1, held.attempts);
+            OutcomeRecord outcome = held.outcomes.get("item0/hangingCheck");
+            assertEquals(OutcomeRecord.FAILED, outcome.outcome());
+            assertTrue(outcome.retryable());
+            assertEquals(SubmissionRun.CHECK_TIMEOUT, outcome.reason());
+
+            // the lock of the site is free: the next pass takes it and submits the file again
+            assertTimeoutPreemptively(Duration.ofSeconds(10), this::runIgnoringSchedule);
+            assertEquals(2, hanging.submits());
+            assertEquals(2, held.outcomes.get("item0/hangingCheck").attempts());
+        } finally {
+            hanging.open();
+            run.deactivate();
+        }
+    }
+
+    @Test
+    void aPollPastTheTimeLimitKeepsItsTicket() throws Exception {
+        HangingQualifier hanging = hangingCheck(true);
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        try {
+            // the first pass submits and gets the ticket; the next two poll it, and each poll passes the limit
+            for (int pass = 0; pass < 3; pass++) {
+                assertTimeoutPreemptively(Duration.ofSeconds(10), this::runIgnoringSchedule);
+            }
+
+            assertEquals(1, hanging.submits(), "the ticket is polled again, the file is not submitted again");
+            assertEquals(2, hanging.polls());
+            assertEquals(SubmissionRun.CHECK_TIMEOUT, held.outcomes.get("item0/hangingCheck").reason());
+            assertEquals(HeldStates.CHECKING, held.state);
+        } finally {
+            hanging.open();
+            run.deactivate();
+        }
     }
 
     @Test

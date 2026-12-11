@@ -93,6 +93,15 @@ A check module provides both, and nothing else:
   - a verdict, `PASS`, `FAIL` or `INCONCLUSIVE`;
   - a ticket that the run polls later;
   - a failure, retryable or not, when the check could not answer. Its setting `onUnavailable` then decides.
+- The run calls `submit` and `poll` on a thread of a small pool, and waits for each call up to `checkTimeoutSeconds`,
+  2 minutes by default and at most half of `lockLeaseSeconds`. A call past the limit is a retryable failure with the
+  reason `check.timeout`. The run interrupts the thread and goes on with the next submission, so a call that never
+  returns no longer holds the locks of the site. After a time-out, the batch calls no other check: the call left
+  behind may still read the bytes in the session of the batch. A `poll` past the limit keeps its ticket. A `submit`
+  past the limit has none, so the next attempt submits the file again. A check that ignores the interrupt keeps its
+  thread until it returns. When every thread of the pool is still busy with such a call, the run fails the next
+  call at once with the same reason. `appliesTo` runs on the thread of the run, with no limit, and makes no remote
+  call.
 - A check declares its scope:
   - A `METADATA` check reads the name, the detected MIME type and the size of the file, and never a byte. The run
     hands it a file whose stream cannot be opened.
@@ -238,7 +247,8 @@ compare-and-set of every state move:
     owner does not get the lock.
   - The lease lasts `lockLeaseSeconds`, 10 minutes by default. Before each submission, and before each call of a
     check and of the actions after release, a pass checks that its lease is still valid, and extends it once half
-    of the lease has gone by. A pass that lost its lease, or cannot extend it, stops before the call. Its report of
+    of the lease has gone by. A call of a check lasts `checkTimeoutSeconds` at most, which is half of the lease at
+    most, so a call never outlives the lease that the pass extended before it. A pass that lost its lease, or cannot extend it, stops before the call. Its report of
     what it already did comes with the stop: "run now" answers a conflict that names the stop and carries that
     report, and the scheduled run logs it.
   - The pass releases the lock when it ends, even after a failure. When the module stops, the lock service
