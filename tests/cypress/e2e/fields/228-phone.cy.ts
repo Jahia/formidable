@@ -23,6 +23,7 @@ const SAVE_TO_JCR_ACTION = {
 /** The pattern the CND autocreates, as the browser and the server read it. */
 const DEFAULT_PATTERN = String.raw`(?=(?:\D*\d){6,15}\D*$)\+?[\d .\(\)\-]+`;
 
+// No countrySelector value, as a field saved before the country selector.
 const PHONE = getPhoneNode({
 	name: 'phone',
 	title: 'Your phone number',
@@ -30,6 +31,8 @@ const PHONE = getPhoneNode({
 	placeholder: '+33 6 12 34 56 78'
 });
 
+// The plain phone input of phase 1: a field saved before the country selector, or one whose author turned it off.
+// 230-phone-country-selector covers it on.
 describe('Form fields - 228 Phone (extended-inputs)', () => {
 	useFormidableSite();
 
@@ -127,6 +130,7 @@ describe('Form fields - 228 Phone (extended-inputs)', () => {
 			'phone-bounds-form',
 			'Phone Bounds Form',
 			[getPhoneNode({
+				countrySelector: false,
 				name: 'workPhone',
 				helpText: 'Your office line',
 				minLength: 14,
@@ -174,7 +178,7 @@ describe('Form fields - 228 Phone (extended-inputs)', () => {
 		createPublishedLiveFormPage(
 			'phone-swiss-form',
 			'Phone Swiss Form',
-			[getPhoneNode({name: 'phone', title: 'Swiss phone', pattern: swissPattern})],
+			[getPhoneNode({countrySelector: false, name: 'phone', title: 'Swiss phone', pattern: swissPattern})],
 			'phone-swiss-form-page',
 			'Phone swiss form page'
 		).then(result => {
@@ -210,7 +214,7 @@ describe('Form fields - 228 Phone (extended-inputs)', () => {
 	it('keeps the format check off on a copy of the form', () => {
 		cy.login();
 		createFormNode('phone-unchecked-form', 'Phone Unchecked Form', [
-			getPhoneNode({name: 'phone', title: 'Phone or extension', checkFormat: false})
+			getPhoneNode({countrySelector: false, name: 'phone', title: 'Phone or extension', checkFormat: false})
 		]).then(() => {
 			copyNode(`${CONTENT_PATH}/phone-unchecked-form`, CONTENT_PATH, 'phone-unchecked-form-copy');
 			getNodeByPath(`${CONTENT_PATH}/phone-unchecked-form-copy/fields/phone`, ['checkFormat', 'pattern'])
@@ -223,17 +227,22 @@ describe('Form fields - 228 Phone (extended-inputs)', () => {
 		cy.logout();
 	});
 
-	it('accepts any value once the author turns the format check off', () => {
+	it('accepts any value once the author turns the format check off, country selector or not', () => {
 		cy.login();
 		createPublishedLiveFormPage(
 			'phone-free-form',
 			'Phone Free Form',
-			[getPhoneNode({name: 'phone', title: 'Phone or extension', checkFormat: false})],
+			[getPhoneNode({countrySelector: true, name: 'phone', title: 'Phone or extension', checkFormat: false})],
 			'phone-free-form-page',
 			'Phone free form page'
 		).then(result => {
 			cy.logout();
-			visitLiveForm(result.livePath).get().find('input[name="phone"]').should('not.have.attr', 'pattern');
+			const form = visitLiveForm(result.livePath);
+			// The island draws this wrapper on the server, so its absence holds from the first paint.
+			form.get().find('.fmdbext-phone-control').should('not.exist');
+			form.get().find('input[name="phone"]').should('not.have.attr', 'pattern');
+			form.get().find('input[name="phone"]').type('+33 1 23 45 67 89 ext. 12')
+				.should('have.value', '+33 1 23 45 67 89 ext. 12');
 			postDirectMultipartSubmission({
 				formId: result.formId,
 				fields: {phone: 'ext. 42'},

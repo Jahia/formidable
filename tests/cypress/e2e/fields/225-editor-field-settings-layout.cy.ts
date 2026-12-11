@@ -230,7 +230,10 @@ const LAYOUTS: Record<string, Layout> = {
 	'fmdbext:phone': {
 		settings: [
 			['helpAndPresentation', ['helpText']],
-			['valueAndInput', ['placeholder', 'defaultValue', 'checkFormat', 'pattern', 'autocomplete']],
+			['valueAndInput', [
+				'placeholder', 'defaultValue', 'countrySelector', 'defaultCountry', 'topCountries', 'allowedCountries',
+				'checkFormat', 'pattern', 'autocomplete'
+			]],
 			['constraints', ['minLength', 'maxLength']],
 			['validationMessages', TEXT_MESSAGES]
 		]
