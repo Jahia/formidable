@@ -72,6 +72,9 @@ class FormFieldMetadataCollector {
         Result {
             sensitiveFields = sensitiveFields == null ? Set.of() : Set.copyOf(sensitiveFields);
             logicMatch = logicMatch == null ? Map.of() : Map.copyOf(logicMatch);
+            if (logicMatch.containsValue(LogicMatch.ALL)) {
+                throw new IllegalArgumentException("ALL is the absence of an entry in logicMatch: " + logicMatch);
+            }
         }
 
         /** A result where every element combines its rules with ALL — the shape every test wrote before the mode existed. */
@@ -385,9 +388,10 @@ class FormFieldMetadataCollector {
     }
 
     private static void warnBrokenLogicSource(String logicId, JCRNodeWrapper node, String reason) {
-        log.warn("[FormFieldMetadataCollector] Broken logic source for logicId '{}' on '{}': {} — its dependents "
-                + "evaluate as fail-safe hidden and their required validation is skipped. Re-point or remove the "
-                + "rule in the editor.", logicId, node.getPath(), reason);
+        log.warn("[FormFieldMetadataCollector] Broken logic source for logicId '{}' on '{}': {} — the rules on it "
+                + "fail as a fail-safe, so unless another rule matches in any mode their elements count as hidden "
+                + "and their required validation is skipped. Re-point or remove the rule in the editor.",
+                logicId, node.getPath(), reason);
     }
 
     /**

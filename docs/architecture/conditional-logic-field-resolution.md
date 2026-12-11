@@ -123,8 +123,9 @@ whatever the mode of that element.
 
 The render writes `data-fmdb-logics-match="any"` next to `data-fmdb-logics`, and only for `any`, so the
 browser reads `all` when the attribute is absent. `FormFieldMetadataCollector` reads the property for the
-server, and `ConditionalLogicEvaluator` keeps three results per rule: satisfied, failed by measurement,
-and failed by the fail-safe. [Server-side consequence](#server-side-consequence) defines the fail-safe.
+server, and `ConditionalLogicEvaluator` keeps four results per rule: satisfied, failed by measurement,
+failed by the fail-safe, and ignored, for a `between` interval that the submission day emptied
+([Server-side consequence](#server-side-consequence) defines the fail-safe and the ignored rule).
 The evaluator combines the results as follows:
 
 | Rule results | `all` | `any` |
@@ -165,8 +166,9 @@ Every provider state is a single optional string, so all of them offer the same 
 `exists`, `notExists`, `equals`, `notEquals`, `contains`.
 
 A rule that cannot be evaluated — a `sourceType` no module provides on this page, a
-missing reference, an unknown operator — fails closed everywhere: the target field stays
-hidden, its wrapper carries `data-fmdb-logic-unresolved` naming the reason, and a console
+missing reference, an unknown operator — fails closed everywhere: the rule fails, so the
+target field stays hidden unless another rule matches in `any` mode, its wrapper carries
+`data-fmdb-logic-unresolved` naming the reason, and a console
 warning is emitted once per reason. An unevaluable rule therefore never silently behaves
 like an evaluated one.
 
@@ -201,8 +203,9 @@ as a missing reference.
 A rule whose source no module registered — the module never deployed, or uninstalled with rules still
 stored — fails closed in the three places:
 
-- the page hides the field and flags its wrapper `source:<id>`;
-- the page declares nothing for the source at submit time, so the server hides the field too;
+- the page fails the rule and flags its wrapper `source:<id>`, so the field stays hidden unless another
+  rule matches in `any` mode;
+- the page declares nothing for the source at submit time, so the server fails the rule too;
 - the editor shows the rule with the unknown-source message, and never writes it back from the row.
 
 ### Server-side consequence
@@ -249,7 +252,9 @@ reached. Such an interval matches nothing by construction, so both evaluators **
 the rule**: it takes no part in the verdict, and an element whose rules are all ignored
 shows, as an element without rules does. Counted as satisfied, it would show an element
 in `any` mode forever, and counted as failed, it would hide it forever. Near the flip,
-the ambiguity window makes the verdict a fail-safe like any day-dependent one. The rule
+the ambiguity window makes the verdict a fail-safe like any day-dependent one, with one
+exception: in `all` mode, an emptied day agrees with a day that satisfies the rule, because
+neither blocks the element. The rule
 editor steers away from authoring these (each calendar is bounded by the other side,
 equality included since both bounds are) and warns when a stored rule currently matches
 no date.
@@ -269,8 +274,8 @@ With a declaration, a provider-gated field behaves like a field-gated one: visib
 have their **required validation enforced**, and a value submitted for a field the
 declaration hides is **rejected** (`FMDB-013`, see below). Without a declaration — an older
 client, a direct HTTP call — the historical fail-safe applies: the rule counts as not
-satisfied, the field as hidden, its required validation is skipped and submitted values are
-kept. In practice: *a required field shown only by a provider rule is enforced for browsers
+satisfied, and the field as hidden unless another rule matches in `any` mode. A hidden
+field's required validation is skipped and its submitted values are kept. In practice: *a required field shown only by a provider rule is enforced for browsers
 that declare, and optional for clients that do not.* Use a field source when required-ness
 must hold against any client.
 

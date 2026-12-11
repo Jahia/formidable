@@ -261,7 +261,7 @@ const EMPTIED_INTERVAL = {logicId: 'l3', sourceFieldName: 'start', sourceNodeId:
 const UNKNOWN_SOURCE = {logicId: 'l4', sourceType: 'acme:unknown', segment: 'tier', operator: 'equals', value: 'gold'};
 
 /** A form whose step 2 carries `rules` combined with `match`, and whose sources hold `amount`, `change` and `start`. */
-const stepForm = (rules: object[], match: 'all' | 'any' | undefined, amount: string, change: string): HTMLFormElement => {
+const stepForm = (rules: object[], match: string | undefined, amount: string, change: string): HTMLFormElement => {
 	const matchAttribute = match === undefined ? '' : `data-fmdb-logics-match="${match}"`;
 	document.body.innerHTML = `<form>
 		<div data-fmdb-node-name="amount" data-fmdb-node-id="a-1"><input type="text" name="amount" value="${amount}"/></div>
@@ -295,6 +295,8 @@ describe('applyConditionalLogicVisibility with logicsMatch = any', () => {
 
 		expect(shown(stepForm(rules, undefined, '5000000', 'no'))).toBe(false);
 		expect(shown(stepForm(rules, 'all', '5000000', 'no'))).toBe(false);
+		expect(shown(stepForm(rules, 'none', '5000000', 'no'))).toBe(false);
+		expect(shown(stepForm(rules, 'ANY', '5000000', 'no'))).toBe(false);
 		expect(shown(stepForm(rules, 'all', '5000000', 'yes'))).toBe(true);
 	});
 

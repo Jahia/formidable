@@ -4,6 +4,7 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import javax.jcr.Value;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -942,6 +943,31 @@ class ConditionalLogicEvaluatorTest {
     }
 
     @Test
+    void betweenRuleFlippingToEmptyAgreesWithAMatchUnderAll() {
+        // 2026-06-09 and 2026-06-10 hold the value, 2026-06-11 empties the interval. Under ALL an
+        // ignored rule blocks nothing, as a satisfied one: the field shows whatever the visitor's day.
+        Map<String, List<ConditionalLogicRule>> rules = Map.of("target",
+                List.of(rule("start", "date", "between", null, List.of("today", "2026-06-10"))));
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.VISIBLE,
+                evaluatorWithToday(rules, Map.of("start", List.of("2026-06-10")), null).visibility("target"));
+    }
+
+    @Test
+    void betweenRuleFlippingToEmptyBesideAFailedRuleFailsSafeUnderAny() {
+        // Under ANY the same days disagree: on 2026-06-11 the interval rule takes no part and the plan
+        // rule hides the field, on the other days the interval rule shows it.
+        ConditionalLogicEvaluator evaluator = new ConditionalLogicEvaluator(
+                Map.of("target", List.of(
+                        rule("start", "date", "between", null, List.of("today", "2026-06-10")),
+                        rule("plan", "in", null, List.of("pro")))),
+                Map.of(), Map.of(), Map.of("start", List.of("2026-06-10"), "plan", List.of("starter")),
+                LogicStateDeclaration.EMPTY, Map.of("target", LogicMatch.ANY), FIXED_CLOCK);
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_FAILSAFE, evaluator.visibility("target"));
+    }
+
+    @Test
     void todaySentinelOnlyAppliesToDateComparisons() {
         // A text rule comparing against the literal string "today" keeps comparing the
         // literal: the sentinel exists for date operators only.
@@ -967,7 +993,7 @@ class ConditionalLogicEvaluatorTest {
             Map<String, Set<String>> fieldParentContainers,
             String... anyElements
     ) {
-        Map<String, LogicMatch> modes = new java.util.HashMap<>();
+        Map<String, LogicMatch> modes = new HashMap<>();
         for (String element : anyElements) {
             modes.put(element, LogicMatch.ANY);
         }
@@ -1026,6 +1052,18 @@ class ConditionalLogicEvaluatorTest {
                 Map.of("plan", List.of("pro")), Map.of(), "target");
 
         assertEquals(ConditionalLogicEvaluator.Visibility.VISIBLE, evaluator.visibility("target"));
+    }
+
+    @Test
+    void allModeIsFailsafeHiddenOnAMatchNextToARuleThatCouldNotBeEvaluated() {
+        // The same rules and answers without a mode: the undeclared cookie rule must match too.
+        ConditionalLogicEvaluator evaluator = anyEvaluator(
+                Map.of("target", List.of(
+                        rule("plan", "in", null, List.of("pro")),
+                        providerRule("cookie", "consent", "exists", null))),
+                Map.of("plan", List.of("pro")), Map.of());
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_FAILSAFE, evaluator.visibility("target"));
     }
 
     @Test

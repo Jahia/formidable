@@ -66,8 +66,9 @@ const VALUE_KINDS: ConditionalLogicValueKind[] = ['choice', 'date', 'number', 'b
  * Which operators each rule kind can actually evaluate here. Declared as a Record over
  * the operator union, so adding an operator to the union without deciding whether the
  * field evaluator implements it fails the type-check instead of silently falling through
- * to `default` — where an unevaluable rule hides its target field and skips the field's
- * required validation server-side.
+ * to `default` — where an unevaluable rule fails, which, unless another rule matches
+ * under `any`, hides its target field and skips the field's required validation
+ * server-side.
  */
 const FIELD_OPERATOR_IMPLEMENTED: Record<ConditionalLogicOperator, boolean> = {
 	in: true,
@@ -131,8 +132,9 @@ const SOURCE_REASON_PREFIX = 'source:';
 
 const warnUnresolvedRule = (reason: string) => {
 	console.warn(
-		`[formidable] Conditional logic rule cannot be evaluated (${reason}): its target `
-		+ 'field stays hidden. Check the stored rule, and that the module providing its source is installed.'
+		`[formidable] Conditional logic rule cannot be evaluated (${reason}): the rule fails, so its target `
+		+ 'field stays hidden unless another rule matches in "any" mode. Check the stored rule, and that the '
+		+ 'module providing its source is installed.'
 	);
 };
 
@@ -194,8 +196,8 @@ export const parseConditionalLogicRule = (rawValue: string): ConditionalLogicRul
 		// string key that is no shared rule key, as the server reads it. Read from the provider
 		// instead, a rule parsed before its module's script registered would lose its reference.
 		// A rule that is not usable here — unknown provider, missing reference — is kept rather
-		// than dropped: the evaluator fails it closed and reports it, so the field stays hidden
-		// everywhere instead of client-visible but server-hidden.
+		// than dropped: the evaluator fails it closed and reports it, so the rule fails everywhere
+		// instead of client-matching but server-failing.
 		if (isNonFieldRule(parsed)) {
 			return {
 				...providerConfigOf(parsed),
@@ -733,7 +735,7 @@ export const applyConditionalLogicVisibility = (form: HTMLFormElement) => {
 			if (isNonFieldRule(rule)) {
 				const provider = getLogicProvider(rule.sourceType);
 				// Unknown provider or missing reference: unevaluable (reported above), so
-				// the field stays hidden — the same verdict the server reaches.
+				// the rule fails — the same rule result the server reaches.
 				if (!provider || providerRuleRef(rule) === null) {
 					return false;
 				}
@@ -746,7 +748,7 @@ export const applyConditionalLogicVisibility = (form: HTMLFormElement) => {
 				: wrappersByName.get(rule.sourceFieldName ?? '');
 
 			if (!sourceWrapper) return false;
-			// A secret is never an operand: the server holds the rule a broken source and hides its target.
+			// A secret is never an operand: the server holds the rule a broken source and fails it.
 			// The server render leaves the rule unbound, so the stored id or the name may still find the field.
 			if (sourceWrapper.matches(SENSITIVE_SELECTOR)) return false;
 			if (sourceWrapper.closest('[data-fmdb-logic-hidden="true"]')) return false;

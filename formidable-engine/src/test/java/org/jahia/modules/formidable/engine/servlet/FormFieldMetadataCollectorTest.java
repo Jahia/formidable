@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -744,10 +745,42 @@ class FormFieldMetadataCollectorTest {
     }
 
     @Test
+    void aRepeatedNameTakesTheRuleModeOfTheRulesKeptUnderIt() throws Exception {
+        // A fieldset 'dup' in 'any' mode holds a field 'dup' without a mode. The field is read after its
+        // fieldset, so its rules overwrite the fieldset's under the name: its mode must overwrite 'any' too.
+        JCRPropertyWrapper fieldsetRules = multiValueProperty(
+                "{\"sourceFieldName\":\"gate\",\"operator\":\"in\",\"values\":[\"open\"]}");
+        JCRPropertyWrapper fieldRules = multiValueProperty(
+                "{\"sourceFieldName\":\"gate\",\"operator\":\"in\",\"values\":[\"closed\"]}");
+
+        JCRNodeWrapper field = node("dup", "fmdb:text", Set.of("fmdbmix:formElement", "fmdbmix:formLogicElement"),
+                Map.of("logics", fieldRules), List.of());
+        JCRNodeWrapper fieldset = node("dup", "fmdb:fieldset",
+                Set.of("fmdbmix:formContainer", "fmdbmix:nonSubmittable"),
+                Map.of("logics", fieldsetRules, "logicsMatch", stringProperty("any")), List.of(field));
+
+        FormFieldMetadataCollector.Result result = FormFieldMetadataCollector.collectFromFormNode(
+                formNodeWithFields(fieldset)
+        );
+
+        assertEquals(List.of("closed"), result.fieldLogicRules().get("dup").get(0).values());
+        assertEquals(Map.of(), result.logicMatch());
+    }
+
+    @Test
     void aResultBuiltWithoutTheRuleModeCombinesEveryElementWithAll() {
         FormFieldMetadataCollector.Result result = new FormFieldMetadataCollector.Result(Map.of(), Map.of(), Map.of(), Map.of());
 
         assertTrue(result.logicMatch().isEmpty());
+    }
+
+    @Test
+    void aResultRefusesAnEntryForAnElementThatCombinesWithAll() {
+        // ALL is the absence of an entry, so the map holds one shape only.
+        Map<String, LogicMatch> withAll = Map.of("step", LogicMatch.ALL);
+
+        assertThrows(IllegalArgumentException.class, () -> new FormFieldMetadataCollector.Result(
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), withAll));
     }
 
     @Test

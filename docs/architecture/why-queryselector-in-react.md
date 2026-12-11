@@ -36,6 +36,7 @@ The server-side views emit `data-*` attributes on wrapper elements:
 - `data-fmdb-node-name` — the JCR node name (stable field identifier)
 - `data-fmdb-node-id` — the JCR node UUID
 - `data-fmdb-logics` — serialized conditional logic rules
+- `data-fmdb-logics-match` — `any` when one matching rule shows the element, absent for `all`
 - `data-fmdb-logic-hidden` — current visibility state
 
 The Form client component reads these attributes via `querySelectorAll` to evaluate
