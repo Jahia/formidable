@@ -130,6 +130,9 @@ export default function PhoneInput({
 
       // Before the window load event, intl-tel-input attaches the rules only once it fires.
       await intlTelInput.attachUtils(() => Promise.resolve(utils));
+      if (disposed) {
+        return;
+      }
       // intl-tel-input cuts the formatted number to the maxlength of the plain input.
       tel.removeAttribute("maxlength");
       const instance = intlTelInput(tel, {

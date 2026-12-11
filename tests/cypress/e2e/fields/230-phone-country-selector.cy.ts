@@ -61,7 +61,7 @@ const browserLanguages = (languages: string[]) => {
 const openForm = (livePath: string, lang = 'en') => {
 	const form = visitLiveForm(livePath, lang);
 	form.waitUntilHydrated();
-	form.get().find('.fmdbext-phone .iti .fmdbext-phone-input', {timeout: ITI_TIMEOUT})
+	form.get().find('.fmdbext-phone .fmdbext-phone-control .iti .fmdbext-phone-input', {timeout: ITI_TIMEOUT})
 		.should('have.attr', 'placeholder').and('match', /\d/);
 	return form;
 };
@@ -293,6 +293,37 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 		});
 	});
 
+	it('stays the plain phone field when intl-tel-input lists none of the allowed countries', () => {
+		cy.login();
+		createPublishedLiveFormPage(
+			'phone-unlisted-form',
+			'Phone Unlisted Form',
+			// Antarctica has no dial code, so intl-tel-input does not list it.
+			[getPhoneNode({name: 'phone', title: 'Antarctic phone', countrySelector: true, allowedCountries: ['AQ']})],
+			'phone-unlisted-form-page',
+			'Phone unlisted form page',
+			{actions: [SAVE_TO_JCR_ACTION]}
+		).then(result => {
+			cy.logout();
+			cy.on('window:before:load', win => {
+				cy.stub(win.console, 'warn').as('warn');
+			});
+			const form = visitLiveForm(result.livePath);
+			form.waitUntilHydrated();
+			cy.get('@warn', {timeout: ITI_TIMEOUT}).should('have.been.calledWithMatch', 'country selector of the phone field did not start');
+
+			form.get().find('.fmdbext-phone .iti').should('not.exist');
+			form.get().find('.fmdbext-phone-input').should('have.attr', 'name', 'phone')
+				.and('have.attr', 'pattern');
+			form.get().find('.fmdbext-phone-input').type('+33 6 12 34 56 78');
+			form.submit();
+			form.waitForSubmit();
+
+			cy.login();
+			storedValue('phone-unlisted-form').should('eq', '+33 6 12 34 56 78');
+		});
+	});
+
 	it('asks for a country when none is selected', () => {
 		browserLanguages(['en']);
 		const form = openForm(resetLivePath);
@@ -365,7 +396,7 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 		// Cypress types untrusted events, and the island counts only the visitor's own.
 		field('other').should('have.attr', 'name', 'other').focus();
 		field('other').then(() => Cypress.automation('remote:debugger:protocol', {command: 'Input.insertText', params: {text: '+41 79 765 43 21'}}));
-		// The national display fails the pattern and the maxlength of the plain input, and the number holds both.
+		// The spaced number fails the pattern and the maxlength of the plain input, and its E.164 form holds both.
 		field('strict').should('have.attr', 'name', 'strict').then($input => {
 			$input.val('+33 6 12 34 56 78');
 			const wrapper = $input[0].closest('[data-fmdb-node-name]') as HTMLElement;
@@ -376,8 +407,9 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 		cy.wait('@core');
 
 		wrapperOf('strict').find('.iti', {timeout: ITI_TIMEOUT}).should('exist');
-		wrapperOf('strict').should('have.attr', 'data-fmdb-prefilled', 'hidden');
 		cy.get('input[type="hidden"][name="strict"]').should('have.value', '+33612345678');
+		wrapperOf('strict').should('have.attr', 'data-fmdb-prefilled', 'hidden');
+		field('strict').should('have.value', '6 12 34 56 78');
 		field('strict').should('not.have.attr', 'pattern');
 		field('strict').should('not.have.attr', 'minlength');
 		field('strict').should('not.have.attr', 'maxlength');
@@ -389,7 +421,8 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 	it('starts the selector before the page has finished loading', () => {
 		type Timed = Window & {fmdbStartedAt?: number; fmdbLoadedAt?: number};
 		browserLanguages(['fr-FR']);
-		cy.intercept('GET', '**/fmdb-slow-load-probe.png', {statusCode: 204, delay: 6000});
+		// The load event comes after the longest start that the other tests allow.
+		cy.intercept('GET', '**/fmdb-slow-load-probe.png', {statusCode: 204, delay: ITI_TIMEOUT});
 		cy.on('window:before:load', (win: Timed) => {
 			win.addEventListener('DOMContentLoaded', () => {
 				const probe = win.document.createElement('img');
