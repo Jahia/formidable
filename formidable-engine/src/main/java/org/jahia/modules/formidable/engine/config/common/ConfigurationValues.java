@@ -72,7 +72,10 @@ public final class ConfigurationValues {
         return value > 0 ? value : defaultValue;
     }
 
-    /** One HTTP client per configuration snapshot, built on the connect timeout; the request timeout goes on each request. */
+    /**
+     * An HTTP client built on the connect timeout, one per configuration snapshot, which the CAPTCHA theme replaces
+     * after a failed request; the request timeout goes on each request.
+     */
     public static HttpClient httpClient(Duration connectTimeout) {
         return HttpClient.newBuilder().connectTimeout(connectTimeout).build();
     }
