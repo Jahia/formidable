@@ -968,6 +968,51 @@ class ConditionalLogicEvaluatorTest {
     }
 
     @Test
+    void aLoneRuleFlippingToEmptyGivesTheSameVerdictUnderAny() {
+        // With one rule the mode changes nothing: each day shows the field, by a match or by no
+        // counted rule, so the days agree as they do under ALL.
+        ConditionalLogicEvaluator evaluator = new ConditionalLogicEvaluator(
+                Map.of("target", List.of(rule("start", "date", "between", null, List.of("today", "2026-06-10")))),
+                Map.of(), Map.of(), Map.of("start", List.of("2026-06-10")),
+                LogicStateDeclaration.EMPTY, Map.of("target", LogicMatch.ANY), FIXED_CLOCK);
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.VISIBLE, evaluator.visibility("target"));
+    }
+
+    @Test
+    void anyModeKeepsAMeasuredHideWhenTheFlippingRuleNeverMatches() {
+        // 2026-07-01 lies outside the interval on 2026-06-09 and 2026-06-10, and 2026-06-11 empties it:
+        // the plan rule fails on every day, so each day hides the field for a measurable reason.
+        ConditionalLogicEvaluator evaluator = new ConditionalLogicEvaluator(
+                Map.of("target", List.of(
+                        rule("start", "date", "between", null, List.of("today", "2026-06-10")),
+                        rule("plan", "in", null, List.of("pro")))),
+                Map.of(), Map.of(), Map.of("start", List.of("2026-07-01"), "plan", List.of("starter")),
+                LogicStateDeclaration.EMPTY, Map.of("target", LogicMatch.ANY), FIXED_CLOCK);
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_MEASURED, evaluator.visibility("target"));
+    }
+
+    @Test
+    void aBetweenRuleWithReversedFixedBoundsFailsByMeasurement() {
+        // Only the day can empty an interval: fixed bounds in the wrong order match nothing.
+        Map<String, List<ConditionalLogicRule>> rules = Map.of("target",
+                List.of(rule("start", "date", "between", null, List.of("2026-06-20", "2026-06-10"))));
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_MEASURED,
+                evaluatorWithToday(rules, Map.of("start", List.of("2026-06-15")), null).visibility("target"));
+    }
+
+    @Test
+    void anUnknownOperatorOnATodayRuleFailsSafe() {
+        Map<String, List<ConditionalLogicRule>> rules = Map.of("target",
+                List.of(rule("start", "date", "nearlyBefore", null, List.of("today"))));
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_FAILSAFE,
+                evaluatorWithToday(rules, Map.of("start", List.of("2026-06-05")), null).visibility("target"));
+    }
+
+    @Test
     void todaySentinelOnlyAppliesToDateComparisons() {
         // A text rule comparing against the literal string "today" keeps comparing the
         // literal: the sentinel exists for date operators only.

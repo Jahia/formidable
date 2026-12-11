@@ -241,9 +241,9 @@ UTC+14, the same widening the date bounds use), derived from the evaluation inst
 rather than from the server's own calendar day; both evaluators then resolve `today`
 to that same agreed day, and date-vs-today verdicts stay exact measurements. A day
 outside the window is ignored like a missing declaration: the server then knows the
-visitor's day only up to that window, so it evaluates each date-vs-today rule against
-every day the window allows (two or three), and a verdict that flips inside the window
-degrades to the fail-safe (hidden, required skipped, nothing acted upon) instead of
+visitor's day only up to that window, so it evaluates the element on every day the
+window allows (two or three), as the browser does on its one day, and a verdict that
+flips inside the window degrades to the fail-safe (hidden, required skipped, nothing acted upon) instead of
 ever rejecting a value the visitor's own picker legitimately allowed.
 
 A `between` rule mixing the submission day with a fixed date can be **emptied by time
@@ -252,9 +252,8 @@ reached. Such an interval matches nothing by construction, so both evaluators **
 the rule**: it takes no part in the verdict, and an element whose rules are all ignored
 shows, as an element without rules does. Counted as satisfied, it would show an element
 in `any` mode forever, and counted as failed, it would hide it forever. Near the flip,
-the ambiguity window makes the verdict a fail-safe like any day-dependent one, with one
-exception: in `all` mode, an emptied day agrees with a day that satisfies the rule, because
-neither blocks the element. The rule
+the ambiguity window gives the element a verdict per candidate day: days that agree keep it,
+in either mode, and days that disagree give the fail-safe. The rule
 editor steers away from authoring these (each calendar is bounded by the other side,
 equality included since both bounds are) and warns when a stored rule currently matches
 no date.
@@ -275,9 +274,10 @@ have their **required validation enforced**, and a value submitted for a field t
 declaration hides is **rejected** (`FMDB-013`, see below). Without a declaration — an older
 client, a direct HTTP call — the historical fail-safe applies: the rule counts as not
 satisfied, and the field as hidden unless another rule matches in `any` mode. A hidden
-field's required validation is skipped and its submitted values are kept. In practice: *a required field shown only by a provider rule is enforced for browsers
-that declare, and optional for clients that do not.* Use a field source when required-ness
-must hold against any client.
+field's required validation is skipped and its submitted values are kept. In practice:
+*a required field shown only by a provider rule is enforced for browsers that declare, and
+optional for clients that do not.* Use a field source when required-ness must hold against
+any client.
 
 ### Coherence check: values for provably hidden fields are rejected
 

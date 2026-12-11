@@ -595,7 +595,7 @@ export const ConditionalLogicCmp = (props: SelectorProps) => {
     );
 
     // Problems are surfaced here rather than blocked: an invalid reference can never
-    // be read on the page (the rule fails closed and hides the field), and a rule
+    // be read on the page (the rule fails closed), and a rule
     // left with an empty reference is removed server-side when the element is saved
     // (FormLogicRuleCleanup). The message lives in a reserved line below the whole
     // row, so its presence never moves the fields, and only shows once the

@@ -171,7 +171,7 @@ public class ConditionalLogicEvaluator {
      * "not hidden by the parents"). The combined verdict is only as strong as its
      * weakest link: one fail-safe parent degrades it.
      */
-    private Visibility parentContainersVerdict(String fieldName, Set<String> visiting) {
+    private Visibility parentContainersVerdict(String fieldName, String day, Set<String> visiting) {
         Set<String> parentNames = fieldParentContainers.get(fieldName);
         if (parentNames == null || parentNames.isEmpty()) {
             return Visibility.VISIBLE;
@@ -179,7 +179,7 @@ public class ConditionalLogicEvaluator {
 
         boolean allParentsMeasured = true;
         for (String parentName : parentNames) {
-            Visibility parentVisibility = visibility(parentName, visiting);
+            Visibility parentVisibility = visibility(parentName, day, visiting);
             if (parentVisibility == Visibility.VISIBLE) {
                 return Visibility.VISIBLE;
             }
@@ -190,11 +190,25 @@ public class ConditionalLogicEvaluator {
         return allParentsMeasured ? Visibility.HIDDEN_MEASURED : Visibility.HIDDEN_FAILSAFE;
     }
 
+    /**
+     * The verdict of the field on each candidate day, as the browser gives it on the visitor's
+     * one day. Days that agree keep the verdict and its provenance; days that disagree mean the
+     * visibility hinges on a day the server cannot know, and only the fail-safe is honest.
+     */
     public Visibility visibility(String fieldName) {
-        return visibility(fieldName, new HashSet<>());
+        Visibility agreed = null;
+        for (String day : todayCandidates) {
+            Visibility verdict = visibility(fieldName, day, new HashSet<>());
+            if (agreed == null) {
+                agreed = verdict;
+            } else if (agreed != verdict) {
+                return Visibility.HIDDEN_FAILSAFE;
+            }
+        }
+        return agreed;
     }
 
-    private Visibility visibility(String fieldName, Set<String> visiting) {
+    private Visibility visibility(String fieldName, String day, Set<String> visiting) {
         // The cycle guard must cover the parent walk too: JCR names are only unique
         // among siblings, so a conditional container and a field inside it may share
         // a name — the parent graph then carries a self-loop, and an unguarded
@@ -202,7 +216,7 @@ public class ConditionalLogicEvaluator {
         if (!visiting.add(fieldName)) return Visibility.VISIBLE;
 
         try {
-            Visibility parentVerdict = parentContainersVerdict(fieldName, visiting);
+            Visibility parentVerdict = parentContainersVerdict(fieldName, day, visiting);
             if (parentVerdict != Visibility.VISIBLE) {
                 return parentVerdict;
             }
@@ -211,7 +225,7 @@ public class ConditionalLogicEvaluator {
             if (rules == null || rules.isEmpty()) return Visibility.VISIBLE;
 
             if (logicMatch.getOrDefault(fieldName, LogicMatch.ALL) == LogicMatch.ANY) {
-                return anyRuleVerdict(rules, visiting);
+                return anyRuleVerdict(rules, day, visiting);
             }
 
             // Rules are ANDed: any failing rule hides the field. One measured failure is
@@ -219,7 +233,7 @@ public class ConditionalLogicEvaluator {
             // fail-safe — the field was hidden for that measurable reason alone.
             boolean anyFailsafeFailure = false;
             for (ConditionalLogicRule rule : rules) {
-                switch (evaluateRule(rule, LogicMatch.ALL, visiting)) {
+                switch (evaluateRule(rule, day, visiting)) {
                     case FAILED_MEASURED -> {
                         return Visibility.HIDDEN_MEASURED;
                     }
@@ -239,11 +253,11 @@ public class ConditionalLogicEvaluator {
      * satisfied rule, so it degrades the verdict. An ignored rule takes no part, and a
      * field whose rules are all ignored shows, as one without rules does.
      */
-    private Visibility anyRuleVerdict(List<ConditionalLogicRule> rules, Set<String> visiting) {
+    private Visibility anyRuleVerdict(List<ConditionalLogicRule> rules, String day, Set<String> visiting) {
         boolean anyCounted = false;
         boolean anyFailsafeFailure = false;
         for (ConditionalLogicRule rule : rules) {
-            switch (evaluateRule(rule, LogicMatch.ANY, visiting)) {
+            switch (evaluateRule(rule, day, visiting)) {
                 case SATISFIED -> {
                     return Visibility.VISIBLE;
                 }
@@ -261,7 +275,7 @@ public class ConditionalLogicEvaluator {
         return anyFailsafeFailure ? Visibility.HIDDEN_FAILSAFE : Visibility.HIDDEN_MEASURED;
     }
 
-    private RuleResult evaluateRule(ConditionalLogicRule rule, LogicMatch match, Set<String> visiting) {
+    private RuleResult evaluateRule(ConditionalLogicRule rule, String day, Set<String> visiting) {
         if (!rule.isFieldRule()) {
             return evaluateProviderRule(rule);
         }
@@ -275,7 +289,7 @@ public class ConditionalLogicEvaluator {
             return RuleResult.FAILED_FAILSAFE;
         }
 
-        Visibility sourceVisibility = visibility(sourceFieldName, visiting);
+        Visibility sourceVisibility = visibility(sourceFieldName, day, visiting);
         if (sourceVisibility != Visibility.VISIBLE) {
             // A hidden source cannot satisfy a rule; the failure is only as provable as
             // the source's own verdict.
@@ -286,59 +300,27 @@ public class ConditionalLogicEvaluator {
 
         List<String> values = submittedValues.getOrDefault(sourceFieldName, List.of());
 
+        ConditionalLogicRule resolved = rule;
         if (rule.referencesToday()) {
-            return evaluateTodayRule(rule, match, values);
+            resolved = rule.withTodayResolved(day);
+            if (isEmptyInterval(resolved)) {
+                // A 'between' interval emptied by the day (its fixed bound now past "today",
+                // or not yet reached) matches nothing by construction: the rule is ignored
+                // rather than hiding its field forever, or showing it forever under ANY. The
+                // rule editor warns about it. Mirrors the browser evaluator.
+                log.debug("Conditional logic: a 'between' rule on '{}' has an empty interval on {}, so it is ignored",
+                        sourceFieldName, day);
+                return RuleResult.IGNORED;
+            }
         }
 
-        Boolean satisfied = evaluateFieldOperator(rule, values);
+        Boolean satisfied = evaluateFieldOperator(resolved, values);
         if (satisfied == null) {
             reportUnknownOperator(rule);
             return RuleResult.FAILED_FAILSAFE;
         }
 
         return satisfied ? RuleResult.SATISFIED : RuleResult.FAILED_MEASURED;
-    }
-
-    /**
-     * Evaluates a rule comparing against the submission day, once per candidate
-     * resolution of the sentinel. All candidates agreeing means the verdict does not
-     * depend on which day the visitor's really was, so it keeps its normal provenance;
-     * a disagreement means the visibility may hinge on a day the server cannot know,
-     * and only the fail-safe is honest — hidden, but never acted upon. Under ALL an
-     * ignored rule blocks nothing, as a satisfied one, so the two agree; under ANY
-     * they stay apart, because an ignored day leaves the verdict to the other rules.
-     */
-    private RuleResult evaluateTodayRule(ConditionalLogicRule rule, LogicMatch match, List<String> values) {
-        RuleResult agreed = null;
-        for (String day : todayCandidates) {
-            ConditionalLogicRule resolved = rule.withTodayResolved(day);
-            // A 'between' interval emptied by the submission day (its fixed bound
-            // now past "today", or not yet reached) matches nothing by construction:
-            // the rule is ignored — takes no part in the verdict, which under ALL is
-            // what a satisfied rule does — rather than hiding its field forever, or
-            // showing it forever under ANY. The rule editor warns about it. Mirrors
-            // the browser evaluator; near the flip the candidates can disagree and
-            // the ordinary fail-safe below applies.
-            RuleResult result;
-            if (isEmptyInterval(resolved)) {
-                result = match == LogicMatch.ALL ? RuleResult.SATISFIED : RuleResult.IGNORED;
-            } else {
-                Boolean satisfied = evaluateFieldOperator(resolved, values);
-                if (satisfied == null) {
-                    reportUnknownOperator(rule);
-                    return RuleResult.FAILED_FAILSAFE;
-                }
-                result = satisfied ? RuleResult.SATISFIED : RuleResult.FAILED_MEASURED;
-            }
-
-            if (agreed == null) {
-                agreed = result;
-            } else if (agreed != result) {
-                return RuleResult.FAILED_FAILSAFE;
-            }
-        }
-
-        return agreed;
     }
 
     /** Whether a resolved 'between' rule's interval contains no date at all. */
