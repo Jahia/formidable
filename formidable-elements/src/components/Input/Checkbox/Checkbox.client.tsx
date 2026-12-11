@@ -75,13 +75,17 @@ export default function Checkbox({ label, required = false, errorMessage, helpTe
 			aria-invalid={!isValid}
 			aria-describedby={helpId}
 		>
-			{label && (
+			{(label || required) && (
 				<legend className="fmdb-group-legend">
 					{label}
+					{/* ARIA forbids aria-required on a group, so the legend that names the group says "required" */}
 					{required && (
-						<span className="fmdb-required-indicator" aria-hidden="true">
-							*
-						</span>
+						<>
+							<span className="fmdb-required-indicator" aria-hidden="true">
+								*
+							</span>
+							<span className="fmdb-visually-hidden"> {t("required")}</span>
+						</>
 					)}
 				</legend>
 			)}

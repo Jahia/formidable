@@ -3,4 +3,4 @@
 formidable: patch
 ---
 
-Fixed a required checkbox group failing accessibility checks (axe `aria-allowed-attr`): its fieldset no longer carries `aria-required`, which ARIA does not allow on a group; the group's validation still says when no box is ticked, as a radio group does
+Fixed required checkbox groups failing accessibility checks; screen readers still announce them as required

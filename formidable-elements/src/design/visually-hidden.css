@@ -1,0 +1,13 @@
+/* Hidden on screen, still read by screen readers. The option label of a matrix cell is shown by the heading row instead. */
+.fmdb-visually-hidden,
+.fmdb-matrix .fmdb-group-item :is(.fmdb-radio-label, .fmdb-checkbox-label) {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}

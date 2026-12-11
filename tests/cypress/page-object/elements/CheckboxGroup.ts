@@ -63,13 +63,20 @@ export class CheckboxGroup extends BaseComponent {
 
 	shouldBeRequired(): this {
 		this.getLegend().find('.fmdb-required-indicator').should('exist');
-		// ARIA allows no aria-required on a group: the group's validation says when no box is ticked
+		// ARIA allows no aria-required on a group: the legend's hidden text says it to assistive technology
 		this.get().should('not.have.attr', 'aria-required');
+		this.getLegend()
+			.find('.fmdb-visually-hidden')
+			.should('have.css', 'position', 'absolute')
+			.invoke('text')
+			.invoke('trim')
+			.should('eq', 'required');
 		return this;
 	}
 
 	shouldNotBeRequired(): this {
 		this.getLegend().find('.fmdb-required-indicator').should('not.exist');
+		this.getLegend().find('.fmdb-visually-hidden').should('not.exist');
 		return this;
 	}
 
