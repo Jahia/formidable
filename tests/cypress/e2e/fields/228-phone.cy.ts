@@ -227,17 +227,22 @@ describe('Form fields - 228 Phone (extended-inputs)', () => {
 		cy.logout();
 	});
 
-	it('accepts any value once the author turns the format check off', () => {
+	it('accepts any value once the author turns the format check off, country selector or not', () => {
 		cy.login();
 		createPublishedLiveFormPage(
 			'phone-free-form',
 			'Phone Free Form',
-			[getPhoneNode({countrySelector: false, name: 'phone', title: 'Phone or extension', checkFormat: false})],
+			[getPhoneNode({countrySelector: true, name: 'phone', title: 'Phone or extension', checkFormat: false})],
 			'phone-free-form-page',
 			'Phone free form page'
 		).then(result => {
 			cy.logout();
-			visitLiveForm(result.livePath).get().find('input[name="phone"]').should('not.have.attr', 'pattern');
+			const form = visitLiveForm(result.livePath);
+			// The server renders the island element, so its absence holds from the first paint.
+			form.get().find('.fmdbext-phone jsm-island').should('not.exist');
+			form.get().find('input[name="phone"]').should('not.have.attr', 'pattern');
+			form.get().find('input[name="phone"]').type('+33 1 23 45 67 89 ext. 12')
+				.should('have.value', '+33 1 23 45 67 89 ext. 12');
 			postDirectMultipartSubmission({
 				formId: result.formId,
 				fields: {phone: 'ext. 42'},

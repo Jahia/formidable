@@ -56,6 +56,7 @@ jahiaComponent(
     const helpId = helpText ? helpTextId(nodeId) : undefined;
 
     const locale = currentResource.getLocale();
+    const selector = countrySelector === true && checkFormat !== false;
     const inputAttributes = {
       id: inputId,
       className: "fmdb-form-control fmdbext-phone-input",
@@ -70,7 +71,7 @@ jahiaComponent(
 
     return (
       <div className="fmdb-form-group fmdbext-phone">
-        {countrySelector === true && (
+        {selector && (
           <>
             <AddResources type="css" resources={buildModuleFileUrl(itiStyles)} />
             <AddResources type="css" resources={buildModuleFileUrl("dist/assets/style.css")} />
@@ -87,7 +88,7 @@ jahiaComponent(
           </label>
         )}
         <HelpText id={helpId} text={helpText} />
-        {countrySelector === true ? (
+        {selector ? (
           <Island
             component={PhoneInput}
             props={{
@@ -99,7 +100,6 @@ jahiaComponent(
               defaultCountry,
               topCountries,
               allowedCountries,
-              checkFormat: checkFormat !== false,
               pattern: pattern || undefined,
               minLength,
               maxLength,

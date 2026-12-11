@@ -42,7 +42,6 @@ interface PhoneInputProps {
   defaultCountry?: string;
   topCountries?: string[];
   allowedCountries?: string[];
-  checkFormat: boolean;
   pattern?: string;
   minLength?: number;
   maxLength?: number;
@@ -58,7 +57,6 @@ export default function PhoneInput({
   defaultCountry,
   topCountries,
   allowedCountries,
-  checkFormat,
   pattern,
   minLength,
   maxLength,
@@ -146,7 +144,6 @@ export default function PhoneInput({
       const validate = (value: string) => {
         const valid =
           value === "" ||
-          !checkFormat ||
           (instance.isValidNumber() === true &&
             hasDialCode(value, allowedDialCodes) &&
             holdsBounds(value, pattern, minLength, maxLength));
@@ -312,7 +309,7 @@ export default function PhoneInput({
         type="tel"
         {...inputAttributes}
         name={selectorStarted ? undefined : name}
-        pattern={selectorStarted || !checkFormat ? undefined : pattern}
+        pattern={selectorStarted ? undefined : pattern}
         minLength={selectorStarted ? undefined : minLength}
         maxLength={selectorStarted ? undefined : maxLength}
         defaultValue={defaultValue}

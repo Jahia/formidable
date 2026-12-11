@@ -73,6 +73,8 @@ One client island: the country selector of the phone. Everything else is native 
 - **The Content Editor proposes `countrySelector` as `true`**, so a new field shows it. The property is not
   autocreated: a field created before it has no value, which the view reads as off, and so has a copy or an import
   of such a field. An existing form keeps its plain input and its stored values.
+- **The selector needs the format check.** With **Check the phone format** off, the field is the plain phone input,
+  with no selector, and posts any value as typed, such as an extension.
 - **[intl-tel-input](https://github.com/jackocnr/intl-tel-input) (MIT, no dependency) draws it in an island.** It
   shows the flag and the dial code beside the number, keeps digits only (a leading `+` for a paste or an autofill),
   formats the number with the spaces of its country, and switches the flag on a number typed with its dial code.

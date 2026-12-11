@@ -10,6 +10,7 @@
 // as the visitor types and checks its length for its country in the browser; the field then submits the number in
 // E.164 (+33612345678), which the default pattern accepts. It is not autocreated, so a copy or an import of a field
 // created before it gets no value, which the view reads as off; the editor still proposes true for a new field.
+// With checkFormat false the view shows the plain input, with no selector, so that any value goes through.
 // The country codes are ISO 3166-1 alpha-2, from Jahia's own country list.
 [fmdbext:phone] > jnt:content, fmdbmix:element, fmdbmix:submittableField, fmdbmix:profileMappableField, fmdbmix:textField, fmdbmix:textValidationMessages
  - helpText (string, richtext[ckeditor.toolbar='FormidableHelp',ckeditor.customConfig='$context/modules/formidable-engine/javascript/ckeditor/helpTextConfig.js']) i18n indexed=no
