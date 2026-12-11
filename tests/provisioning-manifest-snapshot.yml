@@ -8,7 +8,7 @@
 
 - installBundle:
     - 'mvn:org.jahia.modules/graphql-dxm-provider'
-    - 'mvn:org.jahia.modules/content-integrity'
+    - 'mvn:org.jahia.community/content-integrity/4.1.2'
     - 'mvn:org.jahia.modules/jcontent'
     - 'mvn:org.jahia.modules/formidable-engine'
     - 'mvn:org.jahia.modules/formidable-forms-import'
