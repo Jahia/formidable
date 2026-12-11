@@ -14,6 +14,18 @@ describe("statementHtml", () => {
     expect(statementHtml("<p><br></p>")).toBe("");
     expect(statementHtml("<p><strong>&nbsp;</strong></p>")).toBe("");
     expect(statementHtml('<p><a href="/terms.html"></a></p>')).toBe("");
+    expect(statementHtml("<p>&#xa0;&ensp;&#8203;</p>")).toBe("");
+    expect(statementHtml("<p><!-- I accept --></p>")).toBe("");
+    expect(statementHtml('<p><img src="/logo.png"></p>')).toBe("");
+    expect(statementHtml('<p><img src="/logo.png" alt=" "></p>')).toBe("");
+  });
+
+  it("drops a block with no text, so it leaves no empty line", () => {
+    expect(statementHtml("<p>I accept</p><p><strong>&nbsp;</strong></p>")).toBe("I accept");
+    expect(statementHtml("<p>A</p><p><strong>&nbsp;</strong></p><p>B</p>")).toBe("A<br>B");
+    expect(statementHtml('<p>I accept</p><p><img src="/logo.png" alt=""></p>')).toBe(
+      'I accept<br><img src="/logo.png" alt="">',
+    );
   });
 
   it("keeps an image, which names the checkbox through its alt text", () => {
@@ -75,6 +87,15 @@ describe("statementHtml", () => {
     expect(statementHtml('<p><a href="MAILTO:dpo@example.com">DPO</a></p>')).toBe(
       '<a href="MAILTO:dpo@example.com" rel="noopener noreferrer">DPO</a>',
     );
+    expect(
+      statementHtml('<p><A HREF="MAILTO:dpo@example.com" TARGET=_self REL=nofollow>DPO</A></p>'),
+    ).toBe('<a HREF="MAILTO:dpo@example.com" rel="noopener noreferrer nofollow">DPO</A>');
+  });
+
+  it("keeps only the rel tokens that are names", () => {
+    expect(
+      statementHtml('<p><a href="/terms.html" rel=\'x" onmouseover="alert(1)\'>terms</a></p>'),
+    ).toBe(`<a href="/terms.html" ${NEW_TAB}>terms</a>`);
   });
 
   it("keeps a Jahia internal link as the render chain rewrites it", () => {

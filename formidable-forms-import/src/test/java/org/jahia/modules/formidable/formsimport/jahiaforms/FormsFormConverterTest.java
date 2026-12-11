@@ -420,6 +420,11 @@ class FormsFormConverterTest {
 
         ImportedField consent = EVERYTHING.convert(formOf(definition), null).fields().toList().get(0);
         assertEquals(Map.of("en", "<p>I am over 16 &amp; I accept the &lt;terms&gt; of use</p>"), consent.i18nProperties().get(FormsFieldTypes.STATEMENT));
+
+        // a label with no text once its braces go writes no empty paragraph
+        FormsField empty = new FormsField("terms_0_2", "u2", "fcnt:acceptTermCheckboxDefinition", Map.of("en", "I agree"), null,
+                Map.of(FormsOptionNames.TERMS_LABEL, new FormsOption(FormsOptionNames.TERMS_LABEL, null, Map.of("en", "{}"))), List.of(), List.of(), false);
+        assertNull(EVERYTHING.convert(formOf(empty), null).fields().toList().get(0).i18nProperties().get(FormsFieldTypes.STATEMENT));
     }
 
     @Test

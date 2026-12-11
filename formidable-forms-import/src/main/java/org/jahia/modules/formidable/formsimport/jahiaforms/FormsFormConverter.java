@@ -858,6 +858,9 @@ public final class FormsFormConverter {
     }
 
     private static String paragraph(String text) {
+        if (text.isBlank()) {
+            return text;
+        }
         return "<p>" + text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</p>";
     }
 

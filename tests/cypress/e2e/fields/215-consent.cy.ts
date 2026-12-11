@@ -1,6 +1,6 @@
 import {getNodeByPath, publishAndWaitJobEnding} from '@jahia/cypress';
 import {FORMIDABLE_TEST_SITE, getConsentNode} from '../../support/fixtures';
-import {createPublishedLiveFormPage, visitLiveForm} from '../../support/fixtures/forms';
+import {createPublishedLiveFormPage, visitEditForm, visitLiveForm} from '../../support/fixtures/forms';
 import {SITE_HOME_PATH} from '../../support/constants';
 import {useFormidableSite} from './support';
 
@@ -85,10 +85,8 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 				.should('have.text', 'terms of use')
 				.invoke('attr', 'href')
 				.then(href => {
-					expect(href, 'href of the page link').to.not.contain('{mode}');
-					expect(href, 'href of the page link').to.not.contain('{lang}');
-					expect(href, 'href of the page link').to.not.contain('##');
-					expect(href, 'href of the page link').to.contain(`/sites/${FORMIDABLE_TEST_SITE.key}/home`);
+					expect(href, 'href of the page link')
+						.to.match(new RegExp(`^(/cms/render/live)?(/en)?/sites/${FORMIDABLE_TEST_SITE.key}/home\\.html$`));
 					cy.request({url: href, retryOnStatusCodeFailure: true}).its('status').should('eq', 200);
 				});
 			cy.get('@consent').find('.fmdbext-consent-label a').eq(1)
@@ -138,6 +136,27 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 			form.get().find('.fmdbext-consent-statement')
 				.should('have.text', 'I am over 16 & I accept the <terms> of use')
 				.find('*').should('not.exist');
+		});
+	});
+
+	it('names the checkbox after the field, and warns in edit mode, when the statement has no text', () => {
+		createPublishedLiveFormPage(
+			'consent-empty-form',
+			'Consent Empty Form',
+			[getConsentNode({
+				name: 'gdpr-empty',
+				statement: '<p><strong>&nbsp;</strong></p>'
+			})]
+		).then(({livePath, pagePath}) => {
+			const form = visitLiveForm(livePath);
+
+			form.get().find('.fmdbext-consent').as('consent').should('be.visible');
+			cy.get('@consent').find('input[name="gdpr-empty"]').should('have.attr', 'aria-label', 'gdpr-empty');
+			cy.get('@consent').find('.fmdbext-consent-statement').should('not.exist');
+			cy.get('@consent').find('.fmdbext-edit-warning').should('not.exist');
+
+			visitEditForm(pagePath);
+			cy.get('.fmdbext-consent .fmdbext-edit-warning').should('contain.text', 'the statement has no text');
 		});
 	});
 

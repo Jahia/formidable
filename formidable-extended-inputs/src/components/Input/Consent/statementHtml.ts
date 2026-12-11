@@ -1,7 +1,4 @@
-// The statement renders inside the checkbox <label>. The blocks that a rich
-// text editor writes become lines of the label, joined by <br>. The other tags
-// stay as written: the HTML filtering of the site decides which ones a
-// statement holds. A statement with no tag of a rich text renders as text.
+// A <label> takes phrasing content only, so each block of a rich text becomes a line.
 
 const ATTRIBUTES = String.raw`(?:[^<>"']|"[^"]*"|'[^']*')*`;
 
@@ -18,18 +15,20 @@ const ANY_TAG = tagOf("[a-z][a-z0-9]*", "gi");
 const LINK_OPEN_TAG = new RegExp(String.raw`<a\b(${ATTRIBUTES})>`, "gi");
 const ATTRIBUTE = /([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g;
 const LINE_EDGES = /^(?:\s|&nbsp;|&#160;|<br\s*\/?>)+|(?:\s|&nbsp;|&#160;|<br\s*\/?>)+$/gi;
+const COMMENT = /<!--[\s\S]*?-->/g;
+const SPACE =
+  /&(?:nbsp|ensp|emsp|thinsp|#160|#8194|#8195|#8201|#8203|#x0*a0|#x0*200[239b]);|\u200b/gi;
+const IMAGE = /<img\b/i;
+const IMAGE_WITH_ALT = /<img\b[^>]*\salt\s*=\s*(?:"[^"]*\S[^"]*"|'[^']*\S[^']*'|[^\s"'>]+)/i;
+const REL_TOKEN = /^[a-z0-9._:-]+$/i;
 // An e-mail address, a phone number or an anchor of the page: the form stays open.
 const SAME_PAGE_HREF = /^\s*(?:mailto:|tel:|#(?!#))/i;
 
 const escapeText = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-const hasContent = (html: string) =>
-  /<img\b/i.test(html) ||
-  html
-    .replace(ANY_TAG, "")
-    .replace(/&nbsp;|&#160;/gi, "")
-    .trim() !== "";
+const hasText = (html: string) =>
+  html.replace(COMMENT, "").replace(ANY_TAG, "").replace(SPACE, " ").trim() !== "";
 
 // A new tab keeps the answers that the visitor already typed in the form.
 const linkOpenTag = (attributes: string) => {
@@ -42,7 +41,9 @@ const linkOpenTag = (attributes: string) => {
       case "target":
         break;
       case "rel":
-        value.split(/\s+/).forEach((token) => token && rel.add(token.toLowerCase()));
+        value
+          .split(/\s+/)
+          .forEach((token) => REL_TOKEN.test(token) && rel.add(token.toLowerCase()));
         break;
       case "href":
         href = value;
@@ -66,8 +67,9 @@ export function statementHtml(statement: string | undefined): string {
   const html = statement
     .split(BLOCK_TAG)
     .map((line) => line.replace(LINE_EDGES, ""))
-    .filter((line) => line !== "")
+    .filter((line) => hasText(line) || IMAGE.test(line))
     .join("<br>")
     .replace(LINK_OPEN_TAG, (_tag, attributes: string) => linkOpenTag(attributes));
-  return hasContent(html) ? html : "";
+  // A text, or an image whose alt text names the checkbox.
+  return hasText(html) || IMAGE_WITH_ALT.test(html) ? html : "";
 }

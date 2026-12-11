@@ -42,6 +42,8 @@ jahiaComponent(
     // so surface it to the contributor in edit mode.
     const termsTargetBroken =
       !termsTarget && renderContext.isEditMode() && currentNode.hasProperty("termsTarget");
+    // A statement with no text leaves the checkbox named after the field.
+    const statementEmpty = renderContext.isEditMode() && !!statement && !statementMarkup;
 
 
     return (
@@ -91,6 +93,7 @@ jahiaComponent(
           {termsTargetBroken && (
             <span className="fmdbext-edit-warning">{t("termsTargetUnresolved")}</span>
           )}
+          {statementEmpty && <span className="fmdbext-edit-warning">{t("statementEmpty")}</span>}
         </div>
       </>
     );
