@@ -185,7 +185,7 @@ export const parseConditionalLogicRule = (rawValue: string): ConditionalLogicRul
 			return null;
 		}
 
-		// Read from the rule, not the provider, whose script may register later; an unusable rule is kept to fail as on the server.
+		// Read from the rule, not the provider, whose script may register after the parse.
 		if (isNonFieldRule(parsed)) {
 			return {
 				...providerConfigOf(parsed),

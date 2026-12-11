@@ -43,8 +43,8 @@ public class ConditionalLogicEvaluator {
         HIDDEN_MEASURED,
         /**
          * Hidden as a fail-safe: at least one deciding rule could not be evaluated (no
-         * declaration for its provider reference, unknown operator, broken binding).
-         * Required validation is skipped but nothing else may act on it — the field may
+         * declaration for its provider reference, unknown operator, broken binding), or the
+         * candidate days of a rule on today disagree. Required validation is skipped but nothing else may act on it — the field may
          * well have been legitimately visible and filled in the browser.
          */
         HIDDEN_FAILSAFE
@@ -197,11 +197,15 @@ public class ConditionalLogicEvaluator {
      */
     public Visibility visibility(String fieldName) {
         Visibility agreed = null;
+        String agreedDay = null;
         for (String day : todayCandidates) {
             Visibility verdict = visibility(fieldName, day, new HashSet<>());
             if (agreed == null) {
                 agreed = verdict;
+                agreedDay = day;
             } else if (agreed != verdict) {
+                log.debug("Conditional logic: '{}' is {} on {} but {} on {}, so it counts as hidden by the fail-safe",
+                        fieldName, agreed, agreedDay, verdict, day);
                 return Visibility.HIDDEN_FAILSAFE;
             }
         }
@@ -308,8 +312,8 @@ public class ConditionalLogicEvaluator {
                 // or not yet reached) matches nothing by construction: the rule is ignored
                 // rather than hiding its field forever, or showing it forever under ANY. The
                 // rule editor warns about it. Mirrors the browser evaluator.
-                log.debug("Conditional logic: a 'between' rule on '{}' has an empty interval on {}, so it is ignored",
-                        sourceFieldName, day);
+                log.debug("Conditional logic rule {} on '{}' has an empty 'between' interval on {}, so it is ignored",
+                        rule.logicId(), sourceFieldName, day);
                 return RuleResult.IGNORED;
             }
         }

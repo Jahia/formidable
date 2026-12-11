@@ -1013,6 +1013,68 @@ class ConditionalLogicEvaluatorTest {
     }
 
     @Test
+    void aSourceIsJudgedOnTheDayOfItsTarget() {
+        // src shows on 2026-06-09 and 2026-06-10 and hides on 2026-06-11, the one day the end rule
+        // matches: each day shows the target, which a verdict of src across all days would not.
+        ConditionalLogicEvaluator evaluator = new ConditionalLogicEvaluator(
+                Map.of("target", List.of(
+                                rule("src", "in", null, List.of("x")),
+                                rule("end", "date", "between", null, List.of("2026-06-01", "today"))),
+                        "src", List.of(rule("start", "date", "between", null, List.of("today", "2026-06-20")))),
+                Map.of(), Map.of(), Map.of("src", List.of("x"), "start", List.of("2026-06-10"), "end", List.of("2026-06-11")),
+                LogicStateDeclaration.EMPTY, Map.of("target", LogicMatch.ANY), FIXED_CLOCK);
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.VISIBLE, evaluator.visibility("target"));
+    }
+
+    @Test
+    void aSourceThatHidesOnOneCandidateDayFailsSafe() {
+        // A single day for src would hide the target on every day or show it on every day.
+        ConditionalLogicEvaluator evaluator = new ConditionalLogicEvaluator(
+                Map.of("target", List.of(rule("src", "in", null, List.of("x"))),
+                        "src", List.of(rule("start", "date", "between", null, List.of("today", "2026-06-20")))),
+                Map.of(), Map.of(), Map.of("src", List.of("x"), "start", List.of("2026-06-10")),
+                LogicStateDeclaration.EMPTY, Map.of(), FIXED_CLOCK);
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_FAILSAFE, evaluator.visibility("target"));
+    }
+
+    @Test
+    void parentsAreJudgedOnTheDayOfTheirField() {
+        // boxA shows on 2026-06-09 and 2026-06-10, boxB on 2026-06-11: each day one parent shows the field.
+        ConditionalLogicEvaluator evaluator = new ConditionalLogicEvaluator(
+                Map.of("boxA", List.of(rule("start", "date", "between", null, List.of("today", "2026-06-20"))),
+                        "boxB", List.of(rule("end", "date", "between", null, List.of("2026-06-01", "today")))),
+                Map.of(), Map.of("inner", Set.of("boxA", "boxB")),
+                Map.of("start", List.of("2026-06-10"), "end", List.of("2026-06-11")),
+                LogicStateDeclaration.EMPTY, Map.of(), FIXED_CLOCK);
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.VISIBLE, evaluator.visibility("inner"));
+    }
+
+    @Test
+    void aParentThatHidesOnOneCandidateDayFailsSafe() {
+        ConditionalLogicEvaluator evaluator = new ConditionalLogicEvaluator(
+                Map.of("boxA", List.of(rule("start", "date", "between", null, List.of("today", "2026-06-20")))),
+                Map.of(), Map.of("inner", Set.of("boxA")), Map.of("start", List.of("2026-06-10")),
+                LogicStateDeclaration.EMPTY, Map.of(), FIXED_CLOCK);
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_FAILSAFE, evaluator.visibility("inner"));
+    }
+
+    @Test
+    void daysSplitBetweenAMeasuredAndAFailsafeHideFailSafe() {
+        // 2026-06-09 and 2026-06-10 hide the field by measurement; 2026-06-11 empties the interval and
+        // leaves the undeclared cookie rule, a fail-safe hide.
+        Map<String, List<ConditionalLogicRule>> rules = Map.of("target", List.of(
+                rule("start", "date", "between", null, List.of("today", "2026-06-10")),
+                providerRule("cookie", "consent", "exists", null)));
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.HIDDEN_FAILSAFE,
+                evaluatorWithToday(rules, Map.of("start", List.of("2026-06-05")), null).visibility("target"));
+    }
+
+    @Test
     void todaySentinelOnlyAppliesToDateComparisons() {
         // A text rule comparing against the literal string "today" keeps comparing the
         // literal: the sentinel exists for date operators only.

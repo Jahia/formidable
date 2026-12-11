@@ -243,8 +243,8 @@ to that same agreed day, and date-vs-today verdicts stay exact measurements. A d
 outside the window is ignored like a missing declaration: the server then knows the
 visitor's day only up to that window, so it evaluates the element on every day the
 window allows (two or three), as the browser does on its one day, and a verdict that
-flips inside the window degrades to the fail-safe (hidden, required skipped, nothing acted upon) instead of
-ever rejecting a value the visitor's own picker legitimately allowed.
+flips inside the window degrades to the fail-safe (hidden, required skipped, nothing
+acted upon) instead of ever rejecting a value the visitor's own picker legitimately allowed.
 
 A `between` rule mixing the submission day with a fixed date can be **emptied by time
 alone**: `[today → fixed]` once the fixed date is over, `[fixed → today]` until it is

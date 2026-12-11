@@ -582,8 +582,8 @@ export const ConditionalLogicCmp = (props: SelectorProps) => {
 
     // A rule authored against a newer module version (unknown sourceType) is shown as-is
     // and never serialized from here: nothing in this branch fires onChange, so the
-    // stored JSON round-trips unchanged. The runtime fails such rules closed (field
-    // hidden, wrapper flagged) — this is the authoring-side mirror of that stance.
+    // stored JSON round-trips unchanged. The runtime fails such rules closed (rule
+    // false, wrapper flagged) — this is the authoring-side mirror of that stance.
     // Picking another source type in the dropdown remains possible and is a deliberate
     // rewrite by the contributor.
     const renderUnknownSourceRule = () => (
@@ -594,13 +594,7 @@ export const ConditionalLogicCmp = (props: SelectorProps) => {
         </div>
     );
 
-    // Problems are surfaced here rather than blocked: an invalid reference can never
-    // be read on the page (the rule fails closed), and a rule
-    // left with an empty reference is removed server-side when the element is saved
-    // (FormLogicRuleCleanup). The message lives in a reserved line below the whole
-    // row, so its presence never moves the fields, and only shows once the
-    // contributor has left the reference input (a rule opened with a stored
-    // reference is validated right away).
+    // The message has a reserved line below the row, so it never moves the fields.
     const providerRefIssue = providerReferenceIssue(selectedProvider, rule);
     // A rule that is no longer the last of the list has been left behind: the contributor added rules
     // after it, so its reference counts as visited even when no blur was ever observed (ruleRow.ts).
