@@ -25,7 +25,11 @@ const escapeText = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const hasContent = (html: string) =>
-  /<img\b/i.test(html) || html.replace(ANY_TAG, "").replace(/&nbsp;|&#160;/gi, "").trim() !== "";
+  /<img\b/i.test(html) ||
+  html
+    .replace(ANY_TAG, "")
+    .replace(/&nbsp;|&#160;/gi, "")
+    .trim() !== "";
 
 // A new tab keeps the answers that the visitor already typed in the form.
 const linkOpenTag = (attributes: string) => {
