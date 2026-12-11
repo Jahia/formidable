@@ -36,14 +36,11 @@ jahiaComponent(
     const inputId = `consent-${nodeId}`;
     const vAttrs = validationDataAttributes(validationMsgs);
     const helpId = helpText ? helpTextId(nodeId) : undefined;
-    const statementMarkup = statementHtml(statement);
     // The property is set but its target is not resolvable in this workspace
     // (unpublished or not visible): the link is silently dropped for visitors,
     // so surface it to the contributor in edit mode.
     const termsTargetBroken =
       !termsTarget && renderContext.isEditMode() && currentNode.hasProperty("termsTarget");
-    // A statement with no text and no alt text leaves the checkbox named after the field.
-    const statementEmpty = renderContext.isEditMode() && !!statement && !statementMarkup;
 
 
     return (
@@ -58,16 +55,16 @@ jahiaComponent(
             value="true"
             required={required}
             aria-describedby={helpId}
-            // Fallback: an untouched language or a statement with no text leaves the label empty
-            aria-label={statementMarkup ? undefined : inputName}
+            // aria-label fallback: statement is mandatory but only enforced on edited
+            // locales — an untouched language would leave the checkbox unnamed
+            aria-label={statement ? undefined : inputName}
             {...vAttrs}
           />
           <label htmlFor={inputId} className="fmdbext-consent-label">
-            {/* Contributor-authored rich text, rendered as HTML like the help text. */}
-            {statementMarkup && (
+            {statement && (
               <span
                 className="fmdbext-consent-statement"
-                dangerouslySetInnerHTML={{ __html: statementMarkup }}
+                dangerouslySetInnerHTML={{ __html: statementHtml(statement) }}
               />
             )}
             {required && (
@@ -92,7 +89,6 @@ jahiaComponent(
           {termsTargetBroken && (
             <span className="fmdbext-edit-warning">{t("termsTargetUnresolved")}</span>
           )}
-          {statementEmpty && <span className="fmdbext-edit-warning">{t("statementEmpty")}</span>}
         </div>
       </>
     );

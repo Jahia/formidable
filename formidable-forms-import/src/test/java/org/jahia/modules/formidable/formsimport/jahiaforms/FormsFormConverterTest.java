@@ -388,7 +388,7 @@ class FormsFormConverterTest {
 
     /**
      * The statement of a consent is the terms label as the visitors read it: the braces marked the text the
-     * box rendered as a link to the terms file, which the import reports for the author to link it.
+     * box rendered as a link to the terms file, a repository path the statement cannot hold.
      */
     @Test
     void aConsentTakesItsStatementFromTheTermsLabelAndReportsTheLinkedFile() {
@@ -399,7 +399,7 @@ class FormsFormConverterTest {
         FormsField withTerms = new FormsField("terms_0_1", "u1", "fcnt:acceptTermCheckboxDefinition", Map.of("en", "I agree"), null, terms, List.of(), List.of(), false);
 
         ImportedField consent = EVERYTHING.convert(formOf(withTerms), null).fields().toList().get(0);
-        assertEquals(Map.of("en", "<p>I have read and agree to the LICENSE.</p>", "fr", "<p>J'ai lu nos conditions et je les accepte.</p>"),
+        assertEquals(Map.of("en", "I have read and agree to the LICENSE.", "fr", "J'ai lu nos conditions et je les accepte."),
                 consent.i18nProperties().get(FormsFieldTypes.STATEMENT));
         assertTrue(has(consent.report(), "field.termsLink", "link", "/sites/acme/files/terms.pdf"), consent.report().toString());
 
@@ -407,31 +407,8 @@ class FormsFormConverterTest {
         FormsField unlinked = new FormsField("terms_0_2", "u2", "fcnt:acceptTermCheckboxDefinition", Map.of("en", "I agree"), null,
                 Map.of(FormsOptionNames.TERMS_LABEL, terms.get(FormsOptionNames.TERMS_LABEL)), List.of(), List.of(), false);
         ImportedField plain = EVERYTHING.convert(formOf(unlinked), null).fields().toList().get(0);
-        assertEquals("<p>I have read and agree to the LICENSE.</p>", plain.i18nProperties().get(FormsFieldTypes.STATEMENT).get("en"));
+        assertEquals("I have read and agree to the LICENSE.", plain.i18nProperties().get(FormsFieldTypes.STATEMENT).get("en"));
         assertTrue(plain.report().isEmpty(), plain.report().toString());
-    }
-
-    /** The statement is a rich text: the text of the terms label is escaped, as the visitors read it. */
-    @Test
-    void aConsentStatementIsARichTextThatEscapesItsText() {
-        Map<String, FormsOption> terms = Map.of(FormsOptionNames.TERMS_LABEL, new FormsOption(FormsOptionNames.TERMS_LABEL, null,
-                Map.of("en", "I am over 16 & I accept the <{terms}> of use")));
-        FormsField definition = new FormsField("terms_0_1", "u1", "fcnt:acceptTermCheckboxDefinition", Map.of("en", "I agree"), null, terms, List.of(), List.of(), false);
-
-        ImportedField consent = EVERYTHING.convert(formOf(definition), null).fields().toList().get(0);
-        assertEquals(Map.of("en", "<p>I am over 16 &amp; I accept the &lt;terms&gt; of use</p>"), consent.i18nProperties().get(FormsFieldTypes.STATEMENT));
-
-        // a label with no text once its braces go gives the title of the field
-        FormsField empty = new FormsField("terms_0_2", "u2", "fcnt:acceptTermCheckboxDefinition", Map.of("en", "I agree"), null,
-                Map.of(FormsOptionNames.TERMS_LABEL, new FormsOption(FormsOptionNames.TERMS_LABEL, null, Map.of("en", "{}"))), List.of(), List.of(), false);
-        assertEquals(Map.of("en", "<p>I agree</p>"),
-                EVERYTHING.convert(formOf(empty), null).fields().toList().get(0).i18nProperties().get(FormsFieldTypes.STATEMENT));
-
-        // the title of another language when the label's language has none
-        FormsField plain = new FormsField("terms_0_3", "u3", "fcnt:acceptTermCheckboxDefinition", Map.of("en", "I agree"), null,
-                Map.of(FormsOptionNames.TERMS_LABEL, new FormsOption(FormsOptionNames.TERMS_LABEL, "{}", Map.of())), List.of(), List.of(), false);
-        assertEquals(Map.of("", "<p>I agree</p>"),
-                EVERYTHING.convert(formOf(plain), null).fields().toList().get(0).i18nProperties().get(FormsFieldTypes.STATEMENT));
     }
 
     @Test
@@ -441,7 +418,7 @@ class FormsFormConverterTest {
 
         ImportedField consent = EVERYTHING.convert(formOf(definition), null).fields().toList().get(0);
         assertEquals(FormsFieldTypes.CONSENT, consent.nodeType());
-        assertEquals(Map.of("fr", "<p>J'accepte</p>", "en", "<p>I agree</p>"), consent.i18nProperties().get(FormsFieldTypes.STATEMENT));
+        assertEquals(Map.of("fr", "J'accepte", "en", "I agree"), consent.i18nProperties().get(FormsFieldTypes.STATEMENT));
 
         ImportedField checkbox = ELEMENTS_ONLY.convert(formOf(definition), null).fields().toList().get(0);
         assertEquals(FormsFieldTypes.CHECKBOX, checkbox.nodeType());

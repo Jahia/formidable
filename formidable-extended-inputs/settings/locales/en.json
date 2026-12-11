@@ -14,8 +14,7 @@
   },
   "fmdbext_consent": {
     "defaultTermsLinkLabel": "Read the full terms",
-    "termsTargetUnresolved": "Consent: the linked terms target cannot be resolved (unpublished or not visible to visitors); the link will not be shown.",
-    "statementEmpty": "Consent: the statement has no text; visitors see the checkbox without it."
+    "termsTargetUnresolved": "Consent: the linked terms target cannot be resolved (unpublished or not visible to visitors); the link will not be shown."
   },
   "fmdbext_choiceField": {
     "sourceUnavailable": "The options of this field are currently unavailable.",
