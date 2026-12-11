@@ -36,7 +36,7 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 				.and('have.attr', 'required');
 			cy.get('@consent').find('.fmdb-required-indicator').should('exist');
 
-			// The statement is plain text (it renders inside the checkbox label).
+			// A statement stored as plain text, as before it became a rich text, shows the same text.
 			cy.get('@consent').find('.fmdbext-consent-statement')
 				.should('have.text', 'I accept the terms of service');
 
@@ -46,6 +46,43 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 
 			cy.get('@consent').find('input[name="gdpr"]').check({force: true});
 			cy.get('@consent').find('input[name="gdpr"]').should('be.checked');
+		});
+	});
+
+	it('renders the links of a rich-text statement inside the label', () => {
+		createPublishedLiveFormPage(
+			'consent-links-form',
+			'Consent Links Form',
+			[getConsentNode({
+				name: 'gdpr-links',
+				statement: '<p>I accept the <a href="https://www.example.com/terms">terms of use</a> and the <a href="https://www.example.com/privacy-policy">privacy policy</a>.</p>'
+			})]
+		).then(({livePath}) => {
+			const form = visitLiveForm(livePath);
+
+			form.get().find('.fmdbext-consent').as('consent').should('be.visible');
+			cy.get('@consent').find('input[name="gdpr-links"]').as('checkbox');
+
+			cy.get('@consent').find('.fmdbext-consent-label .fmdbext-consent-statement')
+				.should('have.text', 'I accept the terms of use and the privacy policy.');
+			cy.get('@consent').find('.fmdbext-consent-label a').should('have.length', 2);
+
+			// A keyboard user reaches each link with the Tab key.
+			cy.get('@checkbox').focus();
+			cy.realPress('Tab');
+			cy.focused().should('have.text', 'terms of use');
+			cy.realPress('Tab');
+			cy.focused().should('have.text', 'privacy policy');
+
+			// The link points at a fragment of this page here, so the test stays on the form.
+			cy.get('@consent').find('.fmdbext-consent-label a').eq(1)
+				.invoke('attr', 'href', '#privacy-link-followed')
+				.realClick();
+			cy.location('hash').should('eq', '#privacy-link-followed');
+			cy.get('@checkbox').should('not.be.checked');
+
+			cy.get('@consent').find('.fmdbext-consent-statement').realClick({x: 4, y: 4});
+			cy.get('@checkbox').should('be.checked');
 		});
 	});
 

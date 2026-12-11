@@ -60,7 +60,12 @@ jahiaComponent(
             {...vAttrs}
           />
           <label htmlFor={inputId} className="fmdbext-consent-label">
-            {statement && <span className="fmdbext-consent-statement">{statement}</span>}
+            {statement && (
+              <span
+                className="fmdbext-consent-statement"
+                dangerouslySetInnerHTML={{ __html: statement }}
+              />
+            )}
             {required && (
               <span className="fmdb-required-indicator" aria-hidden="true">
                 *
