@@ -128,7 +128,9 @@ that name. If a field has it, the module logs an error, sends a passed submissio
 An action after release drops an empty value: Save to JCR stores no property for it. So an empty text would add no
 scan status at all. The editor refuses to save a policy that sets a name and leaves a text empty. A form published
 before this check can still have an empty text. Its releases then write `clean` or `failed`, and the module logs a
-warning that names the form. To choose the text, edit the policy of the form and publish it.
+warning that names the form. The editor refuses every save of such a form, a change of its title included, until both
+texts are set; a change of one of its fields still saves. To choose the text, edit the policy of the form and publish
+it.
 
 ## The scheduled run and the purge
 

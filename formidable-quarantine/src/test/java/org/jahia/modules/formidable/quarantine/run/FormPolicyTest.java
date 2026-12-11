@@ -25,10 +25,11 @@ class FormPolicyTest {
 
     @Test
     void theScanStatusIsWrittenOverTheValueOfItsName() {
-        FormPolicy policy = new FormPolicy(OnFail.RELEASE_VALUES, "scanStatus", "clean", "failed", false, false);
+        FormPolicy policy = new FormPolicy(OnFail.RELEASE_VALUES, "scanStatus", "scanned-ok", "scan-failed", false,
+                false);
 
-        assertEquals(List.of("clean"), policy.withScanStatus(VALUES, true).get("scanStatus"));
-        assertEquals(List.of("failed"), policy.withScanStatus(VALUES, false).get("scanStatus"));
+        assertEquals(List.of("scanned-ok"), policy.withScanStatus(VALUES, true).get("scanStatus"));
+        assertEquals(List.of("scan-failed"), policy.withScanStatus(VALUES, false).get("scanStatus"));
         assertEquals(List.of("Ada"), policy.withScanStatus(VALUES, false).get("fullName"));
     }
 

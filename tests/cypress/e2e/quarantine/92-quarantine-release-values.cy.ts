@@ -114,7 +114,7 @@ interface ConstraintViolation {
 	constraintMessage?: string;
 }
 
-/** Saves the properties on the node at the path, as root, and returns the property names of the refusals. */
+/** Saves the properties on the node at the path, as root, and returns the property names of the refusals; any other error fails the test. */
 const saveRefusals = (path: string, properties: Array<{name: string; value: string | null}>): Cypress.Chainable<string[]> => {
 	const mutations = properties.map((property, index) => property.value === null
 		? `p${index}: mutateProperty(name: "${property.name}") { delete }`
@@ -127,9 +127,13 @@ const saveRefusals = (path: string, properties: Array<{name: string; value: stri
 			query: `mutation($path: String!) { jcr { mutateNode(pathOrId: $path) { ${mutations.join(' ')} } } }`,
 			variables: {path}
 		}
-	}).then(response => (response.body.errors ?? [])
-		.flatMap(error => error.extensions?.constraintViolations ?? [])
-		.map(violation => violation.propertyName ?? ''));
+	}).then(response => {
+		const errors = response.body.errors ?? [];
+		expect(errors.filter(error => !error.extensions?.constraintViolations?.length), 'errors other than a refusal')
+			.to.deep.equal([]);
+		return errors.flatMap(error => error.extensions?.constraintViolations ?? [])
+			.map(violation => violation.propertyName ?? '');
+	});
 };
 
 /** The one held submission of a form. */

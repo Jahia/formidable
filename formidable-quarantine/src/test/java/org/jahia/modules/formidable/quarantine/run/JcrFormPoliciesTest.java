@@ -9,7 +9,12 @@ import org.junit.jupiter.api.Test;
 
 import javax.jcr.ItemNotFoundException;
 import javax.jcr.RepositoryException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,6 +28,8 @@ import static org.mockito.Mockito.when;
 class JcrFormPoliciesTest {
 
     private static final String STATUS = "documentScanStatus";
+    private static final String CLEAN = "scanned-ok";
+    private static final String FAILED = "scan-failed";
 
     private static JCRNodeWrapper node(String name, boolean formElement, JCRNodeWrapper... children)
             throws RepositoryException {
@@ -49,8 +56,8 @@ class JcrFormPoliciesTest {
         when(form.isNodeType(JcrFormPolicies.POLICY_MIXIN)).thenReturn(true);
         property(form, JcrFormPolicies.ON_FAIL, onFail);
         property(form, JcrFormPolicies.SCAN_STATUS_NAME, STATUS);
-        property(form, JcrFormPolicies.SCAN_STATUS_CLEAN, "clean");
-        property(form, JcrFormPolicies.SCAN_STATUS_FAILED, "failed");
+        property(form, JcrFormPolicies.SCAN_STATUS_CLEAN, CLEAN);
+        property(form, JcrFormPolicies.SCAN_STATUS_FAILED, FAILED);
         property(form, JcrFormPolicies.SHOW_VALUES, "true");
         when(form.hasNode(JcrFormPolicies.FIELDS)).thenReturn(true);
         when(form.getNode(JcrFormPolicies.FIELDS)).thenReturn(fields);
@@ -69,18 +76,69 @@ class JcrFormPoliciesTest {
         FormPolicy policy = JcrFormPolicies.policyOf(form("releaseValues", node("fields", false,
                 node("fullName", true))));
 
-        assertEquals(new FormPolicy(OnFail.RELEASE_VALUES, STATUS, "clean", "failed", true, false), policy);
+        assertEquals(new FormPolicy(OnFail.RELEASE_VALUES, STATUS, CLEAN, FAILED, true, false), policy);
+        assertEquals(CLEAN, policy.scanStatusClean());
+        assertEquals(FAILED, policy.scanStatusFailed());
     }
 
     @Test
     void aPolicyPublishedWithoutItsCleanTextReleasesTheDefault() throws RepositoryException {
         JCRNodeWrapper form = form("releaseValues", node("fields", false));
         when(form.hasProperty(JcrFormPolicies.SCAN_STATUS_CLEAN)).thenReturn(false);
+        when(form.getIdentifier()).thenReturn("form-id");
 
-        FormPolicy policy = JcrFormPolicies.policyOf(form);
+        List<LogRecord> warnings = warningsOf(() -> {
+            FormPolicy policy = JcrFormPolicies.policyOf(form);
 
-        assertEquals(FormPolicy.DEFAULT_CLEAN, policy.scanStatusClean());
-        assertEquals("failed", policy.scanStatusFailed());
+            assertEquals(FormPolicy.DEFAULT_CLEAN, policy.scanStatusClean());
+            assertEquals(FAILED, policy.scanStatusFailed());
+        });
+
+        assertEquals(1, warnings.size());
+        assertTrue(warnings.get(0).getMessage().contains("form-id"));
+        assertTrue(warnings.get(0).getMessage().contains(JcrFormPolicies.SCAN_STATUS_CLEAN));
+    }
+
+    @Test
+    void aPolicyWithBothTextsLogsNoWarning() throws RepositoryException {
+        JCRNodeWrapper form = form("releaseValues", node("fields", false));
+
+        assertTrue(warningsOf(() -> JcrFormPolicies.policyOf(form)).isEmpty());
+    }
+
+    private interface PolicyRead {
+        void run() throws RepositoryException;
+    }
+
+    /** The warnings that {@link JcrFormPolicies} logs while the read runs. */
+    private static List<LogRecord> warningsOf(PolicyRead read) throws RepositoryException {
+        List<LogRecord> warnings = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord logRecord) {
+                if (logRecord.getLevel() == Level.WARNING) {
+                    warnings.add(logRecord);
+                }
+            }
+
+            @Override
+            public void flush() {
+                // the records stay in the list
+            }
+
+            @Override
+            public void close() {
+                // nothing to release
+            }
+        };
+        Logger logger = Logger.getLogger(JcrFormPolicies.class.getName());
+        logger.addHandler(handler);
+        try {
+            read.run();
+        } finally {
+            logger.removeHandler(handler);
+        }
+        return warnings;
     }
 
     @Test
