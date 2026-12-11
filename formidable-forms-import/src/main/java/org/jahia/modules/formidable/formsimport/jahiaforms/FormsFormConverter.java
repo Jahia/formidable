@@ -840,7 +840,7 @@ public final class FormsFormConverter {
      * paragraph. The braces of the label mark the text the box rendered as a link to the terms file
      * ({@code firstPart <a>hrefLabel</a> lastPart} in the accept-terms directive): the text stays, the braces
      * go, and the file is reported for the author to link it in the statement. The title of the field when
-     * the box has no terms label.
+     * the box has no terms label, or a label with no text once its braces go.
      */
     private static Map<String, String> statementOf(ImportedField.Builder field, FormsField definition, Map<String, String> titles) {
         Map<String, String> terms = valuesOf(definition.option(FormsOptionNames.TERMS_LABEL));
@@ -849,7 +849,10 @@ public final class FormsFormConverter {
             titles.forEach((language, title) -> statement.put(language, paragraph(title)));
             return statement;
         }
-        terms.forEach((language, text) -> statement.put(language, paragraph(LINK_TEXT.matcher(text).replaceAll("$1").trim())));
+        terms.forEach((language, text) -> {
+            String label = LINK_TEXT.matcher(text).replaceAll("$1").trim();
+            statement.put(language, paragraph(label.isBlank() ? titles.getOrDefault(language, "") : label));
+        });
         String link = plain(definition, FormsOptionNames.LINK);
         if (link != null && !link.isBlank()) {
             field.report(ImportNote.action("field.termsLink", "link", link.trim()));

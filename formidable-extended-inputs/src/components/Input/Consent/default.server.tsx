@@ -42,7 +42,7 @@ jahiaComponent(
     // so surface it to the contributor in edit mode.
     const termsTargetBroken =
       !termsTarget && renderContext.isEditMode() && currentNode.hasProperty("termsTarget");
-    // A statement with no text leaves the checkbox named after the field.
+    // A statement with no text and no alt text leaves the checkbox named after the field.
     const statementEmpty = renderContext.isEditMode() && !!statement && !statementMarkup;
 
 
@@ -58,8 +58,7 @@ jahiaComponent(
             value="true"
             required={required}
             aria-describedby={helpId}
-            // aria-label fallback: statement is mandatory but only enforced on edited
-            // locales — an untouched language would leave the checkbox unnamed
+            // Fallback: an untouched language or a statement with no text leaves the label empty
             aria-label={statementMarkup ? undefined : inputName}
             {...vAttrs}
           />

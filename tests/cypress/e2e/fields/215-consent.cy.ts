@@ -24,7 +24,7 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 				statement: 'I accept the terms of service',
 				helpText: '<p>Why we ask for consent</p>'
 			})]
-		).then(({livePath}) => {
+		).then(({livePath, pagePath}) => {
 			const form = visitLiveForm(livePath);
 
 			form.get().find('.fmdbext-consent').as('consent').should('be.visible');
@@ -46,6 +46,10 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 
 			cy.get('@consent').find('input[name="gdpr"]').check({force: true});
 			cy.get('@consent').find('input[name="gdpr"]').should('be.checked');
+
+			visitEditForm(pagePath);
+			cy.get('.fmdbext-consent .fmdbext-consent-statement').should('have.text', 'I accept the terms of service');
+			cy.get('.fmdbext-consent .fmdbext-edit-warning').should('not.exist');
 		});
 	});
 
