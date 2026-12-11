@@ -115,7 +115,8 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 			[
 				getPhoneNode({name: 'phone', title: 'Phone', countrySelector: true, defaultCountry: 'CH', defaultValue: '079 123 45 67'}),
 				getPhoneNode({name: 'other', title: 'Other phone', countrySelector: true}),
-				getPhoneNode({name: 'strict', title: 'Strict phone', countrySelector: true, pattern: '\\+[0-9]{8,15}', minLength: 8, maxLength: 12})
+				getPhoneNode({name: 'strict', title: 'Strict phone', countrySelector: true, pattern: '\\+[0-9]{8,15}', minLength: 8, maxLength: 12}),
+				getPhoneNode({name: 'plus', title: 'Phone with an international default', countrySelector: true, defaultCountry: 'CH', defaultValue: '+41 79 123 45 67'})
 			],
 			'phone-reset-form-page',
 			'Phone reset form page',
@@ -209,9 +210,34 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 		form.get().find('input[name="phone"]').should('have.value', '+4989123456789');
 	});
 
+	it('keeps the digits and the leading + of a pasted number, and switches the flag to its dial code', () => {
+		browserLanguages(['fr-FR']);
+		const form = openForm(livePath);
+
+		// The browser fires paste, then, unless a listener cancels it, inserts the text and fires an input event.
+		// The number is longer than any French number, the suggested country.
+		form.get().find('.fmdbext-phone-input').then($input => {
+			const input = $input[0] as HTMLInputElement;
+			const win = input.ownerDocument.defaultView as Window & typeof globalThis;
+			const pasted = '+49 (89) 123-456789x';
+			const clipboardData = new win.DataTransfer();
+			clipboardData.setData('text', pasted);
+			input.focus();
+			if (input.dispatchEvent(new win.ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}))) {
+				input.value = pasted;
+				input.dispatchEvent(new win.InputEvent('input', {bubbles: true, inputType: 'insertFromPaste'}));
+			}
+		});
+		form.get().find('.fmdbext-phone .iti__selected-country .iti__flag').should('have.class', 'iti__de');
+		form.get().find('.fmdbext-phone-input').invoke('val').should('match', /^[0-9 ]+$/);
+		form.get().find('input[name="phone"]').should('have.value', '+4989123456789');
+	});
+
 	it('refuses a number too short for its country that the pattern accepts, and submits nothing', () => {
 		browserLanguages(['fr-FR']);
-		cy.intercept('POST', `**${DIRECT_SUBMIT_PATH}*`).as('submit');
+		cy.intercept('POST', `**${DIRECT_SUBMIT_PATH}*`, () => {
+			throw new Error('The form posted a number that the field refuses');
+		}).as('submit');
 		const form = openForm(livePath);
 
 		form.get().find('.fmdbext-phone-input').type('0612345');
@@ -404,9 +430,14 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 			wrapper.style.display = 'none';
 			wrapper.setAttribute('aria-hidden', 'true');
 		});
+		// A prefill writes the value property, and the value attribute keeps the author's default.
+		field('plus').should('have.attr', 'name', 'plus').then($input => {
+			$input.val('079 765 43 21');
+		});
 		cy.wait('@core');
 
 		wrapperOf('strict').find('.iti', {timeout: ITI_TIMEOUT}).should('exist');
+		cy.get('input[type="hidden"][name="plus"]').should('have.value', '+41797654321');
 		cy.get('input[type="hidden"][name="strict"]').should('have.value', '+33612345678');
 		wrapperOf('strict').should('have.attr', 'data-fmdb-prefilled', 'hidden');
 		field('strict').should('have.value', '6 12 34 56 78');

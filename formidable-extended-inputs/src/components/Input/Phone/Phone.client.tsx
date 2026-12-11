@@ -6,6 +6,7 @@ import {
   hasDialCode,
   holdsBounds,
   languageTag,
+  patternRegExp,
   suggestCountry,
   toCountryCodes,
   withoutTrunkPrefix,
@@ -111,10 +112,21 @@ export default function PhoneInput({
       const isKnown = (code: string): code is Iso2 => countries.has(code);
       const configured = toCountryCodes(allowedCountries);
       const allowed = configured.filter(isKnown);
-      if (allowed.length < configured.length) {
+      const unlisted = [
+        ...configured,
+        ...toCountryCodes(defaultCountry),
+        ...toCountryCodes(topCountries),
+      ].filter((code) => !isKnown(code));
+      if (unlisted.length > 0) {
         console.warn(
-          "formidable-extended-inputs: the phone field ignores allowed countries that intl-tel-input does not list",
-          configured.filter((code) => !isKnown(code)),
+          "formidable-extended-inputs: the phone field ignores countries that intl-tel-input does not list",
+          unlisted,
+        );
+      }
+      if (pattern && !patternRegExp(pattern)) {
+        console.warn(
+          "formidable-extended-inputs: the phone field ignores a pattern that does not compile",
+          pattern,
         );
       }
       if (configured.length > 0 && allowed.length === 0) {
@@ -135,6 +147,7 @@ export default function PhoneInput({
       }
       // intl-tel-input cuts the formatted number to the maxlength of the plain input.
       tel.removeAttribute("maxlength");
+      const written = tel.value;
       const instance = intlTelInput(tel, {
         initialCountry: suggested,
         countryOrder: countryOrder(suggested, toCountryCodes(topCountries), offered).filter(
@@ -156,10 +169,15 @@ export default function PhoneInput({
       if (disposed) {
         return;
       }
+      // intl-tel-input prefers a value attribute that starts with + to a number written before it started.
+      if (written !== (tel.getAttribute("value") ?? "")) {
+        instance.setNumber(written);
+      }
 
       const message = () =>
-        tel.getAttribute("data-fmdb-msg-pattern-mismatch") ||
-        (instance.getSelectedCountry() ? invalidMessage : noCountryMessage);
+        instance.getSelectedCountry()
+          ? tel.getAttribute("data-fmdb-msg-pattern-mismatch") || invalidMessage
+          : noCountryMessage;
       const stored = () => (tel.value.trim() ? instance.getNumber("E164") || tel.value.trim() : "");
       const validate = (value: string) => {
         const valid =
@@ -233,6 +251,21 @@ export default function PhoneInput({
         { signal: listeners.signal },
       );
       tel.addEventListener("countrychange", sync, { signal: listeners.signal });
+      // intl-tel-input cuts a pasted number to the longest number of the selected country, before it reads the dial code.
+      tel.addEventListener(
+        "paste",
+        (event) => {
+          const pasted = event.clipboardData?.getData("text").trim() ?? "";
+          if (!pasted.startsWith("+") || tel.readOnly) {
+            return;
+          }
+          event.preventDefault();
+          answeredByVisitor ||= event.isTrusted;
+          instance.setNumber(`+${pasted.replace(/\D/g, "")}`);
+          tel.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        { signal: listeners.signal },
+      );
 
       mirror.addEventListener(
         PREFILL_EVENT,

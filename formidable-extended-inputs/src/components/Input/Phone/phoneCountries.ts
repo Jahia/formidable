@@ -100,14 +100,16 @@ export function holdsBounds(
   if (maxLength !== undefined && value.length > maxLength) {
     return false;
   }
-  if (!pattern) {
-    return true;
-  }
+  // The HTML `pattern` attribute ignores a pattern that does not compile.
+  return !pattern || (patternRegExp(pattern)?.test(value) ?? true);
+}
+
+/** The pattern as the HTML `pattern` attribute compiles it, or null when it does not compile. */
+export function patternRegExp(pattern: string): RegExp | null {
   try {
-    // The HTML `pattern` attribute compiles with the `v` flag and matches the whole value.
-    return new RegExp(`^(?:${pattern})$`, "v").test(value);
+    // The `v` flag, and a match of the whole value.
+    return new RegExp(`^(?:${pattern})$`, "v");
   } catch {
-    // The HTML `pattern` attribute ignores a pattern that does not compile.
-    return true;
+    return null;
   }
 }

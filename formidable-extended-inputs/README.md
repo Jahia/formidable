@@ -77,7 +77,8 @@ One client island: the country selector of the phone. Everything else is native 
   with no selector, and posts any value as typed, such as an extension.
 - **[intl-tel-input](https://github.com/jackocnr/intl-tel-input) (MIT, no dependency) draws it in an island.** It
   shows the flag and the dial code beside the number, keeps digits only (a leading `+` for a paste or an autofill),
-  formats the number with the spaces of its country, and switches the flag on a number typed with its dial code.
+  formats the number with the spaces of its country, and switches the flag on a number pasted or autofilled with its
+  dial code.
   The dial code shows beside the flag, so a trunk prefix the visitor types goes: `06 12 34 56 78` under +33 becomes
   `6 12 34 56 78`. A 0 goes as soon as the next digit is typed, since no number of a country whose prefix is 0
   starts with 0, and `00` stays. Another prefix (`1`, `8`, `06`) goes once libphonenumber drops it, when the number
@@ -96,7 +97,8 @@ One client island: the country selector of the phone. Everything else is native 
 - **The stored value is the number in E.164**, such as `+33612345678`, which the default pattern accepts. The
   island refuses a number whose length does not fit its country, which libphonenumber calls a possible number (any
   type: mobile, landline, toll-free), and asks for a country when none is selected. It checks the author's pattern
-  and length bounds on the E.164 value, as the server does.
+  and length bounds on the E.164 value, as the server does. The field has no setting for the stored format: with
+  the selector it stores E.164, and without it the number as typed.
 - **The suggested country** is the region of the first browser language that names an offered country, then the
   author's **Default country**, else none. It comes first in the list, then the **Top countries**. A letter typed in
   the open list moves to the first country whose name starts with it.

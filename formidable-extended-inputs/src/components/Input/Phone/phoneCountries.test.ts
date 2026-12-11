@@ -4,6 +4,7 @@ import {
   hasDialCode,
   holdsBounds,
   languageTag,
+  patternRegExp,
   regionOf,
   suggestCountry,
   toCountryCodes,
@@ -135,5 +136,16 @@ describe("holdsBounds", () => {
     expect(holdsBounds("+41791234567", "[+]41[0-9 ]{9,13}")).toBe(true);
     expect(holdsBounds("+33612345678", undefined, 14)).toBe(false);
     expect(holdsBounds("+33612345678", undefined, undefined, 10)).toBe(false);
+  });
+});
+
+describe("patternRegExp", () => {
+  it("matches the whole value, as the HTML pattern attribute does", () => {
+    expect(patternRegExp("[+]41[0-9]{9}")?.test("+41791234567")).toBe(true);
+    expect(patternRegExp("[+]41[0-9]{9}")?.test("+417912345678")).toBe(false);
+  });
+
+  it("gives null for a pattern that the v flag refuses, such as a parenthesis in a class", () => {
+    expect(patternRegExp("[0-9()]+")).toBeNull();
   });
 });
