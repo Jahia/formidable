@@ -58,15 +58,32 @@ public final class JcrFormPolicies implements FormPolicies {
             log.error("Form {}: the name of its scan status is not valid, the releases of the form add none",
                     form.getIdentifier());
         }
-        FormPolicy policy = new FormPolicy(OnFail.fromValue(string(form, ON_FAIL)), name,
-                string(form, SCAN_STATUS_CLEAN), string(form, SCAN_STATUS_FAILED),
+        String clean = string(form, SCAN_STATUS_CLEAN);
+        String failed = string(form, SCAN_STATUS_FAILED);
+        FormPolicy policy = new FormPolicy(OnFail.fromValue(string(form, ON_FAIL)), name, clean, failed,
                 form.hasProperty(SHOW_VALUES) && form.getProperty(SHOW_VALUES).getBoolean(), false);
+        if (policy.scanStatusName() != null) {
+            warnOnBlankText(form, SCAN_STATUS_CLEAN, clean, FormPolicy.DEFAULT_CLEAN);
+            warnOnBlankText(form, SCAN_STATUS_FAILED, failed, FormPolicy.DEFAULT_FAILED);
+        }
         if (policy.scanStatusName() == null || !form.hasNode(FIELDS)
                 || !hasField(form.getNode(FIELDS), policy.scanStatusName())) {
             return policy;
         }
         return new FormPolicy(policy.onFail(), policy.scanStatusName(), policy.scanStatusClean(),
                 policy.scanStatusFailed(), policy.showValues(), true);
+    }
+
+    /**
+     * A form published before the editor required both texts can name a scan status and leave a text blank: the
+     * release writes the default text, and the log names the form to edit.
+     */
+    private static void warnOnBlankText(JCRNodeWrapper form, String property, String text, String fallback)
+            throws RepositoryException {
+        if (FormPolicy.isBlank(text) && log.isWarnEnabled()) {
+            log.warn("Form {}: its policy names a scan status but leaves {} empty, so the releases write \"{}\". "
+                    + "Set the text in the policy of the form, then publish it", form.getIdentifier(), property, fallback);
+        }
     }
 
     /**

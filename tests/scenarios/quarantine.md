@@ -28,8 +28,8 @@ Specs:
 - `tests/cypress/e2e/quarantine/91-quarantine-scheduled-run.cy.ts` covers Q49:
   the scheduled run.
 - `tests/cypress/e2e/quarantine/92-quarantine-release-values.cy.ts` covers Q40,
-  Q41, Q42, Q43 and Q44: the policy of a form, which releases the values alone
-  on a fail, and its switch in the editor.
+  Q41, Q42, Q43, Q44 and Q66: the policy of a form, which releases the values
+  alone on a fail, its switch in the editor, and its save check.
 - `tests/cypress/e2e/quarantine/93-quarantine-allow-list.cy.ts` covers Q29, Q30
   and Q31: the allow-list check of the module. It also asserts the help text
   of the check in Content Editor, which warns that the check alone scans
@@ -890,6 +890,21 @@ submission also posts a forged value named `documentScanStatus`.
   form, on on the second
 - The section starts with the fieldset of the form, then the quarantine switch,
   then the policy
+
+---
+
+### Q66 — A named scan status needs both texts
+
+**Steps:**
+1. Create a form with the policy, a scan status name and both texts.
+2. As root, through GraphQL, remove the clean text; then set the failed text to
+   a blank; then remove the name and both texts.
+
+**Expected:**
+- The first save is refused on `scanStatusClean`, the second on
+  `scanStatusFailed`: an action after release drops an empty value, so an empty
+  text would add no scan status
+- The third save goes through: a policy with no name needs no text
 
 ---
 

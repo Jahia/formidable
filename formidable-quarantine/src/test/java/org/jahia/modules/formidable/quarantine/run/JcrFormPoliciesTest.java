@@ -73,6 +73,17 @@ class JcrFormPoliciesTest {
     }
 
     @Test
+    void aPolicyPublishedWithoutItsCleanTextReleasesTheDefault() throws RepositoryException {
+        JCRNodeWrapper form = form("releaseValues", node("fields", false));
+        when(form.hasProperty(JcrFormPolicies.SCAN_STATUS_CLEAN)).thenReturn(false);
+
+        FormPolicy policy = JcrFormPolicies.policyOf(form);
+
+        assertEquals(FormPolicy.DEFAULT_CLEAN, policy.scanStatusClean());
+        assertEquals("failed", policy.scanStatusFailed());
+    }
+
+    @Test
     void anUnknownOnFailRejects() throws RepositoryException {
         FormPolicy policy = JcrFormPolicies.policyOf(form("releaseAll", node("fields", false)));
 

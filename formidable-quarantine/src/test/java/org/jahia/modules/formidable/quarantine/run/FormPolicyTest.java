@@ -33,10 +33,15 @@ class FormPolicyTest {
     }
 
     @Test
-    void aMissingStatusValueIsEmpty() {
-        FormPolicy policy = new FormPolicy(OnFail.REJECT, "scanStatus", null, null, false, false);
+    void aMissingOrBlankStatusTextTakesItsDefault() {
+        // An action after release drops a blank value: a policy saved without its texts still adds a status.
+        FormPolicy missing = new FormPolicy(OnFail.REJECT, "scanStatus", null, null, false, false);
+        FormPolicy blank = new FormPolicy(OnFail.REJECT, "scanStatus", "", " ", false, false);
 
-        assertEquals(List.of(""), policy.withScanStatus(Map.of(), true).get("scanStatus"));
+        for (FormPolicy policy : List.of(missing, blank)) {
+            assertEquals(List.of(FormPolicy.DEFAULT_CLEAN), policy.withScanStatus(Map.of(), true).get("scanStatus"));
+            assertEquals(List.of(FormPolicy.DEFAULT_FAILED), policy.withScanStatus(Map.of(), false).get("scanStatus"));
+        }
     }
 
     @Test
