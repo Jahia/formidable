@@ -241,15 +241,15 @@ export default function PhoneInput({
           const value = detail.value;
           const usable =
             (typeof value === "string" || typeof value === "number") && String(value).trim() !== "";
-          if (answeredByVisitor || !usable) {
-            if (sync()) {
-              announce();
-            }
-            return;
+          const applies = usable && !answeredByVisitor;
+          if (applies) {
+            instance.setNumber(String(value));
           }
-          instance.setNumber(String(value));
           if (sync()) {
             announce();
+          }
+          if (!applies) {
+            return;
           }
           const holder = wrapper();
           if (detail.then === "readOnly") {

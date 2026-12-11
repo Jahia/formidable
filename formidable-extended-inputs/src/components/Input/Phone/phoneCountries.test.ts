@@ -23,16 +23,16 @@ describe("toCountryCodes", () => {
     expect(toCountryCodes(["DE", "fr", "DE"])).toEqual(["de", "fr"]);
   });
 
-  it("drops what is not a two-letter code", () => {
+  it("drops the empty values", () => {
     expect(toCountryCodes(undefined)).toEqual([]);
-    expect(toCountryCodes(["", "FRA", "419", " ch "])).toEqual(["ch"]);
+    expect(toCountryCodes(null)).toEqual([]);
+    expect(toCountryCodes(["", " ch "])).toEqual(["ch"]);
   });
 });
 
 describe("regionOf", () => {
   it("gives the region of a language tag", () => {
     expect(regionOf("fr-FR")).toBe("fr");
-    expect(regionOf("de_CH")).toBe("ch");
     expect(regionOf("zh-Hant-TW")).toBe("tw");
   });
 

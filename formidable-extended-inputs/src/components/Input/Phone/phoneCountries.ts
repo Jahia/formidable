@@ -1,19 +1,14 @@
-/** An ISO 3166-1 alpha-2 code in lower case, as intl-tel-input writes it: "fr". */
+/** A country code in lower case, as intl-tel-input writes it: "fr". */
 export type CountryCode = string;
 
 const ISO2 = /^[a-z]{2}$/;
 
 export function toCountryCodes(values: unknown): CountryCode[] {
-  const list = Array.isArray(values)
-    ? values
-    : values === undefined || values === null
-      ? []
-      : [values];
   const codes: CountryCode[] = [];
-  for (const value of list) {
+  for (const value of [values ?? []].flat()) {
     // Jahia's `country` choicelist stores upper-case codes.
     const code = String(value).trim().toLowerCase();
-    if (ISO2.test(code) && !codes.includes(code)) {
+    if (code && !codes.includes(code)) {
       codes.push(code);
     }
   }
@@ -25,7 +20,7 @@ export function regionOf(languageTag: string): CountryCode {
   try {
     region = new Intl.Locale(languageTag).region;
   } catch {
-    region = /^[a-z]{2,3}[-_]([a-z]{2})(?:[-_]|$)/i.exec(languageTag)?.[1];
+    return "";
   }
   const code = (region ?? "").toLowerCase();
   // A UN M.49 region such as "419" names no country.
