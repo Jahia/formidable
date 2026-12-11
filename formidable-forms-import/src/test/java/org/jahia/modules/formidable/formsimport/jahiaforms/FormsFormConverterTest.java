@@ -426,6 +426,12 @@ class FormsFormConverterTest {
                 Map.of(FormsOptionNames.TERMS_LABEL, new FormsOption(FormsOptionNames.TERMS_LABEL, null, Map.of("en", "{}"))), List.of(), List.of(), false);
         assertEquals(Map.of("en", "<p>I agree</p>"),
                 EVERYTHING.convert(formOf(empty), null).fields().toList().get(0).i18nProperties().get(FormsFieldTypes.STATEMENT));
+
+        // the title of another language when the label's language has none
+        FormsField plain = new FormsField("terms_0_3", "u3", "fcnt:acceptTermCheckboxDefinition", Map.of("en", "I agree"), null,
+                Map.of(FormsOptionNames.TERMS_LABEL, new FormsOption(FormsOptionNames.TERMS_LABEL, "{}", Map.of())), List.of(), List.of(), false);
+        assertEquals(Map.of("", "<p>I agree</p>"),
+                EVERYTHING.convert(formOf(plain), null).fields().toList().get(0).i18nProperties().get(FormsFieldTypes.STATEMENT));
     }
 
     @Test

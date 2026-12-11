@@ -16,10 +16,13 @@ const ANY_TAG = tagOf("[a-z][a-z0-9]*", "gi");
 const LINK_OPEN_TAG = new RegExp(String.raw`<a\b(${ATTRIBUTES})>`, "gi");
 const IMAGE_TAG = new RegExp(String.raw`<img\b(${ATTRIBUTES})>`, "gi");
 const ATTRIBUTE = /([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g;
-const LINE_EDGES = /^(?:\s|&nbsp;|&#160;|<br\s*\/?>)+|(?:\s|&nbsp;|&#160;|<br\s*\/?>)+$/gi;
 const COMMENT = /<!--[\s\S]*?-->/g;
-const SPACE =
-  /&(?:nbsp|ensp|emsp|thinsp|#160|#8194|#8195|#8201|#8203|#x0*a0|#x0*200[239b]);|\u200b/gi;
+const SPACES = String.raw`&(?:nbsp|ensp|emsp|thinsp|#160|#8194|#8195|#8201|#8203|#x0*a0|#x0*200[239b]);|\u200b`;
+const SPACE = new RegExp(SPACES, "gi");
+// A space, a break, or a formatting element that holds only spaces.
+const BLANK = String.raw`(?:\s|${SPACES}|<br\s*\/?>|<(${FORMATS})\b${ATTRIBUTES}>(?:\s|${SPACES})*<\/\1\s*>)`;
+const LEADING_BLANKS = new RegExp(String.raw`^${BLANK}+`, "i");
+const TRAILING_BLANKS = new RegExp(String.raw`${BLANK}+$`, "i");
 const REL_TOKEN = /^[a-z0-9._:-]+$/i;
 // An e-mail address, a phone number or an anchor of the page: the form stays open.
 const SAME_PAGE_HREF = /^\s*(?:mailto:|tel:|#(?!#))/i;
@@ -84,7 +87,7 @@ export function statementHtml(statement: string | undefined): string {
   }
   const html = statement
     .split(BLOCK_TAG)
-    .map((line) => line.replace(LINE_EDGES, ""))
+    .map((line) => line.replace(LEADING_BLANKS, "").replace(TRAILING_BLANKS, ""))
     .filter(hasContent)
     .join("<br>")
     .replace(LINK_OPEN_TAG, (_tag, attributes: string) => linkOpenTag(attributes));

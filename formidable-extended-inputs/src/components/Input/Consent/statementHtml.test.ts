@@ -27,6 +27,7 @@ describe("statementHtml", () => {
     expect(statementHtml('<p><img alt=" " src="/logo.png"></p>')).toBe("");
     expect(statementHtml('<p><img src="/logo.png" alt="&nbsp;"></p>')).toBe("");
     expect(statementHtml('<p><!-- <img src="/logo.png" alt="Logo"> --></p>')).toBe("");
+    expect(statementHtml('<p><img src="/logo.png" alt=""><!-- <img alt="Logo"> --></p>')).toBe("");
   });
 
   it("drops a block with no text, so it leaves no empty line", () => {
@@ -137,6 +138,9 @@ describe("statementHtml", () => {
   it("drops the line breaks and spaces at the edges of a line, so the required mark follows the text", () => {
     expect(statementHtml("<p>I accept<br>&nbsp;</p>")).toBe("I accept");
     expect(statementHtml("<p><br>I accept <br/></p>")).toBe("I accept");
+    expect(statementHtml("<p>I accept<br>&#xa0;</p>")).toBe("I accept");
+    expect(statementHtml("<p>I accept<br><strong>&nbsp;</strong></p>")).toBe("I accept");
+    expect(statementHtml("<p><em> </em><br>I accept</p>")).toBe("I accept");
   });
 
   it("keeps the inline markup of a rich text", () => {
