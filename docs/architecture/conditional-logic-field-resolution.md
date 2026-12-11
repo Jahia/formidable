@@ -136,8 +136,7 @@ The evaluator combines the results as follows:
 | satisfied rules and fail-safe failures only | hidden, fail-safe | visible |
 | ignored rules only | visible | visible |
 
-A measured verdict lets the server reject a value sent for the hidden element (`FMDB-013`). A fail-safe
-verdict only skips the required validation. In `any` mode, a rule that cannot be evaluated makes a
+In `any` mode, a rule that cannot be evaluated makes a
 "no match" verdict a fail-safe, because that rule could have matched.
 
 ## Sources outside the form: providers
@@ -252,8 +251,7 @@ reached. Such an interval matches nothing by construction, so both evaluators **
 the rule**: it takes no part in the verdict, and an element whose rules are all ignored
 shows, as an element without rules does. Counted as satisfied, it would show an element
 in `any` mode forever, and counted as failed, it would hide it forever. Near the flip,
-the ambiguity window gives the element a verdict per candidate day: days that agree keep it,
-in either mode, and days that disagree give the fail-safe. The rule
+the per-day verdict above applies in either mode. The rule
 editor steers away from authoring these (each calendar is bounded by the other side,
 equality included since both bounds are) and warns when a stored rule currently matches
 no date.

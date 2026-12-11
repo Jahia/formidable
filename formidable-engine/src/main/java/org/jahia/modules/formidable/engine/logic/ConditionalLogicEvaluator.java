@@ -258,25 +258,22 @@ public class ConditionalLogicEvaluator {
      * field whose rules are all ignored shows, as one without rules does.
      */
     private Visibility anyRuleVerdict(List<ConditionalLogicRule> rules, String day, Set<String> visiting) {
-        boolean anyCounted = false;
+        boolean anyMeasuredFailure = false;
         boolean anyFailsafeFailure = false;
         for (ConditionalLogicRule rule : rules) {
             switch (evaluateRule(rule, day, visiting)) {
                 case SATISFIED -> {
                     return Visibility.VISIBLE;
                 }
-                case FAILED_FAILSAFE -> {
-                    anyCounted = true;
-                    anyFailsafeFailure = true;
-                }
-                case FAILED_MEASURED -> anyCounted = true;
+                case FAILED_FAILSAFE -> anyFailsafeFailure = true;
+                case FAILED_MEASURED -> anyMeasuredFailure = true;
                 case IGNORED -> { /* no part in the verdict */ }
             }
         }
-        if (!anyCounted) {
-            return Visibility.VISIBLE;
+        if (anyFailsafeFailure) {
+            return Visibility.HIDDEN_FAILSAFE;
         }
-        return anyFailsafeFailure ? Visibility.HIDDEN_FAILSAFE : Visibility.HIDDEN_MEASURED;
+        return anyMeasuredFailure ? Visibility.HIDDEN_MEASURED : Visibility.VISIBLE;
     }
 
     private RuleResult evaluateRule(ConditionalLogicRule rule, String day, Set<String> visiting) {
