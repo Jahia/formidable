@@ -57,9 +57,11 @@ const linkOpenTag = (attributes: string) => {
       case "target":
         break;
       case "rel":
-        value
-          .split(/\s+/)
-          .forEach((token) => REL_TOKEN.test(token) && rel.add(token.toLowerCase()));
+        for (const token of value.split(/\s+/)) {
+          if (REL_TOKEN.test(token)) {
+            rel.add(token.toLowerCase());
+          }
+        }
         break;
       case "href":
         href = value;
