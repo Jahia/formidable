@@ -8,6 +8,7 @@ import '~/design/prefill.css';
 import '~/design/authoring.css';
 import '~/design/visualEdit.css';
 import '~/design/visually-hidden.css';
+// after visually-hidden.css: its narrow-width reset of the option labels wins on order, at equal specificity
 import '~/design/matrix.css';
 import '~/design/oneAtATime.css';
 import {type FormProps} from './types';
