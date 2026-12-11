@@ -52,6 +52,20 @@ describe('Form logic - 53 Conditional logic import', () => {
 		});
 	});
 
+	it('exports an element with its logicsMatch', () => {
+		importConditionalLogicForm(`${Date.now()}-export`).then(({targetPath}) => {
+			cy.request({
+				url: `/cms/export/default${targetPath}.xml?exportformat=xml&live=false`,
+				auth: {user: 'root', pass: Cypress.env('SUPER_USER_PASSWORD'), sendImmediately: true}
+			}).then(response => {
+				const exported = new DOMParser().parseFromString(response.body, 'application/xml');
+				const element = exported.documentElement;
+				expect(element.localName).to.equal(targetPath.split('/').pop());
+				expect(element.getAttribute('logicsMatch'), 'the logicsMatch of the exported element').to.equal('any');
+			});
+		});
+	});
+
 	it('imports a form with duplicate source names and keeps the weakref bound to the intended source node', () => {
 		importDuplicateSourceNameConditionalLogicForm(`${Date.now()}-duplicates`).then(({
 			formPath,
