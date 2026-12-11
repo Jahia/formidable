@@ -1,8 +1,8 @@
-import {addNode, copyNode, getNodeByPath} from '@jahia/cypress';
+import {copyNode, getNodeByPath} from '@jahia/cypress';
 import gql from 'graphql-tag';
 import {DIRECT_SUBMIT_PATH} from '../../support/constants';
 import {FORMIDABLE_TEST_SITE, getLatestLiveFormSubmission, getPhoneNode} from '../../support/fixtures';
-import {createPublishedLiveFormPage, visitLiveForm} from '../../support/fixtures/forms';
+import {createFormNode, createPublishedLiveFormPage, visitLiveForm} from '../../support/fixtures/forms';
 import {expectErrorResponse, expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
 import {useFormidableSite} from './support';
 
@@ -57,7 +57,7 @@ const browserLanguages = (languages: string[]) => {
 	});
 };
 
-/** Opens the form and waits until intl-tel-input writes an example number as the placeholder of each field. */
+/** Opens the form and waits until intl-tel-input writes an example number as the placeholder of the first field. */
 const openForm = (livePath: string, lang = 'en') => {
 	const form = visitLiveForm(livePath, lang);
 	form.waitUntilHydrated();
@@ -114,7 +114,8 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 			'Phone Reset Form',
 			[
 				getPhoneNode({name: 'phone', title: 'Phone', countrySelector: true, defaultCountry: 'CH', defaultValue: '079 123 45 67'}),
-				getPhoneNode({name: 'other', title: 'Other phone', countrySelector: true})
+				getPhoneNode({name: 'other', title: 'Other phone', countrySelector: true}),
+				getPhoneNode({name: 'strict', title: 'Strict phone', countrySelector: true, pattern: '\\+[0-9]{8,15}', minLength: 8, maxLength: 12})
 			],
 			'phone-reset-form-page',
 			'Phone reset form page',
@@ -137,10 +138,14 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 				expect(fields.find(f => f.name === 'countrySelector')?.defaultValues?.map(v => v.string)).to.deep.equal(['true']);
 			});
 
-		addNode({parentPathOrId: parent, name: 'legacy-phone', primaryNodeType: 'fmdbext:phone'});
-		copyNode(`${parent}/legacy-phone`, parent, 'legacy-phone-copy');
-		getNodeByPath(`${parent}/legacy-phone-copy`, ['countrySelector']).then((response: StoredValueResponse) => {
-			expect(response.data?.jcr?.nodeByPath?.properties ?? []).to.be.empty;
+		// No countrySelector value, as a field saved before the country selector.
+		createFormNode('phone-legacy-form', 'Phone Legacy Form', [getPhoneNode({name: 'phone', title: 'Phone'})]).then(() => {
+			copyNode(`${parent}/phone-legacy-form`, parent, 'phone-legacy-form-copy');
+		});
+		getNodeByPath(`${parent}/phone-legacy-form-copy/fields/phone`, ['countrySelector']).then((response: StoredValueResponse) => {
+			const copy = response.data?.jcr?.nodeByPath;
+			expect(copy, 'the copy').to.exist;
+			expect(copy?.properties, 'countrySelector of the copy').to.be.empty;
 		});
 	});
 
@@ -344,6 +349,69 @@ describe('Form fields - 230 Phone with a country selector (extended-inputs)', ()
 		wrapperOf('phone').find('.iti__selected-country', {timeout: ITI_TIMEOUT}).should('have.attr', 'disabled');
 		cy.get('input[type="hidden"][name="phone"]').should('have.value', '+41797654321');
 		wrapperOf('other').should('be.visible').and('not.have.attr', 'data-fmdb-prefilled');
+	});
+
+	it('keeps a number typed before the selector started, and judges a hidden prefill of that time by the selector rules', () => {
+		browserLanguages(['en']);
+		refetchAssets();
+		cy.intercept('GET', CHUNK('intlTelInput'), req => {
+			req.on('response', res => {
+				res.setDelay(4000);
+			});
+		}).as('core');
+		const form = visitLiveForm(resetLivePath);
+		form.waitUntilHydrated();
+
+		// Cypress types untrusted events, and the island counts only the visitor's own.
+		field('other').should('have.attr', 'name', 'other').focus();
+		field('other').then(() => Cypress.automation('remote:debugger:protocol', {command: 'Input.insertText', params: {text: '+41 79 765 43 21'}}));
+		// The national display fails the pattern and the maxlength of the plain input, and the number holds both.
+		field('strict').should('have.attr', 'name', 'strict').then($input => {
+			$input.val('+33 6 12 34 56 78');
+			const wrapper = $input[0].closest('[data-fmdb-node-name]') as HTMLElement;
+			wrapper.dataset.fmdbPrefilled = 'hidden';
+			wrapper.style.display = 'none';
+			wrapper.setAttribute('aria-hidden', 'true');
+		});
+		cy.wait('@core');
+
+		wrapperOf('strict').find('.iti', {timeout: ITI_TIMEOUT}).should('exist');
+		wrapperOf('strict').should('have.attr', 'data-fmdb-prefilled', 'hidden');
+		cy.get('input[type="hidden"][name="strict"]').should('have.value', '+33612345678');
+		field('strict').should('not.have.attr', 'pattern');
+		field('strict').should('not.have.attr', 'minlength');
+		field('strict').should('not.have.attr', 'maxlength');
+		cy.get('input[type="hidden"][name="other"]').should('have.value', '+41797654321');
+		prefill('other', '+33 6 12 34 56 78');
+		cy.get('input[type="hidden"][name="other"]').should('have.value', '+41797654321');
+	});
+
+	it('starts the selector before the page has finished loading', () => {
+		type Timed = Window & {fmdbStartedAt?: number; fmdbLoadedAt?: number};
+		browserLanguages(['fr-FR']);
+		cy.intercept('GET', '**/fmdb-slow-load-probe.png', {statusCode: 204, delay: 6000});
+		cy.on('window:before:load', (win: Timed) => {
+			win.addEventListener('DOMContentLoaded', () => {
+				const probe = win.document.createElement('img');
+				probe.src = '/fmdb-slow-load-probe.png';
+				win.document.body.append(probe);
+			});
+			win.addEventListener('load', () => {
+				win.fmdbLoadedAt = win.performance.now();
+			});
+			const watch = win.setInterval(() => {
+				if (win.document.querySelector('input[type="hidden"][name="phone"]')) {
+					win.fmdbStartedAt = win.performance.now();
+					win.clearInterval(watch);
+				}
+			}, 50);
+		});
+		visitLiveForm(livePath);
+
+		cy.window().its('fmdbLoadedAt').should('be.a', 'number');
+		cy.window().then((win: Timed) => {
+			expect(win.fmdbStartedAt, 'the start of the selector').to.be.lessThan(win.fmdbLoadedAt ?? 0);
+		});
 	});
 
 	it('goes back to the suggested country and the default value on a reset, then keeps what a prefill script writes again', () => {

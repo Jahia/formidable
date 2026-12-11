@@ -102,7 +102,8 @@ One client island: the country selector of the phone. Everything else is native 
   the open list moves to the first country whose name starts with it.
 - **Allowed countries** narrow the list, and the island refuses a number of another dial code, a number of no country
   such as `+800` included. A Default country or a Top country outside them is ignored. A code that intl-tel-input
-  does not list is ignored too, with a warning in the browser console. The server checks only the pattern: the
+  does not list is ignored too, with a warning in the browser console. When it lists none of them, the field keeps
+  the plain input. The server checks only the pattern: the
   engine has no phone library.
 
 ## Password field (issue [#447](https://github.com/Jahia/formidable/issues/447))

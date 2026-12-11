@@ -238,8 +238,8 @@ describe('Form fields - 228 Phone (extended-inputs)', () => {
 		).then(result => {
 			cy.logout();
 			const form = visitLiveForm(result.livePath);
-			// The server renders the island element, so its absence holds from the first paint.
-			form.get().find('.fmdbext-phone jsm-island').should('not.exist');
+			// The island draws this wrapper on the server, so its absence holds from the first paint.
+			form.get().find('.fmdbext-phone-control').should('not.exist');
 			form.get().find('input[name="phone"]').should('not.have.attr', 'pattern');
 			form.get().find('input[name="phone"]').type('+33 1 23 45 67 89 ext. 12')
 				.should('have.value', '+33 1 23 45 67 89 ext. 12');

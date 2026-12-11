@@ -78,6 +78,16 @@ export default function PhoneInput({
     const listeners = new AbortController();
     let iti: Iti | null = null;
     let disposed = false;
+    let answeredByVisitor = false;
+    tel.addEventListener(
+      "input",
+      (event) => {
+        if (event.isTrusted) {
+          answeredByVisitor = true;
+        }
+      },
+      { signal: listeners.signal },
+    );
 
     const start = async () => {
       const language = locale.split("-")[0];
@@ -107,6 +117,9 @@ export default function PhoneInput({
           configured.filter((code) => !isKnown(code)),
         );
       }
+      if (configured.length > 0 && allowed.length === 0) {
+        throw new Error("intl-tel-input lists none of the allowed countries");
+      }
       const offered = (code: string) =>
         isKnown(code) && (allowed.length === 0 || allowed.includes(code));
       const allowedDialCodes = allowed.flatMap((code) => countries.get(code)?.dialCode ?? []);
@@ -115,6 +128,10 @@ export default function PhoneInput({
       const suggested: Iso2 | "" = isKnown(suggestion) ? suggestion : "";
       const countryNameLocale = languageTag(locale);
 
+      // Before the window load event, intl-tel-input attaches the rules only once it fires.
+      await intlTelInput.attachUtils(() => Promise.resolve(utils));
+      // intl-tel-input cuts the formatted number to the maxlength of the plain input.
+      tel.removeAttribute("maxlength");
       const instance = intlTelInput(tel, {
         initialCountry: suggested,
         countryOrder: countryOrder(suggested, toCountryCodes(topCountries), offered).filter(
@@ -203,13 +220,9 @@ export default function PhoneInput({
         }
       };
 
-      let answeredByVisitor = false;
       tel.addEventListener(
         "input",
-        (event) => {
-          if (event.isTrusted) {
-            answeredByVisitor = true;
-          }
+        () => {
           if (!dropTrunkPrefix()) {
             sync();
           }
@@ -268,15 +281,15 @@ export default function PhoneInput({
 
       const typed = tel.value.trim();
       sync();
-      // A prefill that came before the selector judged the plain input.
+      // eslint-disable-next-line @eslint-react/dom/no-flush-sync -- a change event before the commit would restore the names
+      flushSync(() => setSelectorStarted(true));
+      // A prefill that came before the selector judged the plain input, with its pattern.
       const prefilled = wrapper()?.dataset.fmdbPrefilled;
       if (prefilled === "readonly") {
         instance.setReadonly(true);
       } else if (prefilled === "hidden" && !tel.checkValidity()) {
         clearPrefillMarks();
       }
-      // eslint-disable-next-line @eslint-react/dom/no-flush-sync -- a change event before the commit would restore the names
-      flushSync(() => setSelectorStarted(true));
       if (mirror.value !== typed) {
         announce();
       }
@@ -287,8 +300,19 @@ export default function PhoneInput({
         "formidable-extended-inputs: the country selector of the phone field did not start",
         error,
       );
-      iti?.destroy();
-      iti = null;
+      listeners.abort();
+      tel.setCustomValidity("");
+      if (iti) {
+        const number = iti.getNumber();
+        iti.destroy();
+        iti = null;
+        if (number) {
+          tel.value = number;
+        }
+      }
+      if (maxLength !== undefined) {
+        tel.setAttribute("maxlength", String(maxLength));
+      }
       if (!disposed) {
         setSelectorStarted(false);
       }
