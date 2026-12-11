@@ -30,6 +30,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -206,23 +207,26 @@ final class SubmissionRun {
 
     private boolean callSteps(Pass pass, List<Step> steps) throws QuarantineStoreException {
         boolean progressed = false;
-        for (Step step : steps) {
+        // after a time-out, the call left behind may still read the bytes: no other call or session shares them
+        Iterator<Step> next = steps.iterator();
+        while (next.hasNext() && !pass.timedOut) {
+            Step step = next.next();
             OutcomeKey key = OutcomeKey.of(step.file(), step.check());
-            if (!pass.called.add(key)) {
-                continue;
-            }
-            keepLease(pass.path());
-            RecordedOutcome next = call(pass.path(), step, pass.recorded.get(key));
-            pass.recorded.put(key, next);
-            write(pass, step.check(), key, next);
-            progressed |= passed(next);
-            if (timedOut(next)) {
-                // the call left behind may still read the bytes: no other call, and no other session, shares them
-                pass.timedOut = true;
-                break;
+            if (pass.called.add(key)) {
+                progressed |= callStep(pass, step, key);
             }
         }
         return progressed;
+    }
+
+    /** @return true when the call brought a new {@code PASS} */
+    private boolean callStep(Pass pass, Step step, OutcomeKey key) throws QuarantineStoreException {
+        keepLease(pass.path());
+        RecordedOutcome outcome = call(pass.path(), step, pass.recorded.get(key));
+        pass.recorded.put(key, outcome);
+        write(pass, step.check(), key, outcome);
+        pass.timedOut = timedOut(outcome);
+        return passed(outcome);
     }
 
     private static boolean timedOut(RecordedOutcome outcome) {

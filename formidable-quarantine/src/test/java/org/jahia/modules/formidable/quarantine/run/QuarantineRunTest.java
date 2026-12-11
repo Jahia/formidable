@@ -347,7 +347,7 @@ class QuarantineRunTest {
     }
 
     @Test
-    void aCheckThatNeverAnswersNoLongerHoldsTheRunOfTheSite() throws Exception {
+    void aCheckThatNeverAnswersNoLongerHoldsTheRunOfTheSite() throws InterruptedException {
         // before the time limit, the pass waited for the call, and held the lock of the site, for as long as it lasted
         HangingQualifier hanging = hangingCheck(false);
         Held held = stores.hold(FORM, "VERDICT:PASS");
@@ -374,7 +374,7 @@ class QuarantineRunTest {
     }
 
     @Test
-    void aCallLeftBehindEndsThePassOfItsSubmissionAndFindsTheBytesClosed() throws Exception {
+    void aCallLeftBehindEndsThePassOfItsSubmissionAndFindsTheBytesClosed() throws InterruptedException {
         HangingQualifier hanging = hangingCheck(false).answersAtOnce("FAST");
         lists.put(FORM, List.of(CheckSettings.withDefaults(HangingQualifier.TYPE, "hangingCheck"),
                 remote("remoteCheck")));
@@ -398,7 +398,7 @@ class QuarantineRunTest {
     }
 
     @Test
-    void aCallThatCannotBeMadeStopsThePassWithNoAttempt() throws Exception {
+    void aCallThatCannotBeMadeStopsThePassWithNoAttempt() {
         // the threads of the checks are closed, as when the module stops, or busy with calls left behind
         run.deactivate();
         Held held = stores.hold(FORM, "VERDICT:PASS");
@@ -411,7 +411,7 @@ class QuarantineRunTest {
     }
 
     @Test
-    void aPollPastTheTimeLimitKeepsItsTicket() throws Exception {
+    void aPollPastTheTimeLimitKeepsItsTicket() {
         HangingQualifier hanging = hangingCheck(true);
         Held held = stores.hold(FORM, "VERDICT:PASS");
         try {
