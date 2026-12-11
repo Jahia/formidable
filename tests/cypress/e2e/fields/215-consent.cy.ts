@@ -63,12 +63,9 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 			form.get().find('.fmdbext-consent').as('consent').should('be.visible');
 			cy.get('@consent').find('input[name="gdpr-links"]').as('checkbox');
 
-			cy.get('@consent').find('.fmdbext-consent-label p').should('not.exist');
 			cy.get('@consent').find('.fmdbext-consent-label .fmdbext-consent-statement')
 				.should('have.text', 'I accept the terms of use and the privacy policy.');
-			cy.get('@consent').find('.fmdbext-consent-label a').should('have.length', 2).each($link => {
-				cy.wrap($link).should('have.attr', 'target', '_blank').and('have.attr', 'rel', 'noopener noreferrer');
-			});
+			cy.get('@consent').find('.fmdbext-consent-label a').should('have.length', 2);
 
 			// A keyboard user reaches each link with the Tab key.
 			cy.get('@checkbox').focus();
@@ -79,7 +76,6 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 
 			// The link points at a fragment of this page here, so the test stays on the form.
 			cy.get('@consent').find('.fmdbext-consent-label a').eq(1)
-				.invoke('removeAttr', 'target')
 				.invoke('attr', 'href', '#privacy-link-followed')
 				.realClick();
 			cy.location('hash').should('eq', '#privacy-link-followed');

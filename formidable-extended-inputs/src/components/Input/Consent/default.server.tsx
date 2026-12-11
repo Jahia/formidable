@@ -9,7 +9,6 @@ import { type BaseValidationMessageProps, validationDataAttributes } from "@jahi
 import { HelpText, helpTextId } from "@jahia/formidable-library";
 import "~/design/edit-warning.css";
 import "./consent.css";
-import { statementHtml } from "./statementHtml";
 
 interface ConsentProps extends BaseValidationMessageProps {
   "jcr:title"?: string;
@@ -64,7 +63,7 @@ jahiaComponent(
             {statement && (
               <span
                 className="fmdbext-consent-statement"
-                dangerouslySetInnerHTML={{ __html: statementHtml(statement) }}
+                dangerouslySetInnerHTML={{ __html: statement }}
               />
             )}
             {required && (

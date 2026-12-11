@@ -7,7 +7,6 @@
 // e.g. to reveal fields only once consent is given.
 [fmdbext:consent] > jnt:content, fmdbmix:element, fmdbmix:submittableField, fmdbmix:profileMappableField, fmdbmix:booleanField, fmdbmix:validationMessages
  - helpText (string, richtext[ckeditor.toolbar='FormidableHelp',ckeditor.customConfig='$context/modules/formidable-engine/javascript/ckeditor/helpTextConfig.js']) i18n indexed=no
- // Rich text: the view turns its blocks into lines of the checkbox <label>.
  - statement (string, richtext) i18n indexed=no mandatory
  - termsTarget (weakreference) indexed=no < 'jnt:page', 'jnt:file'
  - termsLinkLabel (string) i18n indexed=no
