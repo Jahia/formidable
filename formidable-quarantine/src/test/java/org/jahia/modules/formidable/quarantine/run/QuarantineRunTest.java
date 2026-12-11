@@ -354,6 +354,8 @@ class QuarantineRunTest {
         try {
             assertTimeoutPreemptively(Duration.ofSeconds(10), this::runIgnoringSchedule);
 
+            // the check went on waiting through the interrupt: its call is left behind, and the pass did not wait
+            assertTrue(hanging.leftBehind(Duration.ofSeconds(5)));
             assertEquals(HeldStates.CHECKING, held.state);
             assertEquals(1, held.attempts);
             OutcomeRecord outcome = held.outcomes.get("item0/hangingCheck");
@@ -369,6 +371,43 @@ class QuarantineRunTest {
             hanging.open();
             run.deactivate();
         }
+    }
+
+    @Test
+    void aCallLeftBehindEndsThePassOfItsSubmissionAndFindsTheBytesClosed() throws Exception {
+        HangingQualifier hanging = hangingCheck(false).answersAtOnce("FAST");
+        lists.put(FORM, List.of(CheckSettings.withDefaults(HangingQualifier.TYPE, "hangingCheck"),
+                remote("remoteCheck")));
+        Held held = stores.hold(FORM, "FAST", "VERDICT:PASS");
+        try {
+            // the check passes item0 and hangs on item1; before, the pass went on with remoteCheck on item0 in a new
+            // session of the bytes, which the call left behind could open too
+            assertTimeoutPreemptively(Duration.ofSeconds(10), this::runIgnoringSchedule);
+
+            assertEquals(1, stores.itemSessions, "the pass opens no other session after the time-out");
+            assertNull(held.outcomes.get("item0/remoteCheck"));
+            assertEquals(SubmissionRun.CHECK_TIMEOUT, held.outcomes.get("item1/hangingCheck").reason());
+            assertEquals(HeldStates.CHECKING, held.state);
+
+            hanging.open();
+            assertTrue(hanging.lateOpenRefused(Duration.ofSeconds(5)), "the late call opens no byte");
+        } finally {
+            hanging.open();
+            run.deactivate();
+        }
+    }
+
+    @Test
+    void aCallThatCannotBeMadeStopsThePassWithNoAttempt() throws Exception {
+        // the threads of the checks are closed, as when the module stops, or busy with calls left behind
+        run.deactivate();
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+
+        PassStoppedException stopped = assertThrows(PassStoppedException.class, this::runIgnoringSchedule);
+
+        assertTrue(stopped.getMessage().contains("stopped with the module"), stopped.getMessage());
+        assertTrue(held.outcomes.isEmpty(), "no outcome, so no attempt, is recorded");
+        assertTrue(released.isEmpty());
     }
 
     @Test

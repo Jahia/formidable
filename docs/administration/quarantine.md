@@ -110,8 +110,11 @@ rules:
 
 - **Time limit.** The run waits for each call, a submit or a poll, up to `checkTimeoutSeconds` (2 minutes by
   default). A call that takes longer counts as a retryable failure with the reason `check.timeout`. The run tries
-  the file again after the back-off. Set the connect and read time-outs of the HTTP client of the check below that
-  limit. The check then answers a failure itself, and leaves no thread behind.
+  the file again after the back-off, except for a check whose `onUnavailable` is `reject`: it rejects the file at
+  once, as on any other failure. Set the connect and read time-outs of the HTTP client of the check below that
+  limit. The check then answers a failure itself, and leaves no thread behind. The run has a few threads for the
+  calls of every site, and a call left behind keeps its thread: while all of them wait, the run of each site stops
+  before its next call, and counts no attempt.
 - **Rate limit.** When the service refuses for a rate limit, such as HTTP 429, or is down, answer a retryable
   failure at once. Do not wait or retry inside the call: the back-off of the run spaces the attempts, and
   `maxAttempts` bounds them.
@@ -394,7 +397,8 @@ The download is `POST /modules/formidable-quarantine/download`. A refused downlo
 | `Run of the quarantine of site <site> skipped: another run holds its lock` | Another server runs the site. The next call tries again. |
 | `Held submission <path>: the checks stopped on <reason> (item <item>, check <check>)` | The run rejected the submission or sent it to review, with that reason. |
 | `Held submission <path>: check <check> threw <class> instead of answering` | The check module failed. The run treats it as a retryable failure of the check. |
-| `Held submission <path>: check <check> did not answer within <limit>, a retryable failure: ...` | The service of the check is slow or blocked. The run goes on, and tries the file again after the back-off. If every call times out, check the service, or raise `checkTimeoutSeconds`. |
+| `Held submission <path>: check <check> did not answer within <limit>, a retryable failure` | The service of the check is slow or blocked. The run goes on, and tries the file again after the back-off, or rejects it when the check has `onUnavailable=reject`. If every call times out, check the service, or raise `checkTimeoutSeconds`. |
+| `Run of the quarantine of site <site> stopped after <n> held submissions: every thread of the checks is busy with a call that did not return` | Calls of checks that ignore their time limit keep every thread of the checks. No attempt is counted, and the next run tries again. Fix the time-outs of those checks, then restart the module to free the threads. |
 | `Held submission <path>: the bytes of <item> differ from the SHA-256 of intake, the release is refused` | The file changed. The submission goes to review with `INTEGRITY_FAILED`. |
 | `Held submission <path>: the actions after release stopped, to resume from index <n>: ...` | An action after release failed. A manager can resume the release. |
 | `Review digest of site <site>: the mail service is not configured or not enabled, no e-mail` | The mail server of Jahia is off. |

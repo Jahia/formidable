@@ -1,7 +1,7 @@
 package org.jahia.modules.formidable.quarantine.run;
 
 import java.time.Duration;
-import java.util.concurrent.CancellationException;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -18,11 +18,14 @@ import java.util.function.Supplier;
  * Runs each call of a check, a submit or a poll, on a thread of its own, and waits for it up to a time limit: a call
  * that never returns can no longer hold the run of a site, and its locks, for ever. A call past the limit is
  * interrupted and left behind; a check that ignores the interrupt keeps its thread until it returns. The threads are
- * bounded: when every one of them is still busy with a call left behind, a new call is refused at once, as a time-out.
+ * bounded and shared by the runs of every site: when every one of them is still busy with a call left behind, a new
+ * call is not made, and the pass of its site stops, as it does once the module stops or the run is interrupted. A
+ * call runs with the context class loader of the run, and inherits no thread-local value of the thread that started
+ * its thread.
  */
 final class CheckCalls implements AutoCloseable {
 
-    /** The most calls at once: the run makes one call at a time, so the rest are calls left behind. */
+    /** The most calls at once, for the runs of every site: each run makes one call at a time. */
     static final int MAX_THREADS = 8;
 
     private final ExecutorService executor;
@@ -34,7 +37,7 @@ final class CheckCalls implements AutoCloseable {
     CheckCalls(int maxThreads) {
         AtomicInteger count = new AtomicInteger();
         ThreadFactory threads = work -> {
-            Thread thread = new Thread(work, "formidable-quarantine-check-" + count.incrementAndGet());
+            Thread thread = new Thread(null, work, "formidable-quarantine-check-" + count.incrementAndGet(), 0, false);
             thread.setDaemon(true);
             return thread;
         };
@@ -45,16 +48,18 @@ final class CheckCalls implements AutoCloseable {
      * @param work  the call of the check
      * @param limit how long to wait for it
      * @return what the call returned
-     * @throws TimeoutException      when the call took longer than the limit, or no thread was free to make it
-     * @throws RuntimeException      what the call threw
-     * @throws CancellationException when the thread of the run was interrupted while it waited: the interrupt is kept
+     * @throws TimeoutException    when the call took longer than the limit
+     * @throws RunStoppedException when the call was not made, because no thread was free or the module stops, or when
+     *                             the thread of the run was interrupted while it waited: the interrupt is kept
+     * @throws RuntimeException    what the call threw
      */
-    <T> T call(Supplier<T> work, Duration limit) throws TimeoutException {
+    <T> T call(Supplier<T> work, Duration limit) throws TimeoutException, RunStoppedException {
         Future<T> future;
         try {
-            future = executor.submit(work::get);
-        } catch (RejectedExecutionException busy) {
-            throw new TimeoutException("every thread of the checks is busy with a call that did not return");
+            future = executor.submit(withLoaderOfTheRun(work));
+        } catch (RejectedExecutionException refused) {
+            throw new RunStoppedException(executor.isShutdown() ? "the checks stopped with the module"
+                    : "every thread of the checks is busy with a call that did not return");
         }
         try {
             return future.get(limit.toMillis(), TimeUnit.MILLISECONDS);
@@ -64,10 +69,25 @@ final class CheckCalls implements AutoCloseable {
         } catch (InterruptedException e) {
             future.cancel(true);
             Thread.currentThread().interrupt();
-            throw new CancellationException("the run was interrupted while it waited for a check");
+            throw new RunStoppedException("the run was interrupted while it waited for a check");
         } catch (ExecutionException e) {
             throw unchecked(e.getCause());
         }
+    }
+
+    /** The call, run with the context class loader of the thread of the run, as a call on that thread had. */
+    private static <T> Callable<T> withLoaderOfTheRun(Supplier<T> work) {
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        return () -> {
+            Thread thread = Thread.currentThread();
+            ClassLoader own = thread.getContextClassLoader();
+            thread.setContextClassLoader(loader);
+            try {
+                return work.get();
+            } finally {
+                thread.setContextClassLoader(own);
+            }
+        };
     }
 
     /** A check throws no checked exception: a cause that is not a runtime exception or an error is wrapped. */

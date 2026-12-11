@@ -105,6 +105,8 @@ final class SubmissionRun {
         final List<ItemFile> files = new ArrayList<>();
         final Set<OutcomeKey> called = new HashSet<>();
         final ItemAccess access = new ItemAccess();
+        /** A call of this pass passed the time limit and may still run: the pass makes no other call. */
+        boolean timedOut;
         Map<OutcomeKey, RecordedOutcome> recorded;
         List<ChainCheck> checks = List.of();
         HeldState state;
@@ -148,7 +150,7 @@ final class SubmissionRun {
             boolean progressed = execute(pass, proceed.steps());
             progressedOnce |= progressed;
             decision = chain.decide(checks, pass.files, pass.recorded);
-            if (!progressed && decision instanceof ChainDecision.Proceed waiting) {
+            if ((!progressed || pass.timedOut) && decision instanceof ChainDecision.Proceed waiting) {
                 return waitForBackoff(pass, progressedOnce, waiting.steps().get(0));
             }
         }
@@ -215,7 +217,8 @@ final class SubmissionRun {
             write(pass, step.check(), key, next);
             progressed |= passed(next);
             if (timedOut(next)) {
-                // the call left behind may still read the bytes in the session of the store: no other call shares it
+                // the call left behind may still read the bytes: no other call, and no other session, shares them
+                pass.timedOut = true;
                 break;
             }
         }
@@ -226,7 +229,7 @@ final class SubmissionRun {
         return outcome.outcome() instanceof Outcome.Failed failed && CHECK_TIMEOUT.equals(failed.reason());
     }
 
-    private RecordedOutcome call(String path, Step step, RecordedOutcome previous) {
+    private RecordedOutcome call(String path, Step step, RecordedOutcome previous) throws RunStoppedException {
         int attempts = previous == null ? 0 : previous.attempts();
         String ticket = previous == null ? null : previous.ticket();
         Qualifier qualifier = step.check().qualifier();
@@ -242,8 +245,8 @@ final class SubmissionRun {
             return recordOf(((Submitted.Answered) submitted).outcome(), ticket, attempts);
         } catch (TimeoutException e) {
             if (log.isWarnEnabled()) {
-                log.warn("Held submission {}: check {} did not answer within {}, a retryable failure: {}", path,
-                        step.check().name(), settings.checkTimeout(), e.getMessage());
+                log.warn("Held submission {}: check {} did not answer within {}, a retryable failure", path,
+                        step.check().name(), settings.checkTimeout());
             }
             return recordOf(new Outcome.Failed(true, CHECK_TIMEOUT), ticket, attempts);
         } catch (RuntimeException e) {
@@ -254,7 +257,7 @@ final class SubmissionRun {
     }
 
     /** Makes one call of a check, and gives up on it after the time limit of the settings. */
-    private <T> T timed(Supplier<T> work) throws TimeoutException {
+    private <T> T timed(Supplier<T> work) throws TimeoutException, RunStoppedException {
         return checkCalls.call(work, settings.checkTimeout());
     }
 
