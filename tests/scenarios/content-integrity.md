@@ -116,7 +116,7 @@ Reason:
 
 Current status:
 - done
-- the checks compile against the deployed module version `3.34`
+- the checks compile against the deployed module version `4.1.2`
 
 ### Cypress side
 
