@@ -16,7 +16,9 @@ describe("statementHtml", () => {
     expect(statementHtml('<p><a href="/terms.html"></a></p>')).toBe("");
     expect(statementHtml("<p>&#xa0;&ensp;&#8203;</p>")).toBe("");
     expect(
-      statementHtml("<p>&emsp;&thinsp;&#8194;&#8195;&#8201;&#x2002;&#x2003;&#x2009;&#x200B;\u200b</p>"),
+      statementHtml(
+        "<p>&emsp;&thinsp;&#8194;&#8195;&#8201;&#x2002;&#x2003;&#x2009;&#x200B;\u200b</p>",
+      ),
     ).toBe("");
     expect(statementHtml("<p><!-- I accept --></p>")).toBe("");
     expect(statementHtml('<p><img src="/logo.png"></p>')).toBe("");
@@ -45,7 +47,9 @@ describe("statementHtml", () => {
     expect(statementHtml("<p><img src='/logo.png' alt='Logo'></p>")).toBe(
       "<img src='/logo.png' alt='Logo'>",
     );
-    expect(statementHtml("<p><img src=/logo.png alt=Logo></p>")).toBe("<img src=/logo.png alt=Logo>");
+    expect(statementHtml("<p><img src=/logo.png alt=Logo></p>")).toBe(
+      "<img src=/logo.png alt=Logo>",
+    );
   });
 
   it("removes the paragraph that wraps a rich text", () => {
