@@ -19,6 +19,7 @@ interface NodeByPathResponse {
 				uuid?: string;
 				properties?: Array<{
 					name: string;
+					value?: string | null;
 					values?: string[] | null;
 				}> | null;
 			} | null;
@@ -56,6 +57,9 @@ const storeLogicRule = (
 	return setNodeProperty(targetPath, 'logics', [storedRule], 'en');
 });
 
+const logicsMatchOf = (path: string) => getNodeByPath(path, ['logicsMatch']).then((response: NodeByPathResponse) =>
+	response.data?.jcr?.nodeByPath?.properties?.find(property => property.name === 'logicsMatch')?.value);
+
 const waitForReferencedSourcePath = (targetPath: string, expectedSourcePath: string) => {
 	cy.waitUntil(() => findConditionalLogicNode(targetPath).then(node => {
 		const logicChild = node?.descendant?.children?.nodes?.[0];
@@ -69,6 +73,7 @@ describe('Form logic - 51 Conditional logic copy and paste', () => {
 	it('copies a whole form and rebinds the weakref inside the copied form', () => {
 		createConditionalLogicForm(`${Date.now()}-full-copy`).then(({formName, formPath, rolePath, targetPath}) => {
 			storeLogicRule(targetPath, rolePath, 'role', 'fmdb:select', 'in', ['admin'], 'logic-role-admin');
+			setNodeProperty(targetPath, 'logicsMatch', 'any', 'en');
 			waitForReferencedSourcePath(targetPath, rolePath);
 
 			const copiedFormName = `${formName}-copy`;
@@ -92,6 +97,7 @@ describe('Form logic - 51 Conditional logic copy and paste', () => {
 				expect(logicChild?.property?.refNode?.path).to.equal(copiedRolePath);
 				expect(logicChild?.property?.refNode?.path).not.to.equal(rolePath);
 			});
+			logicsMatchOf(copiedTargetPath).should('equal', 'any');
 
 			assertContentIntegrityClean({startNode: copiedFormPath});
 		});
@@ -160,6 +166,7 @@ describe('Form logic - 51 Conditional logic copy and paste', () => {
 	it('copies a single logic field without a matching local source and keeps only the JSON rule', () => {
 		createConditionalLogicForm(`${Date.now()}-source-field`).then(({rolePath, targetPath: sourceTargetPath}) => {
 			storeLogicRule(sourceTargetPath, rolePath, 'role', 'fmdb:select', 'in', ['admin'], 'logic-single-field-copy');
+			setNodeProperty(sourceTargetPath, 'logicsMatch', 'any', 'en');
 			waitForReferencedSourcePath(sourceTargetPath, rolePath);
 
 			createConditionalLogicNoMatchingSourceForm(`${Date.now()}-target-form`).then(({formPath}) => {
@@ -186,6 +193,7 @@ describe('Form logic - 51 Conditional logic copy and paste', () => {
 					expect(node.descendant?.name).to.equal('logicsSrc');
 					expect(node.descendant?.children?.nodes ?? []).to.have.length(0);
 				});
+				logicsMatchOf(copiedTargetPath).should('equal', 'any');
 
 				assertContentIntegrityClean({startNode: formPath});
 			});

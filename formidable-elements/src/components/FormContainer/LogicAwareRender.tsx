@@ -80,7 +80,7 @@ const ATTACH_ZONE_TO_FIELD_SCRIPT = "(function(s){var z=s.previousElementSibling
 
 const LogicAwareRender = ({node, view, parameters, className, showLogicHidden}: LogicAwareRenderProps) => {
 	const {renderContext} = useServerContext();
-	const {logics: rawLogics} = getNodeProps<{logics?: string[]}>(node, ["logics"]);
+	const {logics: rawLogics, logicsMatch} = getNodeProps<{logics?: string[]; logicsMatch?: string}>(node, ["logics", "logicsMatch"]);
 	const logics = node.isNodeType("fmdbmix:formLogicElement")
 		? parseConditionalLogicRules(rawLogics ?? [])
 		: [];
@@ -119,6 +119,7 @@ const LogicAwareRender = ({node, view, parameters, className, showLogicHidden}: 
 			// never prints it in a message, empties it after a refusal, and never evaluates a rule on it.
 			data-fmdb-sensitive={node.isNodeType(SENSITIVE_FIELD_MIXIN) ? "true" : undefined}
 			data-fmdb-logics={hasLogic ? JSON.stringify(logics) : undefined}
+			data-fmdb-logics-match={hasLogic && logicsMatch === "any" ? "any" : undefined}
 			// Rendered on every surface (harmless: the client hook is off in edit mode), absent when
 			// nothing checks the field, so the client never asks about a field with no action.
 			data-fmdb-field-action={fieldActions.trigger}

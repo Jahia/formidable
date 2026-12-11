@@ -19,8 +19,8 @@ import org.slf4j.LoggerFactory;
  * (complementary conditions can no longer both fail), and that a submitted value for a
  * field this state hides becomes detectable. A missing, oversized or malformed
  * declaration degrades to {@link #EMPTY}, which reproduces the historical fail-safe:
- * provider rules count as not satisfied, their target fields as hidden, and hidden
- * fields' required validation is skipped.
+ * provider rules count as not satisfied, so their target fields count as hidden unless
+ * another rule matches in 'any' mode, and hidden fields' required validation is skipped.
  */
 public final class LogicStateDeclaration {
 

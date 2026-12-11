@@ -53,8 +53,8 @@ still submitted.
 Other `data-fmdb-*` attributes are functional markers the client reads, not styling hooks,
 and they may change with the feature they serve: `data-fmdb-step` on each step wrapper (the
 class `fmdb-step` is the hook), `data-fmdb-msg-*` on the controls (the contributor's validation
-messages, see [Custom validation](../architecture/custom-validation.md)), `data-fmdb-logics` and
-`data-fmdb-logic-value` (conditional logic, see
+messages, see [Custom validation](../architecture/custom-validation.md)), `data-fmdb-logics`,
+`data-fmdb-logics-match` and `data-fmdb-logic-value` (conditional logic, see
 [How to extend views and elements](../extension/how-to-extend-views-and-elements-from-third-party-module.md)),
 `data-fmdb-field-action` on the wrapper of a field with actions (`blur` or `submit`, when the
 page asks the engine about the value — see [Field actions](../architecture/field-actions.md)),

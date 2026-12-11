@@ -2,6 +2,7 @@ package org.jahia.modules.formidable.engine.servlet;
 
 import org.jahia.modules.formidable.engine.servlet.FormDataParser;
 import org.jahia.modules.formidable.engine.logic.ConditionalLogicRule;
+import org.jahia.modules.formidable.engine.logic.LogicMatch;
 import org.jahia.modules.formidable.engine.migration.RemovedIn;
 import org.jahia.modules.formidable.engine.options.FormidableOptionsSourceService;
 import org.jahia.modules.formidable.engine.options.ManualOptionEntries;
@@ -56,6 +57,8 @@ class FormFieldMetadataCollector {
      * @param sensitiveFields the names of the fields carrying {@code fmdbmix:sensitiveField}, a name one of whose
      *                        fields carries it included: their values go to the actions that opt in and nowhere else
      *                        (docs/architecture/form-submission-flow.md, "Sensitive fields")
+     * @param logicMatch      how the rules of an element combine, by element name — only the elements whose
+     *                        {@code logicsMatch} is {@code any}; an element absent from it combines with ALL
      */
     record Result(
             Map<String, FormDataParser.FieldInfo> fieldInfos,
@@ -63,10 +66,26 @@ class FormFieldMetadataCollector {
             Map<String, String> logicIdToFieldName,
             Map<String, Set<String>> fieldParentContainers,
             Map<String, List<ResolvedFieldAction>> fieldActions,
-            Set<String> sensitiveFields
+            Set<String> sensitiveFields,
+            Map<String, LogicMatch> logicMatch
     ) {
         Result {
             sensitiveFields = sensitiveFields == null ? Set.of() : Set.copyOf(sensitiveFields);
+            logicMatch = logicMatch == null ? Map.of() : Map.copyOf(logicMatch);
+            if (logicMatch.containsValue(LogicMatch.ALL)) {
+                throw new IllegalArgumentException("ALL is the absence of an entry in logicMatch: " + logicMatch);
+            }
+        }
+
+        /** A result where every element combines its rules with ALL — the shape every test wrote before the mode existed. */
+        Result(Map<String, FormDataParser.FieldInfo> fieldInfos,
+               Map<String, List<ConditionalLogicRule>> fieldLogicRules,
+               Map<String, String> logicIdToFieldName,
+               Map<String, Set<String>> fieldParentContainers,
+               Map<String, List<ResolvedFieldAction>> fieldActions,
+               Set<String> sensitiveFields) {
+            this(fieldInfos, fieldLogicRules, logicIdToFieldName, fieldParentContainers, fieldActions, sensitiveFields,
+                    Map.of());
         }
 
         /** A result without field actions — the shape every test wrote before the field actions existed. */
@@ -150,15 +169,16 @@ class FormFieldMetadataCollector {
         var fieldActions = new HashMap<String, List<ResolvedFieldAction>>();
         var sensitiveFields = new HashSet<String>();
         var duplicateFieldActions = new HashMap<String, List<ResolvedFieldAction>>();
+        var logicMatch = new HashMap<String, LogicMatch>();
 
         var ctx = new CollectorContext(fieldInfos, fieldLogicRules, logicIdToFieldName, fieldParentContainers, fieldActions,
-                sensitiveFields, duplicateFieldActions, optionsResolver);
+                sensitiveFields, duplicateFieldActions, logicMatch, optionsResolver);
 
         if (!formNode.hasNode(FIELDS_NODE)) {
             log.debug("[FormFieldMetadataCollector] No '{}' child on form node '{}'",
                     FIELDS_NODE, formNode.getPath());
             return new Result(fieldInfos, fieldLogicRules, logicIdToFieldName, fieldParentContainers, fieldActions,
-                    sensitiveFields);
+                    sensitiveFields, logicMatch);
         }
 
         JCRNodeWrapper fieldList = formNode.getNode(FIELDS_NODE);
@@ -181,7 +201,7 @@ class FormFieldMetadataCollector {
 
         log.debug("[FormFieldMetadataCollector] Allowed fields: {}", fieldInfos.keySet());
         return new Result(fieldInfos, fieldLogicRules, logicIdToFieldName, fieldParentContainers, fieldActions,
-                sensitiveFields);
+                sensitiveFields, logicMatch);
     }
 
     // --- Internal ---
@@ -195,6 +215,8 @@ class FormFieldMetadataCollector {
             Set<String> sensitiveFields,
             /** The actions of the first duplicate field of a name that has some, for a name that turns out sensitive. */
             Map<String, List<ResolvedFieldAction>> duplicateFieldActions,
+            /** The elements whose rules combine with ANY, by name. */
+            Map<String, LogicMatch> logicMatch,
             SourcedOptionsResolver optionsResolver
     ) {}
 
@@ -248,6 +270,7 @@ class FormFieldMetadataCollector {
 
         String containerName = node.getName();
         ctx.fieldLogicRules.put(containerName, rules);
+        registerLogicMatch(node, containerName, ctx);
         resolveLogicsSrc(node, rules, ctx);
         if (parentContainerName != null && !containerName.equals(parentContainerName)) {
             ctx.fieldParentContainers
@@ -256,6 +279,27 @@ class FormFieldMetadataCollector {
         }
 
         return containerName;
+    }
+
+    /**
+     * Records an element whose rules combine with ANY; ALL, the default, is the absence of an entry. Called next to
+     * each write of the element's rules, so the mode always belongs to the rules the evaluator reads under that name.
+     */
+    private static void registerLogicMatch(JCRNodeWrapper node, String name, CollectorContext ctx)
+            throws RepositoryException {
+        String stored = node.hasProperty(FmdbProperty.LOGICS_MATCH)
+                ? node.getProperty(FmdbProperty.LOGICS_MATCH).getString()
+                : null;
+        LogicMatch match = LogicMatch.fromStored(stored);
+        if (stored != null && match == LogicMatch.ALL && !"all".equals(stored)) {
+            log.warn("[FormFieldMetadataCollector] Unknown rule mode '{}' on '{}': its rules combine as 'all'.",
+                    stored, node.getPath());
+        }
+        if (match == LogicMatch.ANY) {
+            ctx.logicMatch.put(name, LogicMatch.ANY);
+        } else {
+            ctx.logicMatch.remove(name);
+        }
     }
 
     private static void registerField(JCRNodeWrapper node, String parentContainerName, CollectorContext ctx)
@@ -290,6 +334,7 @@ class FormFieldMetadataCollector {
             List<ConditionalLogicRule> rules = ConditionalLogicRule.parse(node.getProperty(FmdbProperty.LOGICS).getValues());
             if (!rules.isEmpty()) {
                 ctx.fieldLogicRules.put(name, rules);
+                registerLogicMatch(node, name, ctx);
                 resolveLogicsSrc(node, rules, ctx);
             }
         }
@@ -319,12 +364,7 @@ class FormFieldMetadataCollector {
                     JCRNodeWrapper sourceField = (JCRNodeWrapper) srcNode.getProperty(FmdbProperty.LOGIC_NODE_SOURCE).getNode();
                     bindLogicSource(logicId, sourceField, node, ctx);
                 } catch (Exception e) {
-                    // No NODE_REMOVED listener cleans dangling rules yet: after the
-                    // source field is deleted, the evaluator falls back to the stale
-                    // sourceFieldName, finds nothing submitted, and required validation
-                    // is silently skipped on the dependents. WARN (like the analogous
-                    // unknown-operator case) is what makes that state discoverable in
-                    // ops logs instead of at data-analysis time.
+                    // No listener cleans a rule whose source was deleted: it fails as a fail-safe, so WARN.
                     warnBrokenLogicSource(logicId, node, "the rule's source field no longer exists ("
                             + e.getMessage() + ")");
                 }
@@ -348,9 +388,10 @@ class FormFieldMetadataCollector {
     }
 
     private static void warnBrokenLogicSource(String logicId, JCRNodeWrapper node, String reason) {
-        log.warn("[FormFieldMetadataCollector] Broken logic source for logicId '{}' on '{}': {} — its dependents "
-                + "evaluate as fail-safe hidden and their required validation is skipped. Re-point or remove the "
-                + "rule in the editor.", logicId, node.getPath(), reason);
+        log.warn("[FormFieldMetadataCollector] Broken logic source for logicId '{}' on '{}': {} — the rules on it "
+                + "fail as a fail-safe, so unless another rule matches in 'any' mode their elements count as hidden "
+                + "and their required validation is skipped. Re-point or remove the rule in the editor.",
+                logicId, node.getPath(), reason);
     }
 
     /**

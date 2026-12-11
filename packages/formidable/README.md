@@ -122,8 +122,8 @@ bundle and a plain page script both use it. A source has two halves with the sam
 - the page half, a `PageLogicSource` your page script pushes:
   `(window.formidableLogicSources ??= []).push(source)`, before or after Formidable's script runs.
 
-A rule on a source that no module registered fails closed: its field stays hidden on the page and
-on the server. [Conditional logic field resolution](https://github.com/Jahia/formidable/blob/main/docs/architecture/conditional-logic-field-resolution.md)
+A rule on a source that no module registered fails closed: the rule is false on the page and on the
+server, so its field stays hidden unless another rule matches under "at least one rule matches". [Conditional logic field resolution](https://github.com/Jahia/formidable/blob/main/docs/architecture/conditional-logic-field-resolution.md)
 describes the registration and the evaluation.
 
 These, with the help text, validation, mask and logic-source exports above, are the whole public

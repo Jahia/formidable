@@ -15,7 +15,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Evaluates conditional logic rules server-side to determine field visibility.
- * A field is visible when ALL its rules are satisfied (AND logic).
+ * A field is visible when ALL its rules are satisfied (AND logic), or, when its
+ * {@link LogicMatch} is ANY, when one of them is (OR logic).
  * Handles transitive visibility (hidden source → rule fails) and parent container inheritance.
  */
 public class ConditionalLogicEvaluator {
@@ -42,17 +43,22 @@ public class ConditionalLogicEvaluator {
         HIDDEN_MEASURED,
         /**
          * Hidden as a fail-safe: at least one deciding rule could not be evaluated (no
-         * declaration for its provider reference, unknown operator, broken binding).
-         * Required validation is skipped but nothing else may act on it — the field may
-         * well have been legitimately visible and filled in the browser.
+         * declaration for its provider reference, unknown operator, broken binding), or the
+         * element's verdicts on the candidate days disagree. Required validation is skipped
+         * but nothing else may act on it — the field may well have been legitimately visible
+         * and filled in the browser.
          */
         HIDDEN_FAILSAFE
     }
 
-    /** A rule either holds, or fails with the provenance of that failure. */
-    private enum RuleResult { SATISFIED, FAILED_MEASURED, FAILED_FAILSAFE }
+    /**
+     * A rule holds, fails with the provenance of that failure, or takes no part in the
+     * verdict (a 'between' interval emptied by the submission day).
+     */
+    private enum RuleResult { SATISFIED, FAILED_MEASURED, FAILED_FAILSAFE, IGNORED }
 
     private final Map<String, List<ConditionalLogicRule>> fieldLogicRules;
+    private final Map<String, LogicMatch> logicMatch;
     private final Map<String, String> logicIdToFieldName;
     private final Map<String, Set<String>> fieldParentContainers;
     private final Map<String, List<String>> submittedValues;
@@ -77,7 +83,20 @@ public class ConditionalLogicEvaluator {
             LogicStateDeclaration declaration
     ) {
         this(fieldLogicRules, logicIdToFieldName, fieldParentContainers, submittedValues,
-                declaration, Clock.systemUTC());
+                declaration, Map.of(), Clock.systemUTC());
+    }
+
+    /** {@code logicMatch} names the elements whose rules combine with ANY; absent means ALL. */
+    public ConditionalLogicEvaluator(
+            Map<String, List<ConditionalLogicRule>> fieldLogicRules,
+            Map<String, String> logicIdToFieldName,
+            Map<String, Set<String>> fieldParentContainers,
+            Map<String, List<String>> submittedValues,
+            LogicStateDeclaration declaration,
+            Map<String, LogicMatch> logicMatch
+    ) {
+        this(fieldLogicRules, logicIdToFieldName, fieldParentContainers, submittedValues,
+                declaration, logicMatch, Clock.systemUTC());
     }
 
     /** Visible for tests: lets them pin the evaluation instant. */
@@ -89,7 +108,21 @@ public class ConditionalLogicEvaluator {
             LogicStateDeclaration declaration,
             Clock clock
     ) {
+        this(fieldLogicRules, logicIdToFieldName, fieldParentContainers, submittedValues,
+                declaration, Map.of(), clock);
+    }
+
+    ConditionalLogicEvaluator(
+            Map<String, List<ConditionalLogicRule>> fieldLogicRules,
+            Map<String, String> logicIdToFieldName,
+            Map<String, Set<String>> fieldParentContainers,
+            Map<String, List<String>> submittedValues,
+            LogicStateDeclaration declaration,
+            Map<String, LogicMatch> logicMatch,
+            Clock clock
+    ) {
         this.fieldLogicRules = fieldLogicRules;
+        this.logicMatch = logicMatch;
         this.logicIdToFieldName = logicIdToFieldName;
         this.fieldParentContainers = fieldParentContainers;
         this.submittedValues = submittedValues;
@@ -139,7 +172,7 @@ public class ConditionalLogicEvaluator {
      * "not hidden by the parents"). The combined verdict is only as strong as its
      * weakest link: one fail-safe parent degrades it.
      */
-    private Visibility parentContainersVerdict(String fieldName, Set<String> visiting) {
+    private Visibility parentContainersVerdict(String fieldName, String day, Set<String> visiting) {
         Set<String> parentNames = fieldParentContainers.get(fieldName);
         if (parentNames == null || parentNames.isEmpty()) {
             return Visibility.VISIBLE;
@@ -147,7 +180,7 @@ public class ConditionalLogicEvaluator {
 
         boolean allParentsMeasured = true;
         for (String parentName : parentNames) {
-            Visibility parentVisibility = visibility(parentName, visiting);
+            Visibility parentVisibility = visibility(parentName, day, visiting);
             if (parentVisibility == Visibility.VISIBLE) {
                 return Visibility.VISIBLE;
             }
@@ -158,11 +191,29 @@ public class ConditionalLogicEvaluator {
         return allParentsMeasured ? Visibility.HIDDEN_MEASURED : Visibility.HIDDEN_FAILSAFE;
     }
 
+    /**
+     * The verdict of the field on each candidate day, as the browser gives it on the visitor's
+     * one day. Days that agree keep the verdict and its provenance; days that disagree mean the
+     * visibility hinges on a day the server cannot know, and only the fail-safe is honest.
+     */
     public Visibility visibility(String fieldName) {
-        return visibility(fieldName, new HashSet<>());
+        Visibility agreed = null;
+        String agreedDay = null;
+        for (String day : todayCandidates) {
+            Visibility verdict = visibility(fieldName, day, new HashSet<>());
+            if (agreed == null) {
+                agreed = verdict;
+                agreedDay = day;
+            } else if (agreed != verdict) {
+                log.debug("Conditional logic: '{}' is {} on {} but {} on {}, so it counts as hidden by the fail-safe",
+                        fieldName, agreed, agreedDay, verdict, day);
+                return Visibility.HIDDEN_FAILSAFE;
+            }
+        }
+        return agreed;
     }
 
-    private Visibility visibility(String fieldName, Set<String> visiting) {
+    private Visibility visibility(String fieldName, String day, Set<String> visiting) {
         // The cycle guard must cover the parent walk too: JCR names are only unique
         // among siblings, so a conditional container and a field inside it may share
         // a name — the parent graph then carries a self-loop, and an unguarded
@@ -170,7 +221,7 @@ public class ConditionalLogicEvaluator {
         if (!visiting.add(fieldName)) return Visibility.VISIBLE;
 
         try {
-            Visibility parentVerdict = parentContainersVerdict(fieldName, visiting);
+            Visibility parentVerdict = parentContainersVerdict(fieldName, day, visiting);
             if (parentVerdict != Visibility.VISIBLE) {
                 return parentVerdict;
             }
@@ -178,17 +229,21 @@ public class ConditionalLogicEvaluator {
             List<ConditionalLogicRule> rules = fieldLogicRules.get(fieldName);
             if (rules == null || rules.isEmpty()) return Visibility.VISIBLE;
 
+            if (logicMatch.getOrDefault(fieldName, LogicMatch.ALL) == LogicMatch.ANY) {
+                return anyRuleVerdict(rules, day, visiting);
+            }
+
             // Rules are ANDed: any failing rule hides the field. One measured failure is
             // enough to prove the verdict, however many other rules fell back to the
             // fail-safe — the field was hidden for that measurable reason alone.
             boolean anyFailsafeFailure = false;
             for (ConditionalLogicRule rule : rules) {
-                switch (evaluateRule(rule, visiting)) {
+                switch (evaluateRule(rule, day, visiting)) {
                     case FAILED_MEASURED -> {
                         return Visibility.HIDDEN_MEASURED;
                     }
                     case FAILED_FAILSAFE -> anyFailsafeFailure = true;
-                    case SATISFIED -> { /* keep looking */ }
+                    case SATISFIED, IGNORED -> { /* keep looking */ }
                 }
             }
             return anyFailsafeFailure ? Visibility.HIDDEN_FAILSAFE : Visibility.VISIBLE;
@@ -197,7 +252,32 @@ public class ConditionalLogicEvaluator {
         }
     }
 
-    private RuleResult evaluateRule(ConditionalLogicRule rule, Set<String> visiting) {
+    /**
+     * Rules are ORed: one satisfied rule shows the field. The hidden verdict is measured
+     * only when every rule failed measurably; one fail-safe failure might have been the
+     * satisfied rule, so it degrades the verdict. An ignored rule takes no part, and a
+     * field whose rules are all ignored shows, as one without rules does.
+     */
+    private Visibility anyRuleVerdict(List<ConditionalLogicRule> rules, String day, Set<String> visiting) {
+        boolean anyMeasuredFailure = false;
+        boolean anyFailsafeFailure = false;
+        for (ConditionalLogicRule rule : rules) {
+            switch (evaluateRule(rule, day, visiting)) {
+                case SATISFIED -> {
+                    return Visibility.VISIBLE;
+                }
+                case FAILED_FAILSAFE -> anyFailsafeFailure = true;
+                case FAILED_MEASURED -> anyMeasuredFailure = true;
+                case IGNORED -> { /* no part in the verdict */ }
+            }
+        }
+        if (anyFailsafeFailure) {
+            return Visibility.HIDDEN_FAILSAFE;
+        }
+        return anyMeasuredFailure ? Visibility.HIDDEN_MEASURED : Visibility.VISIBLE;
+    }
+
+    private RuleResult evaluateRule(ConditionalLogicRule rule, String day, Set<String> visiting) {
         if (!rule.isFieldRule()) {
             return evaluateProviderRule(rule);
         }
@@ -205,12 +285,13 @@ public class ConditionalLogicEvaluator {
         String sourceFieldName = resolveSourceFieldName(rule);
         if (sourceFieldName == null) {
             // Broken binding: the rule references a field this submission does not know.
-            // Not measurable, so the target field counts as hidden without consequences
-            // beyond skipping its required validation.
+            // Not measurable, so the rule fails as a fail-safe: unless another rule matches
+            // under ANY, the target field counts as hidden without consequences beyond
+            // skipping its required validation.
             return RuleResult.FAILED_FAILSAFE;
         }
 
-        Visibility sourceVisibility = visibility(sourceFieldName, visiting);
+        Visibility sourceVisibility = visibility(sourceFieldName, day, visiting);
         if (sourceVisibility != Visibility.VISIBLE) {
             // A hidden source cannot satisfy a rule; the failure is only as provable as
             // the source's own verdict.
@@ -221,52 +302,27 @@ public class ConditionalLogicEvaluator {
 
         List<String> values = submittedValues.getOrDefault(sourceFieldName, List.of());
 
+        ConditionalLogicRule resolved = rule;
         if (rule.referencesToday()) {
-            return evaluateTodayRule(rule, values);
+            resolved = rule.withTodayResolved(day);
+            if (isEmptyInterval(resolved)) {
+                // A 'between' interval emptied by the day (its fixed bound now past "today",
+                // or not yet reached) matches nothing by construction: the rule is ignored
+                // rather than hiding its field forever, or showing it forever under ANY. The
+                // rule editor warns about it. Mirrors the browser evaluator.
+                log.debug("Conditional logic rule {} on '{}' has an empty 'between' interval on {}, so it is ignored",
+                        rule.logicId(), sourceFieldName, day);
+                return RuleResult.IGNORED;
+            }
         }
 
-        Boolean satisfied = evaluateFieldOperator(rule, values);
+        Boolean satisfied = evaluateFieldOperator(resolved, values);
         if (satisfied == null) {
             reportUnknownOperator(rule);
             return RuleResult.FAILED_FAILSAFE;
         }
 
         return satisfied ? RuleResult.SATISFIED : RuleResult.FAILED_MEASURED;
-    }
-
-    /**
-     * Evaluates a rule comparing against the submission day, once per candidate
-     * resolution of the sentinel. All candidates agreeing means the verdict does not
-     * depend on which day the visitor's really was, so it keeps its normal provenance;
-     * a disagreement means the visibility genuinely hinges on a day the server cannot
-     * know, and only the fail-safe is honest — hidden, but never acted upon.
-     */
-    private RuleResult evaluateTodayRule(ConditionalLogicRule rule, List<String> values) {
-        Boolean agreed = null;
-        for (String day : todayCandidates) {
-            ConditionalLogicRule resolved = rule.withTodayResolved(day);
-            // A 'between' interval emptied by the submission day (its fixed bound
-            // now past "today", or not yet reached) matches nothing by construction:
-            // the rule is ignored — counts as satisfied — rather than hiding its
-            // field forever. The rule editor warns about it. Mirrors the browser
-            // evaluator; near the flip the candidates disagree and the ordinary
-            // fail-safe below applies.
-            Boolean satisfied = isEmptyInterval(resolved)
-                    ? Boolean.TRUE
-                    : evaluateFieldOperator(resolved, values);
-            if (satisfied == null) {
-                reportUnknownOperator(rule);
-                return RuleResult.FAILED_FAILSAFE;
-            }
-
-            if (agreed == null) {
-                agreed = satisfied;
-            } else if (!agreed.equals(satisfied)) {
-                return RuleResult.FAILED_FAILSAFE;
-            }
-        }
-
-        return Boolean.TRUE.equals(agreed) ? RuleResult.SATISFIED : RuleResult.FAILED_MEASURED;
     }
 
     /** Whether a resolved 'between' rule's interval contains no date at all. */
@@ -327,15 +383,17 @@ public class ConditionalLogicEvaluator {
      * declared the referenced state at submit time, the rule is evaluated against that
      * declaration — the same semantics as the client evaluator, and one single declared
      * state for every rule reading it. Without a declaration this is the historical
-     * fail-safe: not satisfied, so the field counts as hidden and required validation is
-     * skipped, which avoids rejecting legitimate submissions where the field was hidden
-     * client-side. Expected by design, hence debug and not warn.
+     * fail-safe: not satisfied, so unless another rule matches under ANY the field counts
+     * as hidden and required validation is skipped, which avoids rejecting legitimate
+     * submissions where the field was hidden client-side. Expected by design, hence
+     * debug and not warn.
      */
     private RuleResult evaluateProviderRule(ConditionalLogicRule rule) {
         String ref = rule.providerRef();
         if (ref == null || !declaration.isDeclared(rule.sourceType(), ref)) {
             log.debug("Conditional logic rule {} has no declared state (source type '{}'): "
-                    + "the target field counts as hidden and its required validation is skipped.",
+                    + "the rule fails, so unless another rule matches in 'any' mode the target field "
+                    + "counts as hidden and its required validation is skipped.",
                     rule.logicId(), rule.sourceType());
             return RuleResult.FAILED_FAILSAFE;
         }
@@ -362,10 +420,11 @@ public class ConditionalLogicEvaluator {
     }
 
     /**
-     * An operator this engine does not implement makes its target field count as hidden,
-     * which also skips the field's required validation — silently, if we let it. That is
-     * indistinguishable from a legitimately hidden field, so it must be reported: it means
-     * either corrupted rule JSON or a rule authored against a newer engine.
+     * An operator this engine does not implement fails its rule, so unless another rule
+     * matches under ANY its target field counts as hidden, which also skips the field's
+     * required validation — silently, if we let it. That is indistinguishable from a
+     * legitimately hidden field, so it must be reported: it means either corrupted rule
+     * JSON or a rule authored against a newer engine.
      */
     private static void reportUnknownOperator(ConditionalLogicRule rule) {
         String operator = rule.operator();
@@ -378,8 +437,9 @@ public class ConditionalLogicEvaluator {
         }
         if (firstTime) {
             log.warn("Unknown conditional logic operator '{}' (rule {}): the rule cannot be "
-                    + "evaluated, so its target field counts as hidden and its required "
-                    + "validation is skipped. Check the stored rule or the module version.",
+                    + "evaluated and fails, so unless another rule matches in 'any' mode its target field "
+                    + "counts as hidden and its required validation is skipped. Check the stored rule "
+                    + "or the module version.",
                     operator, rule.logicId());
         }
     }

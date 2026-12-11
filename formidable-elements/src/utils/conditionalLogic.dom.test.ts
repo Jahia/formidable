@@ -252,3 +252,69 @@ describe('applyConditionalLogicVisibility on a rule sourced on a sensitive field
 		expect(target().dataset.fmdbLogicHidden).toBe('true');
 	});
 });
+
+const AMOUNT_OVER_3M = {logicId: 'l1', sourceFieldName: 'amount', sourceNodeId: 'a-1', operator: 'gt', value: '3000000'};
+const CHANGE_COMING = {logicId: 'l2', sourceFieldName: 'change', sourceNodeId: 'c-1', operator: 'equals', value: 'yes'};
+const EMPTIED_INTERVAL = {logicId: 'l3', sourceFieldName: 'start', sourceNodeId: 's-1', operator: 'between', valueKind: 'date', values: ['today', '2020-01-01']};
+const UNKNOWN_SOURCE = {logicId: 'l4', sourceType: 'acme:unknown', segment: 'tier', operator: 'equals', value: 'gold'};
+
+const stepForm = (rules: object[], match: string | undefined, amount: string, change: string): HTMLFormElement => {
+	const matchAttribute = match === undefined ? '' : `data-fmdb-logics-match="${match}"`;
+	document.body.innerHTML = `<form>
+		<div data-fmdb-node-name="amount" data-fmdb-node-id="a-1"><input type="text" name="amount" value="${amount}"/></div>
+		<div data-fmdb-node-name="change" data-fmdb-node-id="c-1"><input type="text" name="change" value="${change}"/></div>
+		<div data-fmdb-node-name="start" data-fmdb-node-id="s-1"><input type="text" name="start" value="2026-12-07"/></div>
+		<div id="target" data-fmdb-node-name="step2" data-fmdb-node-id="t-1" ${matchAttribute} data-fmdb-logics='${JSON.stringify(rules.map(rule => JSON.stringify(rule)))}'><input name="welcome"/></div>
+	</form>`;
+	return document.querySelector('form')!;
+};
+
+const shown = (form: HTMLFormElement) => {
+	applyConditionalLogicVisibility(form);
+	return target().dataset.fmdbLogicHidden === 'false';
+};
+
+describe('applyConditionalLogicVisibility with logicsMatch = any', () => {
+	afterEach(() => {
+		document.body.replaceChildren();
+	});
+
+	it('shows the element when one rule matches, and hides it when none does', () => {
+		const rules = [AMOUNT_OVER_3M, CHANGE_COMING];
+
+		expect(shown(stepForm(rules, 'any', '5000000', 'no'))).toBe(true);
+		expect(shown(stepForm(rules, 'any', '1000000', 'yes'))).toBe(true);
+		expect(shown(stepForm(rules, 'any', '1000000', 'no'))).toBe(false);
+	});
+
+	it('combines the rules with all when the element has no mode or an unknown one', () => {
+		const rules = [AMOUNT_OVER_3M, CHANGE_COMING];
+
+		expect(shown(stepForm(rules, undefined, '5000000', 'no'))).toBe(false);
+		expect(shown(stepForm(rules, 'all', '5000000', 'no'))).toBe(false);
+		expect(shown(stepForm(rules, 'none', '5000000', 'no'))).toBe(false);
+		expect(shown(stepForm(rules, 'ANY', '5000000', 'no'))).toBe(false);
+		expect(shown(stepForm(rules, 'all', '5000000', 'yes'))).toBe(true);
+	});
+
+	it('leaves an interval emptied by the submission day out of the verdict', () => {
+		vi.useFakeTimers({toFake: ['Date']});
+		vi.setSystemTime(new Date(2026, 11, 7, 12));
+		try {
+			expect(shown(stepForm([EMPTIED_INTERVAL, AMOUNT_OVER_3M], 'any', '1000000', 'no'))).toBe(false);
+			expect(shown(stepForm([EMPTIED_INTERVAL, AMOUNT_OVER_3M], 'any', '5000000', 'no'))).toBe(true);
+			expect(shown(stepForm([EMPTIED_INTERVAL], 'any', '1000000', 'no'))).toBe(true);
+			expect(shown(stepForm([EMPTIED_INTERVAL, AMOUNT_OVER_3M], 'all', '5000000', 'no'))).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('keeps an element hidden when its only rule cannot be evaluated, and shows it on a match beside one', () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+		expect(shown(stepForm([UNKNOWN_SOURCE], 'any', '5000000', 'yes'))).toBe(false);
+		expect(target().dataset.fmdbLogicUnresolved).toBe('source:acme:unknown');
+		expect(shown(stepForm([UNKNOWN_SOURCE, AMOUNT_OVER_3M], 'any', '5000000', 'no'))).toBe(true);
+	});
+});

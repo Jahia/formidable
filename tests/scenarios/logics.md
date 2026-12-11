@@ -11,6 +11,7 @@ This document describes the conditional logic scenarios covered by the automated
 | `52-conditional-logic-backend.cy.ts` | Backend synchronization | logicsSrc creation/update/removal, rename resilience, logicId/sourceNodeId persistence |
 | `53-conditional-logic-import.cy.ts` | Import (GraphQL `importContent`) | Weakref rebinding to imported nodes, duplicate source names |
 | `510-conditional-logic-today.cy.ts` | Submission-day date rules | Today toggle storage round-trip, live visibility following the visitor's day, declared day at submit |
+| `516-conditional-logic-any-match.cy.ts` | Rule mode (`logicsMatch`) | The edit dialog offers the mode above the rules, `all` by default; in `any` mode a step shows on one matching rule, and the server accepts its values then and rejects them (FMDB-013) when no rule matches; an element without a mode keeps AND |
 | `security/42-logic-coherence.cy.ts` | Server-side coherence | FMDB-013 for provably hidden fields, declared-day plausibility clamp, one-day ambiguity fail-safe |
 
 ## Covered by Java unit tests
@@ -18,7 +19,7 @@ This document describes the conditional logic scenarios covered by the automated
 Location: `formidable-engine/src/test/java/org/jahia/modules/formidable/engine/logic/`
 
 - `ConditionalLogicRule.parse` — rule parsing and normalization
-- `ConditionalLogicEvaluator` — all operators (in/notIn, isChecked/isUnchecked, containsAny/containsAll, before/after/on/between), transitive visibility, AND logic, the today sentinel (declared-day resolution, plausibility clamp, ambiguity-window fail-safe)
+- `ConditionalLogicEvaluator` — all operators (in/notIn, isChecked/isUnchecked, containsAny/containsAll, before/after/on/between), transitive visibility, AND logic, OR logic when `logicsMatch` is `any`, the today sentinel (declared-day resolution, plausibility clamp, ambiguity-window fail-safe)
 - `FormLogicSyncService` — logicId normalization, sourceNodeId normalization, weakref preservation, duplicate-parent visibility, degraded fallback to sourceFieldName
 
 ## Test fixture (Cypress)
@@ -33,8 +34,8 @@ Fields created for conditional logic tests:
 ## Coverage boundary
 
 - The real jContent clipboard UI flow (copy/paste from the UI toolbar) is **not** covered — only GraphQL `copyNode`.
-- Frontend runtime visibility (show/hide in preview/live) is **not** covered by Cypress yet.
-- Server-side submission with conditional logic (hidden fields skip validation) is **not** covered by Cypress yet — only by Java unit tests via `ConditionalLogicEvaluator`.
+- Frontend runtime visibility in live is covered by specs 510 (rules on today), 516 (rule modes) and 42 (logic coherence).
+- Server-side submission with conditional logic is covered by specs 42 and 516, and by the Java unit tests of `ConditionalLogicEvaluator`.
 
 ## CI pickup
 
