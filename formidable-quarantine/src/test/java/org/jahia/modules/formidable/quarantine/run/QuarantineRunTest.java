@@ -398,6 +398,23 @@ class QuarantineRunTest {
     }
 
     @Test
+    void aTimeOutSkipsTheLaterStepsOfItsBatch() {
+        HangingQualifier hanging = hangingCheck(false).answersAtOnce("FAST");
+        Held held = stores.hold(FORM, "VERDICT:PASS", "FAST");
+        try {
+            // one batch holds the check on item0, which hangs, then on item1, which would pass at once
+            assertTimeoutPreemptively(Duration.ofSeconds(10), this::runIgnoringSchedule);
+
+            assertEquals(1, hanging.submits(), "the call left behind shares the bytes with no later step");
+            assertEquals(SubmissionRun.CHECK_TIMEOUT, held.outcomes.get("item0/hangingCheck").reason());
+            assertNull(held.outcomes.get("item1/hangingCheck"));
+        } finally {
+            hanging.open();
+            run.deactivate();
+        }
+    }
+
+    @Test
     void aCallThatCannotBeMadeStopsThePassWithNoAttempt() {
         // the threads of the checks are closed, as when the module stops, or busy with calls left behind
         run.deactivate();
