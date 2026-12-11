@@ -9,6 +9,19 @@ describe("statementHtml", () => {
     expect(statementHtml("")).toBe("");
   });
 
+  it("renders nothing for a rich text with no text, so the checkbox keeps a name", () => {
+    expect(statementHtml("<p>&nbsp;</p>")).toBe("");
+    expect(statementHtml("<p><br></p>")).toBe("");
+    expect(statementHtml("<p><strong>&nbsp;</strong></p>")).toBe("");
+    expect(statementHtml('<p><a href="/terms.html"></a></p>')).toBe("");
+  });
+
+  it("keeps an image, which names the checkbox through its alt text", () => {
+    expect(statementHtml('<p><img src="/logo.png" alt="Logo"></p>')).toBe(
+      '<img src="/logo.png" alt="Logo">',
+    );
+  });
+
   it("removes the paragraph that wraps a rich text", () => {
     expect(statementHtml("<p>I accept the <strong>terms</strong></p>")).toBe(
       "I accept the <strong>terms</strong>",
@@ -25,10 +38,43 @@ describe("statementHtml", () => {
     );
   });
 
-  it("replaces the target and rel the editor already set on a link", () => {
+  it("replaces the target of a link and keeps the rel tokens of its author", () => {
     expect(
-      statementHtml('<p><a target="_self" href="/terms.html" rel=\'nofollow\'>terms</a></p>'),
-    ).toBe(`<a href="/terms.html" ${NEW_TAB}>terms</a>`);
+      statementHtml(
+        '<p><a target="_self" href="/terms.html" rel=\'nofollow Sponsored\'>terms</a></p>',
+      ),
+    ).toBe(
+      '<a href="/terms.html" target="_blank" rel="noopener noreferrer nofollow sponsored">terms</a>',
+    );
+  });
+
+  it("keeps the other attributes of a link as written", () => {
+    expect(
+      statementHtml(
+        '<p><a href="/terms.html" title="Opens in target=new window" data-note=\'a rel="b c\'>terms</a></p>',
+      ),
+    ).toBe(
+      `<a href="/terms.html" title="Opens in target=new window" data-note='a rel="b c' ${NEW_TAB}>terms</a>`,
+    );
+  });
+
+  it("opens no new tab for an e-mail address, a phone number or an anchor of the page", () => {
+    expect(
+      statementHtml(
+        '<p><a href="mailto:dpo@example.com">DPO</a>, <a href="tel:+33100000000">call</a>, <a href="#terms">terms</a></p>',
+      ),
+    ).toBe(
+      '<a href="mailto:dpo@example.com" rel="noopener noreferrer">DPO</a>, <a href="tel:+33100000000" rel="noopener noreferrer">call</a>, <a href="#terms" rel="noopener noreferrer">terms</a>',
+    );
+  });
+
+  it("reads the attributes of a link in any case and form", () => {
+    expect(statementHtml("<p><A HREF=/terms.html?a=b download>terms</A></p>")).toBe(
+      `<a HREF=/terms.html?a=b download ${NEW_TAB}>terms</A>`,
+    );
+    expect(statementHtml('<p><a href="MAILTO:dpo@example.com">DPO</a></p>')).toBe(
+      '<a href="MAILTO:dpo@example.com" rel="noopener noreferrer">DPO</a>',
+    );
   });
 
   it("keeps a Jahia internal link as the render chain rewrites it", () => {
@@ -43,6 +89,15 @@ describe("statementHtml", () => {
     expect(statementHtml("<p>First</p>\n<p>&nbsp;</p>\n<p>Second</p>")).toBe("First<br>Second");
     expect(statementHtml("<ul><li>One</li><li>Two</li></ul>")).toBe("One<br>Two");
     expect(statementHtml('<h2 class="title">Terms</h2><p>I accept</p>')).toBe("Terms<br>I accept");
+    expect(statementHtml("<address>I accept</address>")).toBe("I accept");
+    expect(statementHtml("<table><tr><td>A</td><td>B</td></tr></table>")).toBe("A<br>B");
+    expect(statementHtml("<blockquote><p>Quote</p></blockquote>")).toBe("Quote");
+    expect(statementHtml("<p>A</p><hr><p>B</p>")).toBe("A<br>B");
+  });
+
+  it("drops the line breaks and spaces at the edges of a line, so the required mark follows the text", () => {
+    expect(statementHtml("<p>I accept<br>&nbsp;</p>")).toBe("I accept");
+    expect(statementHtml("<p><br>I accept <br/></p>")).toBe("I accept");
   });
 
   it("keeps the inline markup of a rich text", () => {

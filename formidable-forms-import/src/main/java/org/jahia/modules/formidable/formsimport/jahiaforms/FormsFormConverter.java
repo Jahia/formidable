@@ -836,23 +836,29 @@ public final class FormsFormConverter {
     }
 
     /**
-     * The statement of a consent: the terms label of the box, as its visitors read it. The braces of the
-     * label mark the text the box rendered as a link to the terms file ({@code firstPart <a>hrefLabel</a>
-     * lastPart} in the accept-terms directive): the text stays, the braces go, and the file, a repository
-     * path the statement cannot hold, is reported. The title of the field when the box has no terms label.
+     * The statement of a consent, a rich text: the terms label of the box, as its visitors read it, in a
+     * paragraph. The braces of the label mark the text the box rendered as a link to the terms file
+     * ({@code firstPart <a>hrefLabel</a> lastPart} in the accept-terms directive): the text stays, the braces
+     * go, and the file is reported for the author to link it in the statement. The title of the field when
+     * the box has no terms label.
      */
     private static Map<String, String> statementOf(ImportedField.Builder field, FormsField definition, Map<String, String> titles) {
         Map<String, String> terms = valuesOf(definition.option(FormsOptionNames.TERMS_LABEL));
-        if (terms.isEmpty()) {
-            return titles;
-        }
         Map<String, String> statement = new LinkedHashMap<>();
-        terms.forEach((language, text) -> statement.put(language, LINK_TEXT.matcher(text).replaceAll("$1").trim()));
+        if (terms.isEmpty()) {
+            titles.forEach((language, title) -> statement.put(language, paragraph(title)));
+            return statement;
+        }
+        terms.forEach((language, text) -> statement.put(language, paragraph(LINK_TEXT.matcher(text).replaceAll("$1").trim())));
         String link = plain(definition, FormsOptionNames.LINK);
         if (link != null && !link.isBlank()) {
             field.report(ImportNote.action("field.termsLink", "link", link.trim()));
         }
         return statement;
+    }
+
+    private static String paragraph(String text) {
+        return "<p>" + text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</p>";
     }
 
     private static Map<String, List<String>> trueFalseOptions(FormsField definition, Iterable<String> languages) {

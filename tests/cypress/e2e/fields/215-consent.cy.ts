@@ -1,5 +1,5 @@
 import {getNodeByPath, publishAndWaitJobEnding} from '@jahia/cypress';
-import {getConsentNode} from '../../support/fixtures';
+import {FORMIDABLE_TEST_SITE, getConsentNode} from '../../support/fixtures';
 import {createPublishedLiveFormPage, visitLiveForm} from '../../support/fixtures/forms';
 import {SITE_HOME_PATH} from '../../support/constants';
 import {useFormidableSite} from './support';
@@ -50,12 +50,17 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 	});
 
 	it('renders the links of a rich-text statement inside the label', () => {
+		// The first link is a page of the site, stored as the link picker writes it:
+		// the page must be live for the visitor to reach it.
+		publishAndWaitJobEnding(SITE_HOME_PATH);
+		const termsPage = `/cms/{mode}/{lang}/sites/${FORMIDABLE_TEST_SITE.key}/home.html`;
+
 		createPublishedLiveFormPage(
 			'consent-links-form',
 			'Consent Links Form',
 			[getConsentNode({
 				name: 'gdpr-links',
-				statement: '<p>I accept the <a href="https://www.example.com/terms-of-use">terms of use</a> and the <a href="https://www.example.com/privacy-policy">privacy policy</a>.</p>'
+				statement: `<p>I accept the <a href="${termsPage}">terms of use</a> and the <a href="https://www.example.com/privacy-policy">privacy policy</a>.</p>`
 			})]
 		).then(({livePath}) => {
 			const form = visitLiveForm(livePath);
@@ -67,13 +72,25 @@ describe('Form fields - 215 Consent (extended-inputs)', () => {
 			cy.get('@consent').find('.fmdbext-consent-label p').should('not.exist');
 			cy.get('@consent').find('.fmdbext-consent-label .fmdbext-consent-statement')
 				.should('have.text', 'I accept the terms of use and the privacy policy.');
+			// The required mark follows the statement inside the label.
+			cy.get('@consent').find('.fmdbext-consent-label .fmdbext-consent-statement + .fmdb-required-indicator')
+				.should('exist');
 
 			// Both links sit inside the label and open in a new tab.
 			cy.get('@consent').find('.fmdbext-consent-label a').should('have.length', 2).each($link => {
 				cy.wrap($link).should('have.attr', 'target', '_blank').and('have.attr', 'rel', 'noopener noreferrer');
 			});
+			// The link to the page of the site is resolved, and serves the page.
 			cy.get('@consent').find('.fmdbext-consent-label a').eq(0)
-				.should('have.text', 'terms of use').and('have.attr', 'href', 'https://www.example.com/terms-of-use');
+				.should('have.text', 'terms of use')
+				.invoke('attr', 'href')
+				.then(href => {
+					expect(href, 'href of the page link').to.not.contain('{mode}');
+					expect(href, 'href of the page link').to.not.contain('{lang}');
+					expect(href, 'href of the page link').to.not.contain('##');
+					expect(href, 'href of the page link').to.contain(`/sites/${FORMIDABLE_TEST_SITE.key}/home`);
+					cy.request({url: href, retryOnStatusCodeFailure: true}).its('status').should('eq', 200);
+				});
 			cy.get('@consent').find('.fmdbext-consent-label a').eq(1)
 				.should('have.text', 'privacy policy').and('have.attr', 'href', 'https://www.example.com/privacy-policy');
 
