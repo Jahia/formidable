@@ -87,7 +87,10 @@ export default function PhoneInput({
         import("intl-tel-input"),
         import("intl-tel-input/utils"),
         UI_TRANSLATIONS[language]?.().catch((error: unknown) => {
-          console.warn(`formidable-extended-inputs: the ${language} texts of the phone field did not load`, error);
+          console.warn(
+            `formidable-extended-inputs: the ${language} texts of the phone field did not load`,
+            error,
+          );
           return null;
         }) ?? Promise.resolve(null),
       ]);
@@ -106,7 +109,8 @@ export default function PhoneInput({
           configured.filter((code) => !isKnown(code)),
         );
       }
-      const offered = (code: string) => isKnown(code) && (allowed.length === 0 || allowed.includes(code));
+      const offered = (code: string) =>
+        isKnown(code) && (allowed.length === 0 || allowed.includes(code));
       const allowedDialCodes = allowed.flatMap((code) => countries.get(code)?.dialCode ?? []);
       const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
       const suggestion = suggestCountry(languages, toCountryCodes(defaultCountry)[0], offered);
@@ -115,7 +119,9 @@ export default function PhoneInput({
 
       const instance = intlTelInput(tel, {
         initialCountry: suggested,
-        countryOrder: countryOrder(suggested, toCountryCodes(topCountries), offered).filter(isKnown),
+        countryOrder: countryOrder(suggested, toCountryCodes(topCountries), offered).filter(
+          isKnown,
+        ),
         onlyCountries: allowed.length > 0 ? allowed : null,
         countrySearch: false,
         separateDialCode: true,
@@ -280,7 +286,10 @@ export default function PhoneInput({
     };
 
     start().catch((error: unknown) => {
-      console.warn("formidable-extended-inputs: the country selector of the phone field did not start", error);
+      console.warn(
+        "formidable-extended-inputs: the country selector of the phone field did not start",
+        error,
+      );
       iti?.destroy();
       iti = null;
       if (!disposed) {
