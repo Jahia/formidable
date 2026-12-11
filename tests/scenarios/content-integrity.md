@@ -116,7 +116,7 @@ Reason:
 
 Current status:
 - done
-- the checks compile against the deployed module version `4.1.2`
+- the checks compile against content-integrity `4.1.2`, the version that both provisioning manifests install
 
 ### Cypress side
 
@@ -135,7 +135,7 @@ Current helper:
   - load enabled checks when `checksToRun` is not provided
   - poll until completion
   - treat scans without `resultsID` as clean only when logs explicitly confirm `No error found`
-  - load detailed results only when violations exist
+  - load the results that content-integrity 4 stores for each scan, clean or not
 
 ## Remaining limits
 
