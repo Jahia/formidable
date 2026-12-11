@@ -119,11 +119,10 @@ matrix imported into Formidable lands in such a fieldset.
 
 The markup stays the one of the default view, with three additions: the class `fmdb-matrix`
 and `--fmdb-matrix-columns` on the fieldset, and the heading row `fmdb-matrix-header`, which
-is `aria-hidden` and comes after the fieldset's own help text when it has one: every input keeps its own label and its group, so a screen reader meets the
+is `aria-hidden` and comes after the fieldset's own help text when it has one: every input keeps its own label, clipped out of sight (`visually-hidden.css`), and its group, so a screen reader meets the
 question and the option as it does anywhere else, and the heading row is for the eye. Everything
 else is the stylesheet (`matrix.css`): each group becomes a grid, its legend floated to leave the
-role of rendered legend and take the first cell, the option labels clipped out of sight, the
-rows striped. Under 36rem of width the rows fall back to the stacked layout of a group, labels
+role of rendered legend and take the first cell, the rows striped. Under 36rem of width the rows fall back to the stacked layout of a group, labels
 beside the options. The values are in [CSS variables](css-variables.md#matrix-fieldset).
 
 The view asks three things of the fieldset's elements, and renders as the default view does

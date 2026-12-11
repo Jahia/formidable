@@ -67,14 +67,15 @@ export class CheckboxGroup extends BaseComponent {
 		this.get().should('not.have.attr', 'aria-required');
 		this.getLegend()
 			.find('.fmdb-visually-hidden')
-			.should('have.css', 'position', 'absolute')
-			.invoke('text')
-			.invoke('trim')
-			.should('eq', 'required');
+			.should($hidden => {
+				expect($hidden[0].getBoundingClientRect().width, 'hidden out of sight').to.be.at.most(1);
+				expect($hidden.text().trim()).to.equal('required');
+			});
 		return this;
 	}
 
 	shouldNotBeRequired(): this {
+		this.get().should('not.have.attr', 'aria-required');
 		this.getLegend().find('.fmdb-required-indicator').should('not.exist');
 		this.getLegend().find('.fmdb-visually-hidden').should('not.exist');
 		return this;

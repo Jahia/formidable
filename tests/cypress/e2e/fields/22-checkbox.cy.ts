@@ -60,7 +60,7 @@ describe('Form fields - 22 Checkbox', () => {
 		).then(({livePath}) => {
 			const form = visitLiveForm(livePath);
 
-			form.getCheckboxGroup(CHECKBOX_GROUP.name!).shouldBeVisible().shouldNotBeRequired();
+			form.getCheckboxGroup(CHECKBOX_GROUP.name!).shouldBeVisible().shouldHaveLegend(CHECKBOX_GROUP.title!).shouldNotBeRequired();
 			form.getCheckboxGroup(untitledRequired.name).shouldBeVisible().shouldBeRequired();
 		});
 	});
