@@ -1,35 +1,61 @@
+import {deleteNodeProperty, getNodeByPath, publishAndWaitJobEnding} from '@jahia/cypress';
 import gql from 'graphql-tag';
 import {CONTENT_PATH} from '../../support/constants';
-import {createFormNode, createPublishedLiveFormPage, getInputTextNode, getStepNode} from '../../support/fixtures';
+import {createFormNode, createPublishedLiveFormPage, getInputTextNode, getRadioNode, getSelectNode, getStepNode} from '../../support/fixtures';
 import {visitLiveForm} from '../../support/fixtures/forms';
 import {expectErrorResponse, expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
 import {useFormidableSite} from '../support/useFormidableSite';
 
-/** Shows the element when the amount is over 3 million. */
-const AMOUNT_RULE = JSON.stringify({
+const AMOUNT_FROM_3M_RULE = JSON.stringify({
 	logicId: 'any-amount',
 	sourceFieldName: 'amount',
-	sourceFieldType: 'fmdb:inputText',
-	valueKind: 'text',
-	operator: 'equals',
-	value: 'over'
+	sourceFieldType: 'fmdb:select',
+	valueKind: 'choice',
+	operator: 'in',
+	values: ['3-5m', '5-10m', 'over-10m']
 });
 
-/** Shows the element when a change of situation is expected. */
-const CHANGE_RULE = JSON.stringify({
+const CHANGE_EXPECTED_RULE = JSON.stringify({
 	logicId: 'any-change',
 	sourceFieldName: 'change',
-	sourceFieldType: 'fmdb:inputText',
-	valueKind: 'text',
-	operator: 'equals',
-	value: 'yes'
+	sourceFieldType: 'fmdb:radio',
+	valueKind: 'choice',
+	operator: 'in',
+	values: ['yes-sale', 'yes-job', 'yes-property', 'yes-inheritance', 'yes-maturity']
 });
 
-/**
- * A two-step form whose second step carries both rules, combined with `match` ('all' when absent): the
- * customer case of Jahia/formidable#534, "an amount over 3 million, or a change expected".
- */
-const twoStepForm = (suffix: string, match?: 'all' | 'any') => {
+const INVESTMENT_AMOUNT = getSelectNode({
+	name: 'amount',
+	title: 'Investment amount',
+	required: true,
+	options: [
+		{value: 'under-3m', label: 'Under 3M'},
+		{value: '3-5m', label: '3 to 5M'},
+		{value: '5-10m', label: '5 to 10M'},
+		{value: 'over-10m', label: 'Over 10M'}
+	]
+});
+
+const CHANGE_OF_SITUATION = getRadioNode({
+	name: 'change',
+	title: 'Change of situation in the next two years',
+	required: true,
+	choices: [
+		{value: 'yes-sale', label: 'Yes, sale of a business'},
+		{value: 'yes-job', label: 'Yes, job change'},
+		{value: 'yes-property', label: 'Yes, property'},
+		{value: 'yes-inheritance', label: 'Yes, inheritance'},
+		{value: 'yes-maturity', label: 'Yes, product maturity'},
+		{value: 'no', label: 'No'},
+		{value: 'other', label: 'Other'}
+	]
+});
+
+const liveStepPropertyNames = (stepPath: string) =>
+	getNodeByPath(stepPath, ['logicsMatch'], undefined, [], 'LIVE').then(response =>
+		(response?.data?.jcr?.nodeByPath?.properties ?? []).map((property: {name: string}) => property.name));
+
+const twoStepForm = (suffix: string, match: 'any' | 'absent') => {
 	const detailsStep = getStepNode({
 		name: 'detailsStep',
 		title: 'Details step',
@@ -38,8 +64,8 @@ const twoStepForm = (suffix: string, match?: 'all' | 'any') => {
 	});
 	detailsStep.properties = [
 		...(detailsStep.properties ?? []),
-		{name: 'logics', values: [AMOUNT_RULE, CHANGE_RULE]},
-		...(match ? [{name: 'logicsMatch', value: match}] : [])
+		{name: 'logics', values: [AMOUNT_FROM_3M_RULE, CHANGE_EXPECTED_RULE]},
+		...(match === 'any' ? [{name: 'logicsMatch', value: 'any'}] : [])
 	];
 
 	return createPublishedLiveFormPage(`any-match-${suffix}-${Date.now()}`, `Any match ${suffix}`, [
@@ -47,10 +73,20 @@ const twoStepForm = (suffix: string, match?: 'all' | 'any') => {
 			name: 'profileStep',
 			title: 'Profile step',
 			label: 'Profile step',
-			children: [getInputTextNode({name: 'amount', title: 'Amount'}), getInputTextNode({name: 'change', title: 'Change'})]
+			children: [INVESTMENT_AMOUNT, CHANGE_OF_SITUATION]
 		}),
 		detailsStep
-	]);
+	]).then(info => {
+		if (match === 'absent') {
+			const stepPath = `${info.formPath}/fields/detailsStep`;
+			// The CND autocreates logicsMatch: deleting it gives a step saved before the mode existed.
+			deleteNodeProperty(stepPath, 'logicsMatch', undefined);
+			publishAndWaitJobEnding(info.formPath);
+			liveStepPropertyNames(stepPath).should('not.include', 'logicsMatch');
+		}
+
+		return cy.wrap(info, {log: false});
+	});
 };
 
 const detailsStepWrapper = () => cy.get('[data-fmdb-node-name="detailsStep"]');
@@ -62,6 +98,7 @@ const EDIT_FORM_FIELDS = gql`
 				sections {
 					name
 					fieldSets {
+						name
 						fields {
 							name
 							displayName
@@ -91,16 +128,15 @@ interface EditorField {
 
 interface EditFormResponse {
 	errors?: unknown;
-	data?: {forms?: {editForm?: {sections: Array<{name: string; fieldSets: Array<{fields: EditorField[]}>}>}}};
+	data?: {forms?: {editForm?: {sections: Array<{name: string; fieldSets: Array<{name: string; fields: EditorField[]}>}>}}};
 }
 
-/** The fields of the Conditional display section (`logic`) in the edit dialog of `path`, in their order. */
-const logicSectionFields = (path: string, uiLocale: string) =>
+const logicSectionFieldSets = (path: string, uiLocale: string) =>
 	cy.apollo({query: EDIT_FORM_FIELDS, variables: {path, uiLocale}}).then((response: EditFormResponse) => {
 		expect(response.errors, `GraphQL errors for the edit dialog of ${path}`).to.be.undefined;
 		const section = response.data?.forms?.editForm?.sections.find(candidate => candidate.name === 'logic');
 		expect(section, 'the Conditional display section').to.exist;
-		return cy.wrap(section!.fieldSets.flatMap(fieldSet => fieldSet.fields));
+		return cy.wrap(section!.fieldSets);
 	});
 
 describe('Form logic - 516 An element shown when at least one rule matches', () => {
@@ -121,9 +157,11 @@ describe('Form logic - 516 An element shown when at least one rule matches', () 
 			{uiLocale: 'en', label: 'Show this element when', all: 'all rules match', any: 'at least one rule matches'},
 			{uiLocale: 'fr', label: 'Afficher cet élément quand', all: 'toutes les règles sont satisfaites', any: 'au moins une règle est satisfaite'}
 		].forEach(({uiLocale, label, all, any}) => {
-			it(`offers the choice above the rules, "all" by default (${uiLocale})`, () => {
-				logicSectionFields(`${CONTENT_PATH}/${FORM_NAME}/fields/firstStep`, uiLocale).then(fields => {
-					expect(fields.map(field => field.name), 'the fields of Conditional display').to.deep.equal(['logicsMatch', 'logics']);
+			it(`offers the choice above the rules, in their fieldset, "all" by default (${uiLocale})`, () => {
+				logicSectionFieldSets(`${CONTENT_PATH}/${FORM_NAME}/fields/firstStep`, uiLocale).then(fieldSets => {
+					expect(fieldSets.map(fieldSet => fieldSet.name), 'the fieldsets of Conditional display').to.deep.equal(['rules']);
+					const [{fields}] = fieldSets;
+					expect(fields.map(field => field.name), 'the fields of the rules fieldset').to.deep.equal(['logicsMatch', 'logics']);
 					const [match] = fields;
 					expect(match.displayName).to.equal(label);
 					expect(match.defaultValues?.map(value => value.string)).to.deep.equal(['all']);
@@ -139,24 +177,21 @@ describe('Form logic - 516 An element shown when at least one rule matches', () 
 	describe('the page', () => {
 		it('shows the step when one rule matches, and lets the visitor submit from step 1 when none does', () => {
 			twoStepForm('page', 'any').then(({livePath}) => {
-				// Over 3 million, no change: the amount rule alone shows the step.
 				let form = visitLiveForm(livePath);
-				form.getTextInput('amount').type('over');
-				form.getTextInput('change').type('no');
+				form.getSelectInput('amount').select('Over 10M');
+				form.getRadioGroup('change').select('No');
 				detailsStepWrapper().should('have.attr', 'data-fmdb-logics-match', 'any');
 				form.nextStep();
 				form.getTextInput('details').shouldBeVisible().type('portfolio');
 				form.submit();
 				form.getSuccessMessage().should('be.visible');
 
-				// Under 3 million, a change expected: the change rule alone shows the step.
 				form = visitLiveForm(livePath);
-				form.getTextInput('amount').type('under');
-				form.getTextInput('change').type('yes');
+				form.getSelectInput('amount').select('Under 3M');
+				form.getRadioGroup('change').select('Yes, inheritance');
 				detailsStepWrapper().should('have.attr', 'data-fmdb-logic-hidden', 'false');
 
-				// Under 3 million, no change: no rule matches, the step hides and step 1 submits.
-				form.getTextInput('change').clear().type('no');
+				form.getRadioGroup('change').select('No');
 				detailsStepWrapper().should('have.attr', 'data-fmdb-logic-hidden', 'true');
 				form.getTextInput('details').shouldBeDisabled();
 				form.submit();
@@ -165,14 +200,14 @@ describe('Form logic - 516 An element shown when at least one rule matches', () 
 		});
 
 		it('keeps the step hidden until every rule matches when the element has no mode', () => {
-			twoStepForm('page-all').then(({livePath}) => {
+			twoStepForm('page-all', 'absent').then(({livePath}) => {
 				const form = visitLiveForm(livePath);
-				form.getTextInput('amount').type('over');
-				form.getTextInput('change').type('no');
+				form.getSelectInput('amount').select('Over 10M');
+				form.getRadioGroup('change').select('No');
 				detailsStepWrapper().should('not.have.attr', 'data-fmdb-logics-match');
 				detailsStepWrapper().should('have.attr', 'data-fmdb-logic-hidden', 'true');
 
-				form.getTextInput('change').clear().type('yes');
+				form.getRadioGroup('change').select('Yes, inheritance');
 				detailsStepWrapper().should('have.attr', 'data-fmdb-logic-hidden', 'false');
 			});
 		});
@@ -184,28 +219,28 @@ describe('Form logic - 516 An element shown when at least one rule matches', () 
 				cy.logout();
 				postDirectMultipartSubmission({
 					formId,
-					fields: {amount: 'over', change: 'no', details: 'portfolio'},
+					fields: {amount: 'over-10m', change: 'no', details: 'portfolio'},
 					headers: withSameOriginHeaders()
 				}).then(expectSuccessResponse);
 				postDirectMultipartSubmission({
 					formId,
-					fields: {amount: 'under', change: 'yes', details: 'portfolio'},
+					fields: {amount: 'under-3m', change: 'yes-inheritance', details: 'portfolio'},
 					headers: withSameOriginHeaders()
 				}).then(expectSuccessResponse);
 				postDirectMultipartSubmission({
 					formId,
-					fields: {amount: 'under', change: 'no', details: 'smuggled'},
+					fields: {amount: 'under-3m', change: 'no', details: 'smuggled'},
 					headers: withSameOriginHeaders()
 				}).then(response => expectErrorResponse(response, 400, 'FMDB-013'));
 			});
 		});
 
 		it('still requires every rule for an element without a mode', () => {
-			twoStepForm('server-all').then(({formId}) => {
+			twoStepForm('server-all', 'absent').then(({formId}) => {
 				cy.logout();
 				postDirectMultipartSubmission({
 					formId,
-					fields: {amount: 'over', change: 'no', details: 'smuggled'},
+					fields: {amount: 'over-10m', change: 'no', details: 'smuggled'},
 					headers: withSameOriginHeaders()
 				}).then(response => expectErrorResponse(response, 400, 'FMDB-013'));
 			});

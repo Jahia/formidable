@@ -34,8 +34,8 @@ Fields created for conditional logic tests:
 ## Coverage boundary
 
 - The real jContent clipboard UI flow (copy/paste from the UI toolbar) is **not** covered — only GraphQL `copyNode`.
-- Frontend runtime visibility (show/hide in preview/live) is **not** covered by Cypress yet.
-- Server-side submission with conditional logic (hidden fields skip validation) is **not** covered by Cypress yet — only by Java unit tests via `ConditionalLogicEvaluator`.
+- Frontend runtime visibility in live is covered by specs 510 (rules on today), 516 (rule modes) and 42 (logic coherence).
+- Server-side submission with conditional logic is covered by specs 42 and 516, and by the Java unit tests of `ConditionalLogicEvaluator`.
 
 ## CI pickup
 

@@ -700,7 +700,7 @@ key the rule builder picks, so the dropdown and the rule never disagree.
 
 An `extends` mixin shows up in the Content Editor as a switch-gated fieldset in the main
 section. To give the mapping its own tab, the module ships a form override that declares a
-**jExperience** section, exactly the way the engine declares the **Logic** section for
+**jExperience** section, exactly the way the engine declares the **Conditional display** section for
 `fmdbmix:formLogicElement`. Java module, so the file lives under `META-INF`, not `settings`:
 
 ```

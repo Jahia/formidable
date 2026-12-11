@@ -44,8 +44,9 @@ public class ConditionalLogicEvaluator {
         /**
          * Hidden as a fail-safe: at least one deciding rule could not be evaluated (no
          * declaration for its provider reference, unknown operator, broken binding), or the
-         * candidate days of a rule on today disagree. Required validation is skipped but nothing else may act on it — the field may
-         * well have been legitimately visible and filled in the browser.
+         * element's verdicts on the candidate days disagree. Required validation is skipped
+         * but nothing else may act on it — the field may well have been legitimately visible
+         * and filled in the browser.
          */
         HIDDEN_FAILSAFE
     }
@@ -391,7 +392,7 @@ public class ConditionalLogicEvaluator {
         String ref = rule.providerRef();
         if (ref == null || !declaration.isDeclared(rule.sourceType(), ref)) {
             log.debug("Conditional logic rule {} has no declared state (source type '{}'): "
-                    + "the rule fails, so unless another rule matches in any mode the target field "
+                    + "the rule fails, so unless another rule matches in 'any' mode the target field "
                     + "counts as hidden and its required validation is skipped.",
                     rule.logicId(), rule.sourceType());
             return RuleResult.FAILED_FAILSAFE;
@@ -436,7 +437,7 @@ public class ConditionalLogicEvaluator {
         }
         if (firstTime) {
             log.warn("Unknown conditional logic operator '{}' (rule {}): the rule cannot be "
-                    + "evaluated and fails, so unless another rule matches in any mode its target field "
+                    + "evaluated and fails, so unless another rule matches in 'any' mode its target field "
                     + "counts as hidden and its required validation is skipped. Check the stored rule "
                     + "or the module version.",
                     operator, rule.logicId());

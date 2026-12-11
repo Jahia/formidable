@@ -1,3 +1,4 @@
+import {getNodeByPath} from '@jahia/cypress';
 import {
 	findConditionalLogicNode,
 	getConditionalLogicNode,
@@ -41,6 +42,10 @@ describe('Form logic - 53 Conditional logic import', () => {
 				expect(storedRule.sourceNodeId).to.equal(importedRoleUuid);
 				expect(storedRule.sourceNodeId).not.to.equal(legacySourceNodeId);
 				expect(logicChild?.property?.refNode?.path).to.equal(rolePath);
+			});
+			getNodeByPath(targetPath, ['logicsMatch']).then(response => {
+				const logicsMatch = response?.data?.jcr?.nodeByPath?.properties?.find((property: {name: string}) => property.name === 'logicsMatch');
+				expect(logicsMatch?.value, 'the logicsMatch of the imported element').to.equal('any');
 			});
 
 			assertContentIntegrityClean({startNode: formPath});

@@ -290,7 +290,12 @@ class FormFieldMetadataCollector {
         String stored = node.hasProperty(FmdbProperty.LOGICS_MATCH)
                 ? node.getProperty(FmdbProperty.LOGICS_MATCH).getString()
                 : null;
-        if (LogicMatch.fromStored(stored) == LogicMatch.ANY) {
+        LogicMatch match = LogicMatch.fromStored(stored);
+        if (stored != null && match == LogicMatch.ALL && !"all".equals(stored)) {
+            log.warn("[FormFieldMetadataCollector] Unknown rule mode '{}' on '{}': its rules combine as 'all'.",
+                    stored, node.getPath());
+        }
+        if (match == LogicMatch.ANY) {
             ctx.logicMatch.put(name, LogicMatch.ANY);
         } else {
             ctx.logicMatch.remove(name);
@@ -359,12 +364,7 @@ class FormFieldMetadataCollector {
                     JCRNodeWrapper sourceField = (JCRNodeWrapper) srcNode.getProperty(FmdbProperty.LOGIC_NODE_SOURCE).getNode();
                     bindLogicSource(logicId, sourceField, node, ctx);
                 } catch (Exception e) {
-                    // No NODE_REMOVED listener cleans dangling rules yet: after the
-                    // source field is deleted, the evaluator falls back to the stale
-                    // sourceFieldName, finds nothing submitted, and required validation
-                    // is silently skipped on the dependents. WARN (like the analogous
-                    // unknown-operator case) is what makes that state discoverable in
-                    // ops logs instead of at data-analysis time.
+                    // No listener cleans a rule whose source was deleted: it fails as a fail-safe, so WARN.
                     warnBrokenLogicSource(logicId, node, "the rule's source field no longer exists ("
                             + e.getMessage() + ")");
                 }
@@ -389,7 +389,7 @@ class FormFieldMetadataCollector {
 
     private static void warnBrokenLogicSource(String logicId, JCRNodeWrapper node, String reason) {
         log.warn("[FormFieldMetadataCollector] Broken logic source for logicId '{}' on '{}': {} — the rules on it "
-                + "fail as a fail-safe, so unless another rule matches in any mode their elements count as hidden "
+                + "fail as a fail-safe, so unless another rule matches in 'any' mode their elements count as hidden "
                 + "and their required validation is skipped. Re-point or remove the rule in the editor.",
                 logicId, node.getPath(), reason);
     }

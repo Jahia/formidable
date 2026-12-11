@@ -119,7 +119,6 @@ const LogicAwareRender = ({node, view, parameters, className, showLogicHidden}: 
 			// never prints it in a message, empties it after a refusal, and never evaluates a rule on it.
 			data-fmdb-sensitive={node.isNodeType(SENSITIVE_FIELD_MIXIN) ? "true" : undefined}
 			data-fmdb-logics={hasLogic ? JSON.stringify(logics) : undefined}
-			// Written only for "any": an element without it combines its rules with AND, as before the mode existed.
 			data-fmdb-logics-match={hasLogic && logicsMatch === "any" ? "any" : undefined}
 			// Rendered on every surface (harmless: the client hook is off in edit mode), absent when
 			// nothing checks the field, so the client never asks about a field with no action.

@@ -253,10 +253,8 @@ describe('applyConditionalLogicVisibility on a rule sourced on a sensitive field
 	});
 });
 
-/** Shown when the amount is over 3,000,000, and, as a second rule, when a change of situation is coming. */
 const AMOUNT_OVER_3M = {logicId: 'l1', sourceFieldName: 'amount', sourceNodeId: 'a-1', operator: 'gt', value: '3000000'};
 const CHANGE_COMING = {logicId: 'l2', sourceFieldName: 'change', sourceNodeId: 'c-1', operator: 'equals', value: 'yes'};
-/** A date interval from "today" to a past day: the submission day empties it. */
 const EMPTIED_INTERVAL = {logicId: 'l3', sourceFieldName: 'start', sourceNodeId: 's-1', operator: 'between', valueKind: 'date', values: ['today', '2020-01-01']};
 const UNKNOWN_SOURCE = {logicId: 'l4', sourceType: 'acme:unknown', segment: 'tier', operator: 'equals', value: 'gold'};
 

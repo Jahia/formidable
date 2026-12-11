@@ -580,12 +580,7 @@ export const ConditionalLogicCmp = (props: SelectorProps) => {
         );
     };
 
-    // A rule authored against a newer module version (unknown sourceType) is shown as-is
-    // and never serialized from here: nothing in this branch fires onChange, so the
-    // stored JSON round-trips unchanged. The runtime fails such rules closed (rule
-    // false, wrapper flagged) — this is the authoring-side mirror of that stance.
-    // Picking another source type in the dropdown remains possible and is a deliberate
-    // rewrite by the contributor.
+    // An unknown sourceType is shown as-is and never serialized here, so its stored JSON round-trips unchanged.
     const renderUnknownSourceRule = () => (
         <div className="fmdbRuleSpan">
             <Typography variant="body" style={{color: 'var(--color-danger)'}}>

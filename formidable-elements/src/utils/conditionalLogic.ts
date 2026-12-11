@@ -526,15 +526,9 @@ export const buildLogicStateHeader = (form: HTMLFormElement): string | null => {
 	return hasAny ? toBase64(JSON.stringify(declaration)) : null;
 };
 
-/** A rule that takes no part in its element's verdict: a 'between' interval the submission day emptied. */
 const IGNORED = 'ignored';
 type RuleVerdict = boolean | typeof IGNORED;
 
-/**
- * Combines the verdicts of an element's rules: every one must match with ALL, one is enough with ANY.
- * An ignored rule takes no part, and an element whose rules are all ignored shows, as one without
- * rules does. Mirrors the server's ConditionalLogicEvaluator.
- */
 const combineRuleVerdicts = (verdicts: RuleVerdict[], anyMatch: boolean): boolean => {
 	const counted = verdicts.filter((verdict): verdict is boolean => verdict !== IGNORED);
 	if (counted.length === 0) return true;
@@ -545,11 +539,7 @@ const evaluateRule = (rule: ConditionalLogicRule, sourceWrapper: HTMLElement): R
 	if (ruleReferencesToday(rule)) {
 		rule = withTodayResolved(rule);
 
-		// A 'between' interval emptied by the submission day (its fixed bound now
-		// past "today", or not yet reached) matches nothing by construction: the
-		// rule is ignored — takes no part in the verdict — rather than hiding its
-		// field forever, or showing it forever under ANY. The rule editor warns
-		// about it. Mirrors the server evaluator.
+		// An interval emptied by the day matches nothing, so the rule is ignored, as on the server.
 		const [from, to] = rule.values ?? [];
 		if (rule.operator === 'between' && from && to && compareDate(from, to) > 0) {
 			return IGNORED;

@@ -1075,6 +1075,18 @@ class ConditionalLogicEvaluatorTest {
     }
 
     @Test
+    void anyModeShowsOnAMatchAfterARuleThatCouldNotBeEvaluated() {
+        ConditionalLogicEvaluator evaluator = new ConditionalLogicEvaluator(
+                Map.of("target", List.of(
+                        providerRule("cookie", "consent", "exists", null),
+                        rule("plan", "in", null, List.of("pro")))),
+                Map.of(), Map.of(), Map.of("plan", List.of("pro")),
+                LogicStateDeclaration.EMPTY, Map.of("target", LogicMatch.ANY), FIXED_CLOCK);
+
+        assertEquals(ConditionalLogicEvaluator.Visibility.VISIBLE, evaluator.visibility("target"));
+    }
+
+    @Test
     void todaySentinelOnlyAppliesToDateComparisons() {
         // A text rule comparing against the literal string "today" keeps comparing the
         // literal: the sentinel exists for date operators only.
