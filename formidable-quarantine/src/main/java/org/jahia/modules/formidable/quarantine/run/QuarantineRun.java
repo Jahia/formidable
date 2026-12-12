@@ -26,6 +26,7 @@ import org.jahia.modules.formidable.quarantine.store.RunLock;
 import org.jahia.modules.formidable.quarantine.store.StaleStateException;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ReferenceCardinality;
@@ -90,6 +91,8 @@ public class QuarantineRun implements QuarantineRunner {
     private RunLock runLock;
     private SiteLocks siteLocks = new SiteLocks();
     private final AtomicReference<ReviewDigest> digest = new AtomicReference<>(ReviewDigest.NONE);
+    /** The threads of the calls of the checks, so that a call that never returns never holds the run of a site. */
+    private final CheckCalls checkCalls = new CheckCalls();
 
     public QuarantineRun() {
         this(new JcrCheckList(), new JcrFormPolicies(), Clock.systemUTC());
@@ -202,9 +205,16 @@ public class QuarantineRun implements QuarantineRunner {
             lease.set(DEFAULT_LEASE);
         }
         if (log.isInfoEnabled()) {
-            log.info("Run of the quarantine configured: allowInProcessFirst={}, maxAttempts={}, lease={}",
-                    configured.allowInProcessFirst(), configured.backoff().maxAttempts(), lease.get());
+            log.info("Run of the quarantine configured: allowInProcessFirst={}, maxAttempts={}, lease={}, "
+                    + "checkTimeout={}", configured.allowInProcessFirst(), configured.backoff().maxAttempts(),
+                    lease.get(), configured.checkTimeout());
         }
+    }
+
+    /** Interrupts the calls of the checks still running: a call left behind by a time-out, or a pass that stops. */
+    @Deactivate
+    public void deactivate() {
+        checkCalls.close();
     }
 
     /** @return how long the lock of the run of a site is leased, from {@code lockLeaseSeconds} */
@@ -337,7 +347,7 @@ public class QuarantineRun implements QuarantineRunner {
         Instant now = clock.instant();
         RunSettings current = settings.get();
         SubmissionRun submissionRun = new SubmissionRun(store, checkStore, checkList, qualifiers::get, release(),
-                new SubmissionRun.PassContext(current, clock, runLease::kept));
+                new SubmissionRun.PassContext(current, clock, runLease::kept, checkCalls));
         List<String> forms = formId == null ? checkStore.forms(siteKey) : List.of(formId);
         try {
             for (String form : forms) {
