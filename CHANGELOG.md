@@ -1,5 +1,9 @@
 # formidable Changelog
 
+## 0.6.1
+
+* Fixed required checkbox groups failing accessibility checks; screen readers still announce them as required
+
 ## 0.6.0
 
 ### New Features
