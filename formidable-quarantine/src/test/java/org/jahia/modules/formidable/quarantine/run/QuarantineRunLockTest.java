@@ -179,6 +179,11 @@ class QuarantineRunLockTest {
             public long lockLeaseSeconds() {
                 return leaseSeconds;
             }
+
+            @Override
+            public long checkTimeoutSeconds() {
+                return 120;
+            }
         };
     }
 

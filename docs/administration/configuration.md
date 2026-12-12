@@ -298,7 +298,7 @@ The module reads each file as it stands: a setting that the file does not contai
 
 | PID and file (`karaf/etc/<PID>.cfg`) | Settings |
 |---|---|
-| `org.jahia.modules.formidable.quarantine.run` | `periodSeconds`, `backoffInitialSeconds`, `backoffFactor`, `backoffCapSeconds`, `maxAttempts`, `lockLeaseSeconds`, `allowInProcessFirst` |
+| `org.jahia.modules.formidable.quarantine.run` | `periodSeconds`, `backoffInitialSeconds`, `backoffFactor`, `backoffCapSeconds`, `maxAttempts`, `lockLeaseSeconds`, `checkTimeoutSeconds`, `allowInProcessFirst` |
 | `org.jahia.modules.formidable.quarantine.retention` | `retentionDays`, `periodSeconds` |
 | `org.jahia.modules.formidable.quarantine.digest` | `serverUrl`, `maxEntries` |
 | `org.jahia.modules.formidable.quarantine.files` | `fileAccess` |
