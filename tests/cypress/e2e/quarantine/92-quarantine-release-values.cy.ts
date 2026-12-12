@@ -36,7 +36,7 @@ const FAILED = 'Uploaded Document failed our security scan';
 interface GraphqlBody {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each query of the spec reads its own shape
 	data?: any;
-	errors?: Array<{message?: string}>;
+	errors?: Array<{message?: string; extensions?: {constraintViolations?: ConstraintViolation[]}}>;
 }
 
 interface EditorFieldSet {
@@ -108,6 +108,33 @@ const createForm = (formName: string, onFail: 'reject' | 'releaseValues'): Cypre
 		qualifiers: [getRemoteStubCheckNode()],
 		deferredActions: [getSaveToJcrActionNode(), getUploadObserverActionNode('afterRelease')]
 	});
+
+interface ConstraintViolation {
+	propertyName?: string;
+	constraintMessage?: string;
+}
+
+/** Saves the properties on the node at the path, as root, and returns the property names of the refusals; any other error fails the test. */
+const saveRefusals = (path: string, properties: Array<{name: string; value: string | null}>): Cypress.Chainable<string[]> => {
+	const mutations = properties.map((property, index) => property.value === null
+		? `p${index}: mutateProperty(name: "${property.name}") { delete }`
+		: `p${index}: mutateProperty(name: "${property.name}") { setValue(value: ${JSON.stringify(property.value)}) }`);
+	return cy.request<GraphqlBody>({
+		method: 'POST',
+		url: '/modules/graphql',
+		headers: {Origin: SAME_ORIGIN},
+		body: {
+			query: `mutation($path: String!) { jcr { mutateNode(pathOrId: $path) { ${mutations.join(' ')} } } }`,
+			variables: {path}
+		}
+	}).then(response => {
+		const errors = response.body.errors ?? [];
+		expect(errors.filter(error => !error.extensions?.constraintViolations?.length), 'errors other than a refusal')
+			.to.deep.equal([]);
+		return errors.flatMap(error => error.extensions?.constraintViolations ?? [])
+			.map(violation => violation.propertyName ?? '');
+	});
+};
 
 /** The one held submission of a form. */
 const theHeldSubmission = (formId: string): Cypress.Chainable<HeldSubmissionRecord> =>
@@ -247,6 +274,22 @@ describe('Quarantine - 92 The policy of a form releases the values alone on a fa
 		readUploadObservations().its('observer').should('deep.equal', [
 			{action: 'afterRelease', list: 'deferredActions', files: 0}
 		]);
+	});
+
+	it('Q66: a policy that names a scan status needs both of its texts on save', () => {
+		const path = `${CONTENT_PATH}/policy-texts-form`;
+		createForm('policy-texts-form', 'releaseValues');
+
+		saveRefusals(path, [{name: 'scanStatusClean', value: null}]).then(refused => {
+			expect(refused, 'a name with no clean text').to.deep.equal(['scanStatusClean']);
+		});
+		saveRefusals(path, [{name: 'scanStatusFailed', value: ' '}]).then(refused => {
+			expect(refused, 'a name with a blank failed text').to.deep.equal(['scanStatusFailed']);
+		});
+		saveRefusals(path, [{name: 'scanStatusName', value: null}, {name: 'scanStatusClean', value: null},
+			{name: 'scanStatusFailed', value: null}]).then(refused => {
+			expect(refused, 'no name and no text').to.deep.equal([]);
+		});
 	});
 
 	it('Q44: the editor of a form offers the policy as a switch in the section of the quarantine switch', () => {
