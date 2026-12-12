@@ -53,19 +53,6 @@
 	margin: 0;
 }
 
-/* The option label of a cell: read by assistive technology, shown by the heading row. */
-.fmdb-matrix .fmdb-group-item :is(.fmdb-radio-label, .fmdb-checkbox-label) {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	margin: -1px;
-	padding: 0;
-	overflow: hidden;
-	clip: rect(0, 0, 0, 0);
-	white-space: nowrap;
-	border: 0;
-}
-
 /* The help text comes between the legend and the items in the markup: on an explicit second row, so that
    the items still fill the first row after the legend instead of starting under the help. */
 .fmdb-matrix :is(.fmdb-radio-group, .fmdb-checkbox-group) > .fmdb-form-help {

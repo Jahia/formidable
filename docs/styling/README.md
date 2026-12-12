@@ -82,7 +82,8 @@ form.fmdb-form [data-fmdb-edit-mode="true"]             the form; a div [data-fm
 │  │     ├─ input[type=hidden]                          a hidden field; in edit mode only, inside div.fmdb-authoring-hidden-field (its visible line)
 │  │     └─ div.fmdb-form-group                         a field; a fieldset with .fmdb-radio-group | .fmdb-checkbox-group for a group
 │  │        ├─ label.fmdb-form-label                    legend.fmdb-group-legend for a group; + .fmdb-file-label for a file
-│  │        │  └─ span.fmdb-required-indicator
+│  │        │  ├─ span.fmdb-required-indicator
+│  │        │  └─ span.fmdb-visually-hidden             a required checkbox group: "required", read by screen readers only
 │  │        ├─ input|select|textarea.fmdb-form-control  .fmdb-invalid while the value is invalid;
 │  │        │                                           [data-fmdb-advance-on-change] on the element holding the controls of a field one pick answers
 │  │        │  ┆ div.fmdb-group-items › div.fmdb-group-item › input.fmdb-form-control + label.fmdb-radio-label|.fmdb-checkbox-label
@@ -118,11 +119,10 @@ matrix imported into Formidable lands in such a fieldset.
 
 The markup stays the one of the default view, with three additions: the class `fmdb-matrix`
 and `--fmdb-matrix-columns` on the fieldset, and the heading row `fmdb-matrix-header`, which
-is `aria-hidden` and comes after the fieldset's own help text when it has one: every input keeps its own label and its group, so a screen reader meets the
+is `aria-hidden` and comes after the fieldset's own help text when it has one: every input keeps its own label, clipped out of sight (`visually-hidden.css`), and its group, so a screen reader meets the
 question and the option as it does anywhere else, and the heading row is for the eye. Everything
 else is the stylesheet (`matrix.css`): each group becomes a grid, its legend floated to leave the
-role of rendered legend and take the first cell, the option labels clipped out of sight, the
-rows striped. Under 36rem of width the rows fall back to the stacked layout of a group, labels
+role of rendered legend and take the first cell, the rows striped. Under 36rem of width the rows fall back to the stacked layout of a group, labels
 beside the options. The values are in [CSS variables](css-variables.md#matrix-fieldset).
 
 The view asks three things of the fieldset's elements, and renders as the default view does

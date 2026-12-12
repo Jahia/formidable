@@ -14,7 +14,8 @@
 		"empty": "Aucune valeur"
 	},
 	"fmdb_inputCheckbox": {
-		"error": "Veuillez sélectionner au moins une option"
+		"error": "Veuillez sélectionner au moins une option",
+		"required": "obligatoire"
 	},
 	"fmdb_choiceField": {
 		"sourceUnavailable": "Les options de ce champ sont momentanément indisponibles.",
