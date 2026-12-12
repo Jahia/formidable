@@ -133,9 +133,9 @@ policy rejects a submission whose file a check failed, and shows no value to a m
 | Setting | What it does |
 |---|---|
 | **When a check fails a file** | **Reject the submission** is the default. **Delete the files and release the values** deletes the bytes of every file, then runs the actions after release with the values alone. |
-| **Name of the scan status** | This setting names a value that the module adds to the values of the actions after release, such as `documentScanStatus`. Empty adds no value. |
-| **Scan status when the files are released** | The scan status takes this value when every check passed the files, or when a manager released them. |
-| **Scan status when the values are released alone** | The scan status takes this value when the values go out with no file. |
+| **Name of the scan status** | This setting names a value that the module adds to the values of the actions after release, such as `documentScanStatus`. Empty adds no value. When it is set, the two texts below are required. |
+| **Scan status when the files are released** | The scan status takes this value when every check passed the files, or when a manager released them. Required when a name is set. |
+| **Scan status when the values are released alone** | The scan status takes this value when the values go out with no file. Required when a name is set. |
 | **Show the values to the managers** | The manager screen shows the public values of a held submission. Sensitive values never appear. |
 | **File access of the reviewers** | This setting lowers the [file access](#the-file-access) for this form. Empty keeps the file access of the site. |
 
@@ -145,6 +145,13 @@ only if no action after release ran yet. Another reason to reject, such as `onIn
 The name of the scan status is a letter, then up to 63 letters, digits, `_` or `-`. No field of the form may have
 that name. If a field has it, the module logs an error, sends a passed submission to review with the reason
 `SCAN_STATUS_TAKEN`, and rejects a failed one.
+
+An action after release drops an empty value: Save to JCR stores no property for it. So an empty text would add no
+scan status at all. The editor refuses to save a policy that sets a name and leaves a text empty. A form published
+before this check can still have an empty text. Its releases then write `clean` or `failed`, and the module logs a
+warning that names the form. The editor refuses every save of such a form, a change of its title included, until both
+texts are set; a change of one of its fields still saves. To choose the text, edit the policy of the form and publish
+it.
 
 ## The scheduled run and the purge
 

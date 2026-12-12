@@ -51,6 +51,13 @@
             <artifactId>slf4j-api</artifactId>
             <scope>provided</scope>
         </dependency>
+        <!-- Binds the logs of the tests to java.util.logging, where a test reads a warning with its own handler. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-jdk14</artifactId>
+            <version>${slf4j.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.osgi</groupId>
             <artifactId>osgi.cmpn</artifactId>
@@ -111,6 +118,14 @@
         <dependency>
             <groupId>org.json</groupId>
             <artifactId>json</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- The bean validation API Jahia runs a JCRNodeValidator with: the save check of a form's quarantine policy.
+             The version is the engine's, for the same reason. -->
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+            <version>2.0.2</version>
             <scope>provided</scope>
         </dependency>
         <!-- The unit test of the scope of the API security filter parses its YAML file as the filter reads it. -->
@@ -183,6 +198,8 @@
                         <!-- The engine's api from 0.7, the version this module was split out of. -->
                         <Import-Package>
                             org.jahia.modules.formidable.engine.api;version="[0.7,1)",
+                            <!-- what the platform exports, whichever version: the save check uses the 1.1 API only -->
+                            javax.validation;version="[1.1,3)",
                             *
                         </Import-Package>
                     </instructions>
