@@ -36,7 +36,7 @@ const FAILED = 'Uploaded Document failed our security scan';
 interface GraphqlBody {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each query of the spec reads its own shape
 	data?: any;
-	errors?: Array<{message?: string}>;
+	errors?: Array<{message?: string; extensions?: {constraintViolations?: ConstraintViolation[]}}>;
 }
 
 interface EditorFieldSet {
@@ -119,7 +119,7 @@ const saveRefusals = (path: string, properties: Array<{name: string; value: stri
 	const mutations = properties.map((property, index) => property.value === null
 		? `p${index}: mutateProperty(name: "${property.name}") { delete }`
 		: `p${index}: mutateProperty(name: "${property.name}") { setValue(value: ${JSON.stringify(property.value)}) }`);
-	return cy.request<GraphqlBody & {errors?: Array<{extensions?: {constraintViolations?: ConstraintViolation[]}}>}>({
+	return cy.request<GraphqlBody>({
 		method: 'POST',
 		url: '/modules/graphql',
 		headers: {Origin: SAME_ORIGIN},
