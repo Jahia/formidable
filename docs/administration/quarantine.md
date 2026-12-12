@@ -103,6 +103,27 @@ An in-process check reads the bytes inside the server, and a remote check sends 
 default, the run refuses a list in which an in-process check comes before a remote check. The setting
 `allowInProcessFirst=true` lifts this refusal.
 
+#### Rules for the developer of a check
+
+The run calls one check at a time for a site, and holds the lock of the site meanwhile. So a check follows these
+rules:
+
+- **Time limit.** The run waits for each call, a submit or a poll, up to `checkTimeoutSeconds` (2 minutes by
+  default). A call that takes longer counts as a retryable failure with the reason `check.timeout`. The run tries
+  the file again after the back-off, except for a check whose `onUnavailable` is `reject`: it rejects the file at
+  once, as on any other failure. Set the connect and read time-outs of the HTTP client of the check below that
+  limit. The check then answers a failure itself, and leaves no thread behind. The run has a few threads for the
+  calls of every site, and a call left behind keeps its thread: while all of them wait, the run of each site stops
+  before its next call, and counts no attempt.
+- **Rate limit.** When the service refuses for a rate limit, such as HTTP 429, or is down, answer a retryable
+  failure at once. Do not wait or retry inside the call: the back-off of the run spaces the attempts, and
+  `maxAttempts` bounds them.
+- **Ticket.** When the service takes time to judge a file, answer a ticket once the upload is done, and read the
+  verdict in `poll`. Never wait for the verdict inside `submit`. The run keeps the ticket between its passes, and a
+  poll that times out keeps it too. A submit that times out has no ticket, so the next attempt uploads the file
+  again.
+- **No remote call in `appliesTo`.** The decision reads the metadata of the file only, and has no time limit.
+
 ## The quarantine policy of a form
 
 The section of the switch **Hold uploads in quarantine** offers a second switch, **Quarantine policy**. The policy
@@ -145,6 +166,7 @@ its default.
 | | `backoffCapSeconds` | `3600` | The longest delay between two attempts, in seconds. |
 | | `maxAttempts` | `10` | The number of attempts after which the submission goes to review with the reason `ATTEMPTS_EXHAUSTED`. |
 | | `lockLeaseSeconds` | `600` | How long the lock of the run of a site stays taken after a server stopped without a release. |
+| | `checkTimeoutSeconds` | `120` | How long the run waits for one call of a check. A longer call is a retryable failure, `check.timeout`. At most half of `lockLeaseSeconds`. |
 | | `allowInProcessFirst` | `false` | `true` lets a check that reads the bytes inside the server come before a remote check. |
 | `org.jahia.modules.formidable.quarantine.retention` | `retentionDays` | `30` | The number of days that the module keeps a completed or rejected submission after its last change. |
 | | `periodSeconds` | `86400` | The period of the scheduled purge, in seconds. `0` turns the scheduled purge off. |
@@ -153,7 +175,9 @@ its default.
 | `org.jahia.modules.formidable.quarantine.files` | `fileAccess` | `none` | The ceiling of the [file access](#the-file-access), `none` or `download`. |
 
 A value that the module cannot use is logged with a warning, and the default applies. Examples are a negative
-`retentionDays`, a `lockLeaseSeconds` that is not positive, and a back-off that is not valid.
+`retentionDays`, a `lockLeaseSeconds` that is not positive, a `checkTimeoutSeconds` that is not positive, and a
+back-off that is not valid. A `checkTimeoutSeconds` above half of `lockLeaseSeconds` is lowered to that half, with
+a warning.
 
 The purge deletes only a submission in the state **Completed** or **Rejected** whose last change is older than the
 limit. It deletes the record and the audit of the submission. A submission in any other state is never purged. The
@@ -373,6 +397,8 @@ The download is `POST /modules/formidable-quarantine/download`. A refused downlo
 | `Run of the quarantine of site <site> skipped: another run holds its lock` | Another server runs the site. The next call tries again. |
 | `Held submission <path>: the checks stopped on <reason> (item <item>, check <check>)` | The run rejected the submission or sent it to review, with that reason. |
 | `Held submission <path>: check <check> threw <class> instead of answering` | The check module failed. The run treats it as a retryable failure of the check. |
+| `Held submission <path>: check <check> did not answer within <limit>, a retryable failure` | The service of the check is slow or blocked. The run goes on, and tries the file again after the back-off, or rejects it when the check has `onUnavailable=reject`. If every call times out, check the service, or raise `checkTimeoutSeconds`. |
+| `Run of the quarantine of site <site> stopped after <n> held submissions: every thread of the checks is busy with a call that did not return` | Calls of checks that ignore their time limit keep every thread of the checks. No attempt is counted, and the next run tries again. Fix the time-outs of those checks, then restart the module to free the threads. |
 | `Held submission <path>: the bytes of <item> differ from the SHA-256 of intake, the release is refused` | The file changed. The submission goes to review with `INTEGRITY_FAILED`. |
 | `Held submission <path>: the actions after release stopped, to resume from index <n>: ...` | An action after release failed. A manager can resume the release. |
 | `Review digest of site <site>: the mail service is not configured or not enabled, no e-mail` | The mail server of Jahia is off. |

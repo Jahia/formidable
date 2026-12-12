@@ -58,6 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -158,6 +159,11 @@ class QuarantineRunTest {
             @Override
             public long lockLeaseSeconds() {
                 return QuarantineRun.DEFAULT_LEASE.toSeconds();
+            }
+
+            @Override
+            public long checkTimeoutSeconds() {
+                return settings.checkTimeout().toSeconds();
             }
         };
     }
@@ -329,6 +335,116 @@ class QuarantineRunTest {
         assertEquals(HeldStates.NEEDS_REVIEW, held.state);
         assertEquals("ATTEMPTS_EXHAUSTED", held.decision.reason());
         assertNull(held.nextAttempt);
+    }
+
+    /** The run with a time limit of one second on each call of a check, and a check whose service hangs. */
+    private HangingQualifier hangingCheck(boolean hangOnPoll) {
+        run = newRun(new RunSettings(false, Backoff.DEFAULT, Duration.ofSeconds(1)));
+        HangingQualifier hanging = new HangingQualifier(hangOnPoll);
+        run.addQualifier(hanging);
+        lists.put(FORM, List.of(CheckSettings.withDefaults(HangingQualifier.TYPE, "hangingCheck")));
+        return hanging;
+    }
+
+    @Test
+    void aCheckThatNeverAnswersNoLongerHoldsTheRunOfTheSite() throws InterruptedException {
+        // before the time limit, the pass waited for the call, and held the lock of the site, for as long as it lasted
+        HangingQualifier hanging = hangingCheck(false);
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        try {
+            assertTimeoutPreemptively(Duration.ofSeconds(10), this::runIgnoringSchedule);
+
+            // the check went on waiting through the interrupt: its call is left behind, and the pass did not wait
+            assertTrue(hanging.leftBehind(Duration.ofSeconds(5)));
+            assertEquals(HeldStates.CHECKING, held.state);
+            assertEquals(1, held.attempts);
+            OutcomeRecord outcome = held.outcomes.get("item0/hangingCheck");
+            assertEquals(OutcomeRecord.FAILED, outcome.outcome());
+            assertTrue(outcome.retryable());
+            assertEquals(SubmissionRun.CHECK_TIMEOUT, outcome.reason());
+
+            // the lock of the site is free: the next pass takes it and submits the file again
+            assertTimeoutPreemptively(Duration.ofSeconds(10), this::runIgnoringSchedule);
+            assertEquals(2, hanging.submits());
+            assertEquals(2, held.outcomes.get("item0/hangingCheck").attempts());
+        } finally {
+            hanging.open();
+            run.deactivate();
+        }
+    }
+
+    @Test
+    void aCallLeftBehindEndsThePassOfItsSubmissionAndFindsTheBytesClosed() throws InterruptedException {
+        HangingQualifier hanging = hangingCheck(false).answersAtOnce("FAST");
+        lists.put(FORM, List.of(CheckSettings.withDefaults(HangingQualifier.TYPE, "hangingCheck"),
+                remote("remoteCheck")));
+        Held held = stores.hold(FORM, "FAST", "VERDICT:PASS");
+        try {
+            // the check passes item0 and hangs on item1; before, the pass went on with remoteCheck on item0 in a new
+            // session of the bytes, which the call left behind could open too
+            assertTimeoutPreemptively(Duration.ofSeconds(10), this::runIgnoringSchedule);
+
+            assertEquals(1, stores.itemSessions, "the pass opens no other session after the time-out");
+            assertNull(held.outcomes.get("item0/remoteCheck"));
+            assertEquals(SubmissionRun.CHECK_TIMEOUT, held.outcomes.get("item1/hangingCheck").reason());
+            assertEquals(HeldStates.CHECKING, held.state);
+
+            hanging.open();
+            assertTrue(hanging.lateOpenRefused(Duration.ofSeconds(5)), "the late call opens no byte");
+        } finally {
+            hanging.open();
+            run.deactivate();
+        }
+    }
+
+    @Test
+    void aTimeOutSkipsTheLaterStepsOfItsBatch() {
+        HangingQualifier hanging = hangingCheck(false).answersAtOnce("FAST");
+        Held held = stores.hold(FORM, "VERDICT:PASS", "FAST");
+        try {
+            // one batch holds the check on item0, which hangs, then on item1, which would pass at once
+            assertTimeoutPreemptively(Duration.ofSeconds(10), this::runIgnoringSchedule);
+
+            assertEquals(1, hanging.submits(), "the call left behind shares the bytes with no later step");
+            assertEquals(SubmissionRun.CHECK_TIMEOUT, held.outcomes.get("item0/hangingCheck").reason());
+            assertNull(held.outcomes.get("item1/hangingCheck"));
+        } finally {
+            hanging.open();
+            run.deactivate();
+        }
+    }
+
+    @Test
+    void aCallThatCannotBeMadeStopsThePassWithNoAttempt() {
+        // the threads of the checks are closed, as when the module stops, or busy with calls left behind
+        run.deactivate();
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+
+        PassStoppedException stopped = assertThrows(PassStoppedException.class, this::runIgnoringSchedule);
+
+        assertTrue(stopped.getMessage().contains("stopped with the module"), stopped.getMessage());
+        assertTrue(held.outcomes.isEmpty(), "no outcome, so no attempt, is recorded");
+        assertTrue(released.isEmpty());
+    }
+
+    @Test
+    void aPollPastTheTimeLimitKeepsItsTicket() {
+        HangingQualifier hanging = hangingCheck(true);
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        try {
+            // the first pass submits and gets the ticket; the next two poll it, and each poll passes the limit
+            for (int pass = 0; pass < 3; pass++) {
+                assertTimeoutPreemptively(Duration.ofSeconds(10), this::runIgnoringSchedule);
+            }
+
+            assertEquals(1, hanging.submits(), "the ticket is polled again, the file is not submitted again");
+            assertEquals(2, hanging.polls());
+            assertEquals(SubmissionRun.CHECK_TIMEOUT, held.outcomes.get("item0/hangingCheck").reason());
+            assertEquals(HeldStates.CHECKING, held.state);
+        } finally {
+            hanging.open();
+            run.deactivate();
+        }
     }
 
     @Test

@@ -30,11 +30,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * One pass of the run over one held submission: the chain decides, the run calls the checks of each step, records
@@ -50,6 +53,9 @@ final class SubmissionRun {
     /** The reason of a failure when a check threw instead of answering. */
     static final String CHECK_ERROR = "check.error";
 
+    /** The reason of a failure when a check did not answer within the time limit of the run. */
+    static final String CHECK_TIMEOUT = "check.timeout";
+
     private final QuarantineStore store;
     private final CheckStore checkStore;
     private final CheckList checkList;
@@ -59,6 +65,7 @@ final class SubmissionRun {
     private final RunSettings settings;
     private final Clock clock;
     private final BooleanSupplier leaseKept;
+    private final CheckCalls checkCalls;
 
     /**
      * What one pass of the run applies to each of its submissions.
@@ -67,8 +74,9 @@ final class SubmissionRun {
      * @param clock     the time of the pass
      * @param leaseKept asked before each call of a check and before the release: false stops the pass before the
      *                  call, with a {@link RunStoppedException}
+     * @param calls     runs each call of a check within the time limit of the settings
      */
-    record PassContext(RunSettings settings, Clock clock, BooleanSupplier leaseKept) {
+    record PassContext(RunSettings settings, Clock clock, BooleanSupplier leaseKept, CheckCalls calls) {
     }
 
     SubmissionRun(QuarantineStore store, CheckStore checkStore, CheckList checkList,
@@ -82,6 +90,7 @@ final class SubmissionRun {
         this.settings = context.settings();
         this.clock = context.clock();
         this.leaseKept = context.leaseKept();
+        this.checkCalls = context.calls();
     }
 
     /** Stops the pass before an external call when its lease is lost. */
@@ -97,6 +106,8 @@ final class SubmissionRun {
         final List<ItemFile> files = new ArrayList<>();
         final Set<OutcomeKey> called = new HashSet<>();
         final ItemAccess access = new ItemAccess();
+        /** A call of this pass passed the time limit and may still run: the pass makes no other call. */
+        boolean timedOut;
         Map<OutcomeKey, RecordedOutcome> recorded;
         List<ChainCheck> checks = List.of();
         HeldState state;
@@ -140,7 +151,7 @@ final class SubmissionRun {
             boolean progressed = execute(pass, proceed.steps());
             progressedOnce |= progressed;
             decision = chain.decide(checks, pass.files, pass.recorded);
-            if (!progressed && decision instanceof ChainDecision.Proceed waiting) {
+            if ((!progressed || pass.timedOut) && decision instanceof ChainDecision.Proceed waiting) {
                 return waitForBackoff(pass, progressedOnce, waiting.steps().get(0));
             }
         }
@@ -196,38 +207,62 @@ final class SubmissionRun {
 
     private boolean callSteps(Pass pass, List<Step> steps) throws QuarantineStoreException {
         boolean progressed = false;
-        for (Step step : steps) {
+        // after a time-out, the call left behind may still read the bytes: no other call or session shares them
+        Iterator<Step> next = steps.iterator();
+        while (next.hasNext() && !pass.timedOut) {
+            Step step = next.next();
             OutcomeKey key = OutcomeKey.of(step.file(), step.check());
-            if (!pass.called.add(key)) {
-                continue;
+            if (pass.called.add(key)) {
+                progressed |= callStep(pass, step, key);
             }
-            keepLease(pass.path());
-            RecordedOutcome next = call(pass.path(), step, pass.recorded.get(key));
-            pass.recorded.put(key, next);
-            write(pass, step.check(), key, next);
-            progressed |= passed(next);
         }
         return progressed;
     }
 
-    private RecordedOutcome call(String path, Step step, RecordedOutcome previous) {
+    /** @return true when the call brought a new {@code PASS} */
+    private boolean callStep(Pass pass, Step step, OutcomeKey key) throws QuarantineStoreException {
+        keepLease(pass.path());
+        RecordedOutcome outcome = call(pass.path(), step, pass.recorded.get(key));
+        pass.recorded.put(key, outcome);
+        write(pass, step.check(), key, outcome);
+        pass.timedOut = timedOut(outcome);
+        return passed(outcome);
+    }
+
+    private static boolean timedOut(RecordedOutcome outcome) {
+        return outcome.outcome() instanceof Outcome.Failed failed && CHECK_TIMEOUT.equals(failed.reason());
+    }
+
+    private RecordedOutcome call(String path, Step step, RecordedOutcome previous) throws RunStoppedException {
         int attempts = previous == null ? 0 : previous.attempts();
         String ticket = previous == null ? null : previous.ticket();
         Qualifier qualifier = step.check().qualifier();
         try {
             if (step instanceof Step.Poll poll) {
-                return recordOf(qualifier.poll(poll.ticket()), poll.ticket(), attempts);
+                return recordOf(timed(() -> qualifier.poll(poll.ticket())), poll.ticket(), attempts);
             }
-            Submitted submitted = qualifier.submit(fileFor(qualifier, step.file()), step.check().settings());
+            QuarantinedFile file = fileFor(qualifier, step.file());
+            Submitted submitted = timed(() -> qualifier.submit(file, step.check().settings()));
             if (submitted instanceof Submitted.Ticket answeredLater) {
                 return new RecordedOutcome(Outcome.PENDING, answeredLater.id(), attempts);
             }
             return recordOf(((Submitted.Answered) submitted).outcome(), ticket, attempts);
+        } catch (TimeoutException e) {
+            if (log.isWarnEnabled()) {
+                log.warn("Held submission {}: check {} did not answer within {}, a retryable failure", path,
+                        step.check().name(), settings.checkTimeout());
+            }
+            return recordOf(new Outcome.Failed(true, CHECK_TIMEOUT), ticket, attempts);
         } catch (RuntimeException e) {
             log.warn("Held submission {}: check {} threw {} instead of answering", path, step.check().name(),
                     e.getClass().getName());
             return recordOf(new Outcome.Failed(true, CHECK_ERROR), ticket, attempts);
         }
+    }
+
+    /** Makes one call of a check, and gives up on it after the time limit of the settings. */
+    private <T> T timed(Supplier<T> work) throws TimeoutException, RunStoppedException {
+        return checkCalls.call(work, settings.checkTimeout());
     }
 
     /** A metadata check gets the metadata of the file, and no way to read its bytes. */

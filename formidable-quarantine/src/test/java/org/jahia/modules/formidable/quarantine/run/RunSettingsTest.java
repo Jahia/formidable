@@ -10,7 +10,10 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-/** The configuration of the run reaches its back-off, and a back-off it cannot build falls back to the defaults. */
+/**
+ * The configuration of the run reaches its back-off and the time limit of a check; a value it cannot use falls back to
+ * the defaults.
+ */
 class RunSettingsTest {
 
     @Test
@@ -37,5 +40,29 @@ class RunSettingsTest {
         RunSettings settings = RunSettings.of(Configs.of(RunConfig.class, Map.of("backoffFactor", 0.5)));
 
         assertSame(Backoff.DEFAULT, settings.backoff());
+    }
+
+    @Test
+    void theTimeLimitOfACheckComesFromTheConfiguration() {
+        assertEquals(RunSettings.DEFAULT_CHECK_TIMEOUT,
+                RunSettings.of(Configs.of(RunConfig.class, Map.of())).checkTimeout());
+        assertEquals(Duration.ofSeconds(30),
+                RunSettings.of(Configs.of(RunConfig.class, Map.of("checkTimeoutSeconds", 30L))).checkTimeout());
+    }
+
+    @Test
+    void aTimeLimitThatIsNotPositiveFallsBackToTheDefault() {
+        RunSettings settings = RunSettings.of(Configs.of(RunConfig.class, Map.of("checkTimeoutSeconds", 0L)));
+
+        assertEquals(RunSettings.DEFAULT_CHECK_TIMEOUT, settings.checkTimeout());
+    }
+
+    @Test
+    void aTimeLimitAboveHalfOfTheLeaseIsLoweredToIt() {
+        // the run extends its lease before each call once half of it went by: a call never outlives the lease
+        RunSettings settings = RunSettings.of(Configs.of(RunConfig.class,
+                Map.of("checkTimeoutSeconds", 500L, "lockLeaseSeconds", 120L)));
+
+        assertEquals(Duration.ofSeconds(60), settings.checkTimeout());
     }
 }

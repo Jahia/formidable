@@ -7,6 +7,26 @@ import org.osgi.annotation.versioning.ConsumerType;
  * each implementation as an OSGi service and matches it to the check nodes by {@link #getNodeType()}.
  * <p>
  * An implementation never sees a node of the repository: the wiring reads the check node into {@link CheckSettings}.
+ * <p>
+ * The rules of a call, which the run of a site depends on:
+ * <ul>
+ *   <li><b>Time limit.</b> The run calls {@link #submit} and {@link #poll} on a thread of its own, and waits for each
+ *   call up to {@code checkTimeoutSeconds} of the run (two minutes by default). A call past the limit counts as a
+ *   retryable failure, {@code check.timeout}: the run interrupts the thread and moves on, and tries the file again
+ *   after the back-off, unless the setting {@code onUnavailable} of the check rejects it at once, as on any other
+ *   failure. Set the connect and read time-outs of the client below that limit, so that a slow service answers
+ *   {@link Outcome.Failed} rather than leaving a thread behind: the threads are few and shared by every site, and
+ *   while all of them wait for calls left behind, the run of each site stops before its next call. The thread has
+ *   the context class loader of the run, and no Jahia session or user of its own.</li>
+ *   <li><b>Rate limit.</b> When the service refuses for a rate limit, such as HTTP 429, or is down, answer
+ *   {@code new Outcome.Failed(true, reason)} at once. Do not wait or retry inside the call: the back-off of the run
+ *   spaces the attempts.</li>
+ *   <li><b>Ticket.</b> A service that takes time to judge a file answers {@link Submitted#ticket} once the upload is
+ *   done, and {@link #poll} reads the verdict later; the run keeps the ticket between its passes. Never wait for the
+ *   verdict inside {@link #submit}. A {@code submit} that times out leaves no ticket: the run submits the file
+ *   again.</li>
+ *   <li><b>No remote call in {@link #appliesTo}.</b> It runs on the thread of the run, with no time limit.</li>
+ * </ul>
  */
 @ConsumerType
 public interface Qualifier {
