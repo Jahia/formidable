@@ -39,6 +39,21 @@ export const FIELD_ACTION_PATH = '/modules/formidable-engine/field-action'
 export const EXPERIAN_STUB_PATH = '/modules/formidable-samples/experian-stub'
 /** The samples module's double of ZeroBounce, a provider that reads its key off the URL. */
 export const ZEROBOUNCE_STUB_PATH = '/modules/formidable-samples/zerobounce-stub'
+/** The samples module's receiver of a forward target: it answers the names of the parts the last forward carried. */
+export const FORWARD_SINK_PATH = '/modules/formidable-samples/forward-sink'
+/** The samples module's record of what its upload observer and its sample hold saw since the last reset. */
+export const UPLOAD_OBSERVATIONS_PATH = '/modules/formidable-samples/upload-observations'
+/**
+ * The GraphQL endpoint of the platform: formidable-quarantine reads and operates its quarantine there
+ * (formidableQuarantine(siteKey)), for the managers of a site alone. Names, hashes and states, never a value.
+ */
+export const GRAPHQL_PATH = '/modules/graphql'
+/** The quarantine test module's "run now": one pass of the checks over the due held submissions. Server administrators only. */
+export const QUARANTINE_RUN_PATH = '/modules/formidable-quarantine/run'
+/** The quarantine test module's control of its stub checks: their call log and their outage. Server administrators only. */
+export const QUARANTINE_STUB_PATH = '/modules/formidable-quarantine/stub'
+/** The download of a held file of formidable-quarantine: a JSON POST of the manager screen. */
+export const QUARANTINE_DOWNLOAD_PATH = '/modules/formidable-quarantine/download'
 export const LOGIC_STATE_HEADER = 'X-Formidable-Logic-State'
 
 /**

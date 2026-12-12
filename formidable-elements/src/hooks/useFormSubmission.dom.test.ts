@@ -2,6 +2,8 @@
 import {type FormEvent} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import '~/utils/testSupport/cssEscape';
+import {fileKey} from '~/utils/fileUtils';
+import {refusedFileKeys} from '~/utils/uploadRefusals';
 import {SUBMITTED_EVENT, useFormSubmission} from './useFormSubmission';
 
 /**
@@ -57,11 +59,23 @@ class FakeXhr {
 /** The requests sent, in order; the test answers the last one. Cleared before each test. */
 const requests: FakeXhr[] = [];
 
+const TOO_MUCH_DATA = 'The form sent too much data.';
+
 const labels = {
 	captchaRequired: 'captcha',
-	errorCode: 'Code',
+	errorCode: (code: string) => `Code : ${code}`,
 	actionsProgress: (completed: number, total: number) => `${completed}/${total}`,
 	maintenanceUnavailable: 'maintenance',
+	upload: {
+		fileTooLarge: (name: string, limit: string) => `The file "${name}" is too large. The maximum size is ${limit}.`,
+		tooManyFiles: (max: number) => `Too many files. You can send ${max} files at most.`,
+		fileType: (name: string, allowedTypes: string | undefined) => {
+			const refused = `The type of the file "${name}" is not allowed.`;
+			return allowedTypes === undefined ? refused : `${refused} Allowed formats: ${allowedTypes}.`;
+		},
+		requestTooLarge: 'The files are too large together. Send smaller or fewer files.',
+		tooMuchData: TOO_MUCH_DATA,
+	},
 };
 
 /**
@@ -216,7 +230,8 @@ describe('useFormSubmission: a rejection that names a field', () => {
 
 		expect(form.querySelector('.fmdb-validation-error')!.textContent).toBe('Too many answers');
 		expect(setMessageType).toHaveBeenCalledWith('error');
-		expect(setMessage.mock.calls.at(-1)?.[0]).toContain('FMDB-017');
+		// the code line is the label's own, separator included: French puts a space before the colon
+		expect(setMessage.mock.calls.at(-1)?.[0]).toContain('Code : FMDB-017');
 	});
 
 	it('falls back on the global message when the refused field is not in the form', async () => {
@@ -569,5 +584,163 @@ describe('useFormSubmission: what an action answers', () => {
 
 		expect(setMessage).toHaveBeenLastCalledWith('Form submitted successfully!');
 		expect(assign).not.toHaveBeenCalled();
+	});
+});
+
+describe('useFormSubmission: an upload refusal', () => {
+	const FILE_FIELD = '<div class="fmdb-form-group" data-fmdb-node-name="document">'
+		+ '<input type="file" name="document" data-fmdb-allowed-formats="&quot;.pdf&quot;"/></div>'
+		+ '<div class="fmdb-form-group"><input name="email" value="ada@nowhere.test"/></div>';
+	const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+	const REPORT = 'report.pdf';
+	const FILE_INPUT = 'input[type="file"]';
+	const refusal = (errorCode: string, upload?: Record<string, unknown>) => JSON.stringify({success: false, errorCode, upload});
+	/** What the box above the form reads: it renders HTML. */
+	const textOf = (html: string | null): string => {
+		const box = document.createElement('div');
+		box.innerHTML = html ?? '';
+		return box.textContent ?? '';
+	};
+
+	beforeEach(() => {
+		vi.useRealTimers();
+		vi.stubGlobal('XMLHttpRequest', FakeXhr);
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		requests.length = 0;
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+		document.body.replaceChildren();
+	});
+
+	/** Submits the form, answers with the status and body, and hands back what the visitor sees. */
+	const refuse = async (status: number, body: string, html = FILE_FIELD) => {
+		const submitted = submitForm(html);
+		await settled();
+		requests.at(-1)!.answer(status, body);
+		await submitted.done;
+		const input = submitted.form.querySelector<HTMLInputElement>(FILE_INPUT)!;
+		return {...submitted, input, fieldError: submitted.form.querySelector('.fmdb-validation-error'), globalMessage: submitted.setMessage.mock.calls.at(-1)?.[0] as string | null};
+	};
+
+	it.each([
+		['FMDB-019', 413, {field: 'document', fileName: REPORT, maxBytes: 2_621_440}, `The file "${REPORT}" is too large. The maximum size is 2.5 MB.`],
+		['FMDB-020', 400, {field: 'document', maxFiles: 2}, 'Too many files. You can send 2 files at most.'],
+		['FMDB-010', 400, {field: 'document', fileName: 'test.pdf.exe'}, 'The type of the file "test.pdf.exe" is not allowed. Allowed formats: ".pdf".'],
+		// random bytes under the field's own extension: the content is refused, so the message names the file
+		['FMDB-010', 400, {field: 'document', fileName: 'test.exe.pdf'}, 'The type of the file "test.exe.pdf" is not allowed. Allowed formats: ".pdf".'],
+	])('shows %s under the file field, blocks it, focuses it, and puts no box above the form', async (code, status, upload, text) => {
+		const {input, fieldError, setMessageType, onRefused} = await refuse(status, refusal(code, upload));
+
+		expect(fieldError!.textContent).toBe(text);
+		// the focus reads the message through aria-describedby: no live region on top of it
+		expect(fieldError!.getAttribute('role')).toBeNull();
+		expect(input.getAttribute('aria-describedby')).toBe(fieldError!.id);
+		expect(input.getAttribute('aria-invalid')).toBe('true');
+		expect(input.validationMessage).toBe(text);
+		expect(onRefused).toHaveBeenCalledExactlyOnceWith(input);
+		expect(setMessageType.mock.calls).toEqual([[null]]);
+	});
+
+	it('keeps the key of the refused file on the field, and logs the code the visitor does not see', async () => {
+		const submitted = submitForm(FILE_FIELD);
+		const input = submitted.form.querySelector<HTMLInputElement>(FILE_INPUT)!;
+		const refused = new File(['big'], REPORT, {lastModified: 1});
+		Object.defineProperty(input, 'files', {value: [refused, new File(['small'], 'other.pdf', {lastModified: 1})]});
+		await settled();
+		requests.at(-1)!.answer(413, refusal('FMDB-019', {field: 'document', fileName: REPORT, maxBytes: 1024}));
+		await submitted.done;
+
+		// the same name with other bytes is another file: selecting it lifts the refusal
+		expect(refusedFileKeys(input)).toEqual([fileKey(refused)]);
+		expect(console.error).toHaveBeenCalledWith('formidable submit error:', 'FMDB-019', expect.objectContaining({fileName: REPORT}), expect.anything());
+	});
+
+	it.each([
+		['two selected files carry it: both are held', [REPORT, REPORT], 2],
+		['no selected file carries it: nothing is held, and the console says so', ['other.pdf'], 0],
+	])('keeps the refused name when %s', async (_case, names, held) => {
+		const submitted = submitForm(FILE_FIELD);
+		const input = submitted.form.querySelector<HTMLInputElement>(FILE_INPUT)!;
+		Object.defineProperty(input, 'files', {value: names.map((name, i) => new File(['x'.repeat(i + 1)], name, {lastModified: 1}))});
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		await settled();
+		requests.at(-1)!.answer(400, refusal('FMDB-010', {field: 'document', fileName: REPORT}));
+		await submitted.done;
+
+		expect(refusedFileKeys(input)).toHaveLength(held);
+		expect(warn).toHaveBeenCalledTimes(held === 0 ? 1 : 0);
+	});
+
+	it.each([
+		['restricts nothing in the browser', '', undefined],
+		['accepts no type', ' data-fmdb-allowed-formats=""', ''],
+	])('tells the type sentence when the field %s', async (_case, attribute, allowedFormats) => {
+		const fileType = vi.spyOn(labels.upload, 'fileType');
+		const html = `<div class="fmdb-form-group" data-fmdb-node-name="document"><input type="file" name="document"${attribute}/></div>`;
+		await refuse(400, refusal('FMDB-010', {field: 'document', fileName: 'x.exe'}), html);
+
+		expect(fileType).toHaveBeenCalledExactlyOnceWith('x.exe', allowedFormats);
+	});
+
+	it.each([
+		['FMDB-021', 400, {maxFiles: 10}, 'Too many files. You can send 10 files at most.'],
+		['FMDB-003', 413, {maxBytes: 52_428_800}, 'The files are too large together. Send smaller or fewer files.'],
+		['FMDB-022', 413, {maxParts: 1000}, TOO_MUCH_DATA],
+		// a field the form does not show: the sentence goes above the form
+		['FMDB-019', 413, {field: 'other', fileName: REPORT, maxBytes: 1024}, `The file "${REPORT}" is too large. The maximum size is 1 kB.`],
+		['FMDB-020', 400, {field: 'other', maxFiles: 2}, 'Too many files. You can send 2 files at most.'],
+		['FMDB-010', 400, {field: 'other', fileName: 'x.exe'}, 'The type of the file "x.exe" is not allowed.'],
+		// a text value over the limit has no file name: no file message fits it
+		['FMDB-019', 413, {field: 'email', maxBytes: 1024}, TOO_MUCH_DATA],
+	])('shows %s above the form, with its own sentence and the code', async (code, status, upload, text) => {
+		const {fieldError, globalMessage, setMessageType, onRefused} = await refuse(status, refusal(code, upload));
+
+		expect(fieldError).toBeNull();
+		expect(onRefused).not.toHaveBeenCalled();
+		expect(setMessageType).toHaveBeenLastCalledWith('error');
+		expect(textOf(globalMessage)).toContain(text);
+		expect(globalMessage).toContain(`Code : ${code}`);
+		expect(globalMessage).not.toContain('An error occurred');
+	});
+
+	it.each([
+		['FMDB-007', 400, undefined],
+		['FMDB-500', 500, undefined],
+		['FMDB-099', 400, {field: 'document', fileName: REPORT, maxBytes: 1}],
+		// a validation refusal of a text field carries no upload object
+		['FMDB-010', 400, undefined],
+		// an answer without the limit its sentence needs
+		['FMDB-020', 400, {field: 'document'}],
+	])('keeps the form\'s error message and the code for %s', async (code, status, upload) => {
+		const {fieldError, globalMessage} = await refuse(status, refusal(code, upload));
+
+		expect(fieldError).toBeNull();
+		expect(globalMessage).toContain('An error occurred while submitting the form.');
+		expect(globalMessage).toContain(`Code : ${code}`);
+	});
+
+	it('renders the file name the server echoes as text, under the field and above the form', async () => {
+		const hostile = '<img src=x onerror="globalThis.pwned=1">.pdf';
+		const onField = await refuse(413, refusal('FMDB-019', {field: 'document', fileName: hostile, maxBytes: 1024}));
+
+		expect(onField.fieldError!.textContent).toBe(`The file "${hostile}" is too large. The maximum size is 1 kB.`);
+		expect(onField.fieldError!.querySelector('img')).toBeNull();
+
+		const above = await refuse(413, refusal('FMDB-019', {field: 'elsewhere', fileName: hostile, maxBytes: 1024}));
+		const box = document.createElement('div');
+		box.innerHTML = above.globalMessage!;
+
+		expect(box.querySelector('img')).toBeNull();
+		expect(box.textContent).toContain(`The file "${hostile}" is too large.`);
+	});
+
+	it('ignores an upload object of the wrong shape', async () => {
+		const {fieldError, globalMessage} = await refuse(413, JSON.stringify({success: false, errorCode: 'FMDB-019', upload: {field: 7, fileName: ['x'], maxBytes: '1'}}));
+
+		expect(fieldError).toBeNull();
+		expect(globalMessage).toContain('An error occurred while submitting the form.');
 	});
 });

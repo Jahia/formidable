@@ -12,11 +12,18 @@
     - 'mvn:org.jahia.modules/jcontent'
     - 'mvn:org.jahia.modules/formidable-engine'
     - 'mvn:org.jahia.modules/formidable-forms-import'
+    - 'mvn:org.jahia.modules/formidable-quarantine'
     - 'js:mvn:org.jahia.modules/formidable-elements/LATEST/tgz'
     - 'js:mvn:org.jahia.modules/formidable-extended-inputs/LATEST/tgz'
     - 'mvn:org.jahia.test/formidable-test-module-samples-java'
+    - 'mvn:org.jahia.test/formidable-test-module-quarantine'
     - 'js:mvn:org.jahia.test/formidable-test-module-samples-tsx/LATEST/tgz'
     - 'mvn:org.jahia.test/formidable-test-module-templateset-jsp'
     - 'js:mvn:org.jahia.test/formidable-test-module-templateset-tsx/LATEST/tgz'
   autoStart: true
   uninstallPreviousVersion: true
+# The scheduled run of formidable-quarantine is off on the test lab: a spec moves a held submission with "run now"
+# alone. Spec 91 turns it on for its own test, and off again.
+- editConfiguration: "org.jahia.modules.formidable.quarantine.run"
+  properties:
+    periodSeconds: "0"

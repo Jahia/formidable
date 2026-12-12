@@ -18,6 +18,7 @@ import {useScreens} from '~/hooks/useScreens';
 import {reportInvalidInputs, useCustomFormValidation, validateInputs} from '~/hooks/useCustomFormValidation';
 import {useFieldActions} from '~/hooks/useFieldActions';
 import {useFormSubmission} from '~/hooks/useFormSubmission';
+import {uploadRefusalLabels} from '~/utils/uploadRefusals';
 
 /**
  * Dispatched on the form element once the island has mounted and taken the form over (noValidate set,
@@ -73,6 +74,7 @@ export default function Form({
 }: Readonly<FormProps>) {
 	const formRef = useRef<HTMLFormElement>(null);
 	const {t} = useTranslation('formidable-elements', {keyPrefix: 'fmdb_form'});
+	const {t: tFile} = useTranslation('formidable-elements', {keyPrefix: 'fmdb_inputFile'});
 	// One field or fieldset per screen (docs/architecture/one-at-a-time.md); authoring keeps the flat form.
 	const isOneAtATime = formExperience === 'oneAtATime' && !isEditMode;
 	const advanceHintId = `fmdb-advance-hint-${formId}`;
@@ -201,9 +203,10 @@ export default function Form({
 		setCurrentStep: pages.restart,
 		labels: {
 			captchaRequired: t('captchaRequired'),
-			errorCode: t('errorCode'),
+			errorCode: code => t('errorCode', {code}),
 			actionsProgress: (completed, total) => t('actionsProgress', {completed, total}),
 			maintenanceUnavailable: maintenanceText,
+			upload: uploadRefusalLabels(t, tFile),
 		},
 		onRefused: control => setReveal({control}),
 	});

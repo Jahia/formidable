@@ -7,7 +7,15 @@
 		"multipleInvalidFiles": "Files {{invalidFormats}} are not allowed. Allowed formats: {{allowedTypes}}.",
 		"ignoredSingleInvalidFile": "File {{invalidFormats}} was ignored. Allowed formats: {{allowedTypes}}.",
 		"ignoredMultipleInvalidFiles": "Files {{invalidFormats}} were ignored. Allowed formats: {{allowedTypes}}.",
-		"noAcceptedType": "This field accepts no file."
+		"noAcceptedType": "This field accepts no file.",
+		"fileTooLarge": "The file \"{{name}}\" is too large. The maximum size is {{limit}}.",
+		"fileTypeRefused": "The type of the file \"{{name}}\" is not allowed. Allowed formats: {{allowedTypes}}.",
+		"fileTypeRefusedNoFormats": "The type of the file \"{{name}}\" is not allowed.",
+		"tooManyFiles_one": "You can add {{count}} file at most to this field.",
+		"tooManyFiles_other": "You can add {{count}} files at most to this field.",
+		"notAdded_one": "{{count}} file was not added:",
+		"notAdded_other": "{{count}} files were not added:",
+		"fileRemoved": "The file \"{{name}}\" was removed."
 	},
 	"fmdb_inputHidden": {
 		"label": "Hidden field",
@@ -39,7 +47,11 @@
 		"signInAuthoringDescription": "Only signed-in visitors can send this form: an anonymous visitor’s submission is refused",
 		"captchaAuthoringUnconfigured": "Not set up on this instance: visitors cannot send this form. Tell your administrator.",
 		"maintenanceUnavailable": "This form is temporarily unavailable while the platform is under maintenance. Please try again later.",
-		"errorCode": "Error code",
+		"errorCode": "Error code: {{code}}",
+		"uploadTooManyFiles_one": "Too many files. You can send {{count}} file at most.",
+		"uploadTooManyFiles_other": "Too many files. You can send {{count}} files at most.",
+		"uploadRequestTooLarge": "The files are too large together. Send smaller or fewer files.",
+		"uploadTooManyParts": "The form sent too much data. Remove some files or shorten your answers, then send again.",
 		"actionsProgress": "{{completed}}/{{total}} actions completed",
 		"checking": "Checking…"
 	},
@@ -55,6 +67,19 @@
 		"inOrder": "Run in this order. Not shown to visitors.",
 		"notLive": "Not shown to visitors.",
 		"empty": "No action yet: submissions will be neither stored nor sent."
+	},
+	"fmdb_qualifierList": {
+		"heading": "Quarantine checks · {{count}}",
+		"inOrder": "Run in this order on every uploaded file, before the actions after release. Not shown to visitors.",
+		"notLive": "Not shown to visitors.",
+		"empty": "No check yet: add the checks a file must pass before it is released.",
+		"noType": "No check type is enabled on this site: ask your administrator to enable a module that provides one."
+	},
+	"fmdb_deferredActionList": {
+		"heading": "Actions after release · {{count}}",
+		"inOrder": "Run in this order once the uploaded files are released. Not shown to visitors.",
+		"notLive": "Not shown to visitors.",
+		"empty": "No action yet: a released file will be neither stored nor sent."
 	},
 	"fmdb_redirectAction": {
 		"overridden": "Multiple redirect actions detected. Only the first valid redirect in the list is applied.",

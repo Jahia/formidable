@@ -32,8 +32,9 @@ Browser
          Step 2   readRoutingParams       fid (UUID-validated) + lang read from URL query params  — 0 byte read
          Step 3   guardContentLength      early reject if Content-Length > max                    — 0 byte read
          Step 4   resolveFormNode         JCR getNodeByIdentifier(fid) in "live"                 — 0 byte read
-         Step 5   verifyPlatformWritable  if the platform is in read-only mode and an action
-                                          lacks fmdbmix:readOnlyCompatibleAction → FMDB-014      — 0 byte read
+         Step 5   verifyPlatformWritable  if the platform is in read-only mode and the form has
+                                          fmdbmix:quarantine, or an action lacks
+                                          fmdbmix:readOnlyCompatibleAction → FMDB-014            — 0 byte read
          Step 6   verifyAuthentication    if fmdbmix:authenticatedOnlyForm → reject Guest
          Step 7   verifyCaptcha           if fmdbmix:captchaProtectedForm → verify CAPTCHA header — 0 byte read
          Step 8   collectFormFieldInfo    walk form node: build the field whitelist —
@@ -42,18 +43,24 @@ Browser
                                           min/maxDate, min/maxNumber) — plus the logic
                                           rules and the container hierarchy               — 0 byte read
          Step 9   parseMultipart          FIRST AND ONLY read of the request stream
-                   ├─ undeclared fields skipped inline (not read, not stored)
+                   ├─ every part counted at its header                → FMDB-022 past uploadMaxPartCount
+                   ├─ undeclared fields skipped inline (not read, not stored), unless
+                   │   the part declares a size over uploadMaxFileSizeBytes → FMDB-019
                    ├─ text fields  → validated → Map<String, List<String>>
                    │    ├─ choice fields (select, radio, checkbox): value checked against
                    │    │   allowed options declared in JCR
                    │    ├─ typed fields (email, date, datetime-local, color): format validated
                    │    └─ field constraints applied (required, minLength, maxLength, pattern,
                    │        minDate, maxDate)
+                   ├─ request size counted while read (chunked body)  → FMDB-003
                    └─ file parts   → List<FormFile>
-                        ├─ size limits (per-file + total)
-                        ├─ file count limit (config.getUploadMaxFileCount())
-                        ├─ Tika magic-byte MIME detection
-                        └─ allowed types (field accept within the cfg list, or the cfg list)
+                        ├─ file counted before its content is read,     → FMDB-021 past uploadMaxFileCount,
+                        │   a part with no name at its first byte          then FMDB-020 past the field's count
+                        ├─ part size while read                         → FMDB-019 past the field's size
+                        │   (each field limit: the lower of the field's setting and the server's)
+                        ├─ Tika detection from the content alone
+                        └─ content and last extension both among the allowed types
+                           (field accept within the cfg list, or the cfg list)  → FMDB-010
          Step 9a  separateSensitiveValues the values of the fields carrying fmdbmix:sensitiveField (a password)
                                           are set apart: every plain action, enricher, the logic step and log line
                                           read the public map; only a ContextualFormAction whose
@@ -70,7 +77,8 @@ Browser
                                           the shared verdict cache;
                                           the first refusal → FMDB-015 with messages[] anchored on the
                                           field (see field-actions.md)
-         Step 12  dispatchActions         execute fmdb:actionList nodes in order
+         Step 12  dispatchActions         decide once who receives the uploads (see "The hold of the
+                                          uploads" below), then execute fmdb:actionList nodes in order
                    ├─ fmdb:save2jcrAction:
                    │    - stores the submission under the site's formidable-results
                    │      (system session — see save-to-jcr.md)
@@ -138,6 +146,90 @@ Two duties stay out of reach of the code, and the guides state them: an extensio
 declare the marker ([third-party fields](../extension/how-to-extend-views-and-elements-from-third-party-module.md)),
 and an action or a field action that opts in must keep the value to itself.
 
+### The hold of the uploads
+
+A form can hold its uploads in quarantine until checks qualify them
+([ADR 0002](../adr/0002-a-switch-on-the-form-holds-its-uploads-until-release.md)). The contributor turns on the
+switch **Hold uploads in quarantine** of the form, which is the mixin `fmdbmix:quarantine`. The switch creates two
+lists under the form, and the form then has three:
+
+| List | Child of the form | Runs | Receives |
+|---|---|---|---|
+| Actions on submission | `actions` | In the request. | The values, and never a file. |
+| Checks | `qualifiers` | After the request, in the module that holds the uploads. | One held file at a time. |
+| Actions after release | `deferredActions` | Once a submission is released. | The values and the released files. |
+
+Step 12 reads the switch once, before it runs the first action, and then decides who receives the uploads:
+
+| The form and the submission | Who receives the uploads |
+|---|---|
+| The switch is off, and `uploadsRequireQuarantine=false`, which is the default | Every action of `actions`, as before. |
+| The switch is off, and `uploadsRequireQuarantine=true` | No action. The pipeline logs one warning for a submission that carries an upload. |
+| The switch is on, and the submission carries an upload | The `SubmissionHold` service, once the actions of `actions` ran with no file. |
+| The switch is on, the submission carries an upload, and no `SubmissionHold` service is installed | Nobody. The pipeline refuses the submission with FMDB-018 before it runs an action. |
+| The switch is on, and the submission carries no upload | Nobody. The actions of `deferredActions` run in the request, after the actions of `actions`. |
+
+- No action of `actions` receives an upload of a form with the switch on, whatever its place in the list and
+  whatever its code declares.
+- The upload of a sensitive field still reaches nobody, the hold included (decision D4). A submission whose only
+  upload is the one of a sensitive field is not held.
+- The values of the fields are not held back: the actions of `actions` receive the public values, as before.
+- In read-only maintenance, a form with the switch on answers FMDB-014, whatever its actions
+  ([Read-only maintenance mode](#read-only-maintenance-mode)).
+- `uploadsRequireQuarantine` is a setting of `org.jahia.modules.formidable.uploads.cfg`, for every form of the
+  platform ([Configuration files](../administration/configuration.md#a-mandatory-quarantine)).
+
+#### The hold service
+
+The engine ships no hold. An extension module registers a `SubmissionHold` OSGi service, and the engine binds the
+one with the highest service ranking.
+[ADR 0003](../adr/0003-jahia-ships-the-quarantine-hold-as-an-optional-module.md) decides that Jahia ships one such
+module. That module is `formidable-quarantine`, which [Quarantine of the uploads](quarantine.md) designs. The service receives a `HeldSubmission`: the identifier of the form, the key
+of its site, the locale, the public values, the sensitive values, the uploads, and the `SubmissionOrigin`.
+
+- `hold` stores the submission and returns. The request waits for the call, so no check runs in it.
+- The hold keeps the bytes where no reader, no parser and no action reaches them until every check passed them,
+  or until a manager with an explicit permission releases them. The engine cannot enforce that duty.
+- A hold can also let a reviewer with an explicit permission download a file under review
+  ([File access by a reviewer](quarantine.md#file-access-by-a-reviewer)).
+- The sensitive values wait with the others, because the actions that consume them run after release. The hold
+  returns them through no read API, and deletes them when the submission is released or rejected.
+- A hold that fails refuses the submission with FMDB-018. The engine removes the text of an exception that the
+  hold did not write, because the hold was handed every value.
+
+#### The actions after release
+
+A hold releases a submission through the `DeferredActions` service of the engine, with the files that the checks
+passed. The service runs the nodes of `deferredActions` in order, through the dispatch of step 12. The sensitive
+values reach only the action that opts in, and a contextual action receives its context.
+
+Three things differ from a request, because the HTTP request is gone:
+
+- The request that an action receives is a stand-in. It answers the three values of `SubmissionOrigin`: the `lang`
+  parameter, the `Referer` header and the `X-Formidable-Time-Zone` header. Any other call throws
+  `DetachedRequestException`, and so does any call on the response.
+- The session of the visitor is `null`.
+- The result of a contextual action, a redirect or a message, is dropped.
+
+The second list receives the same stand-in when it runs in the request, so an action behaves the same at both
+moments.
+
+- The `deferredActions` list accepts only a node whose type declares `fmdbmix:deferrableAction`. The developer of
+  a type declares the marker, and content cannot. Save to JCR, the two e-mail actions and the forward action
+  declare it, and the redirect action does not.
+- A node of the list without the marker refuses the whole run, before the first action. The repository refuses to
+  create such a node, so the node was written around the repository. Step 12 reads the list for a held submission
+  too, so the pipeline refuses such a list at intake, with FMDB-012.
+- A form with no `deferredActions` list refuses the run too. The contributor turned the switch off after the
+  submission was held, and a run of no action would read as a release that delivered the files.
+- A failure stops the run. `DeferredActionException` carries the index of the action that failed, and
+  `DeferredActions#run` takes the index to resume from, so a resumed run repeats no action. The service calls a
+  checkpoint after each action, which the hold records. A checkpoint that fails stops the run, and the exception
+  then carries the index of the next action.
+- An index names a place in the list as the list stands when the run starts. A resumed run on a list that the
+  contributor reordered runs the action that now stands at that place.
+
+
 ### Response enrichers
 
 Once every action succeeded, the servlet asks the `SubmissionResponseEnricher` OSGi services
@@ -145,7 +237,7 @@ Once every action succeeded, the servlet asks the `SubmissionResponseEnricher` O
 `AcceptedSubmission` — the live form node, its site key, the locale and a snapshot of the validated
 parameters (declared, non-file fields) — and answers a map of top-level keys. An enricher never
 fails a submission: an exception is logged and its entries left out; the keys the servlet writes
-(`success`, `errorCode`, `actionsCompleted`, `actionsTotal`, `messages`, `redirect`, `userMessage`) cannot be
+(`success`, `errorCode`, `actionsCompleted`, `actionsTotal`, `messages`, `redirect`, `userMessage`, `upload`) cannot be
 overwritten; a rejected submission is never enriched. The jExperience module contributes its `jexperience` block
 this way. See [How to enrich the submission response](../extension/how-to-enrich-the-submission-response.md).
 
@@ -215,8 +307,8 @@ A failure of a contextual action is the opaque `FMDB-008`, as for a plain action
 `guardContentLength` is an optimization, not the definitive size limit. When a client submits
 the request with `Transfer-Encoding: chunked`, `getContentLengthLong()` returns `-1`, so step 3
 cannot reject the request before the body is read. In that case the authoritative request-size
-enforcement still happens at step 9, where `ServletFileUpload.setSizeMax(...)` aborts oversized
-multipart bodies during streaming.
+enforcement still happens at step 9, where the parser aborts a body over `uploadMaxRequestSizeBytes`
+while it streams. Both cases answer `FMDB-003` with HTTP 413.
 
 ### Routing query params and security header
 
@@ -267,6 +359,9 @@ repository level. Formidable handles this natively for forms whose actions persi
   is deliberately inverted: an action type **without** the mixin — including any third-party
   action that never considered read-only mode — is presumed to write and blocks its form during
   maintenance. Worst case an unaffected form is over-blocked; a submission is never lost.
+- **A form that holds its uploads writes.** A form with the switch `fmdbmix:quarantine` on is
+  presumed to write, whatever its actions, because the hold stores a submission with an upload
+  ([The hold of the uploads](#the-hold-of-the-uploads)).
 - **Render time (UX layer):** `default.server.tsx` reads the platform state (`SettingsBean`)
   and the form's action nodes. A repository-writing form in live renders as the maintenance
   message alone — the form markup is not emitted at all, no island is mounted — and the
@@ -288,7 +383,7 @@ module resource bundle (`maintenanceMessage.default`), so contributors can rewor
 The client maps `FMDB-014` to the same message, never to the generic error banner — forms
 created before the property existed fall back to the bundled text
 (`fmdb_form.maintenanceUnavailable`). Forms whose actions all carry the mixin (e.g. email-only
-forms) keep working normally during maintenance.
+forms) keep working normally during maintenance, unless they hold their uploads.
 
 ---
 
@@ -400,15 +495,37 @@ parsing.
 Plain-text values are preserved as submitted. XSS protection is applied at each output sink
 by escaping for the target context, not by mutating input during parsing.
 
-`FormDataParser.ParseException` carries an explicit failure type:
-- `VALIDATION` for submitted data rejected by business validation rules
-- `TECHNICAL` for multipart parsing or stream-processing failures
-- `CONFIGURATION` for invalid server-side validation metadata or form configuration
+`FormDataParser.ParseException` carries an explicit failure type, which `FormSubmissionPipeline` maps to an API
+code:
 
-`FormSubmissionPipeline` maps these parser failures to opaque API codes:
-- `VALIDATION` -> `FMDB-010`
-- `TECHNICAL` -> `FMDB-007`
-- `CONFIGURATION` -> `FMDB-500`
+| Failure type | Cause | Code |
+|---|---|---|
+| `VALIDATION` | Submitted data that a validation rule refuses, a file type included | `FMDB-010` |
+| `TECHNICAL` | A broken or unreadable multipart stream, with no limit involved | `FMDB-007` |
+| `CONFIGURATION` | Invalid server-side validation metadata or form configuration | `FMDB-500` |
+| `FILE_TOO_LARGE` | A file over the effective size limit of its field, or a part over `uploadMaxFileSizeBytes` | `FMDB-019` |
+| `REQUEST_TOO_LARGE` | A streamed body over `uploadMaxRequestSizeBytes` | `FMDB-003` |
+| `TOO_MANY_FILES_IN_FIELD` | More files in one field than its effective count, one when **Multiple files** is off | `FMDB-020` |
+| `TOO_MANY_FILES_IN_REQUEST` | More files than `uploadMaxFileCount` | `FMDB-021` |
+| `TOO_MANY_PARTS` | More parts than `uploadMaxPartCount` | `FMDB-022` |
+
+commons-fileupload reports a size limit as the cause of an `IOException` that the stream of a part throws, or as
+the exception itself when the iterator moves to the next part. The parser reads the cause in both places. An
+upload refusal carries the field, the file name as sent and the limit, which the servlet writes as the `upload`
+object of the answer ([Formidable Error Codes](../administration/error-codes.md)). The log line names the field
+and the limit, never the file name. A part that declares its own size over the limit is refused before the field
+whitelist runs, so the refusal names its field only when the form declares it.
+
+A failure of the server itself while it handles a part, such as a runtime error of the type detection, is no parse
+failure: the servlet answers `FMDB-500` and logs its stack trace. What the client sent stays a broken stream
+(`FMDB-007`): a runtime error of commons-fileupload while it reads the headers of a part, such as a nested
+multipart part with no boundary, and a file name that it refuses, such as one that holds a NUL character.
+
+A file field can lower the server's size and count limits with its own settings. Step 8 reads them with the field,
+and step 9 takes the lower of each setting and the server limit, read at that moment, so a setting saved before an
+administrator lowered the server limit gives way to it. The request count comes before the field count. The field's
+view hands the same effective limits to the browser, and the save of the field refuses a setting above the server
+limit ([Upload limits of a file field](../administration/configuration.md#upload-limits-of-a-file-field)).
 
 ---
 
@@ -448,13 +565,13 @@ All file parts pass through `FormDataParser` which enforces the following contro
 
 | # | Control | Implementation |
 |---|---|---|
-| 1 | Field whitelist | Undeclared fields skipped before any read |
-| 2 | Per-file size limit | `upload.setFileSizeMax()` |
-| 3 | Total request size limit | `upload.setSizeMax()` |
-| 4 | File part count limit (CVE-2023-24998) | `upload.setFileCountMax(config.getUploadMaxFileCount())` — requires commons-fileupload ≥ 1.5 |
+| 1 | Total request size limit | `uploadMaxRequestSizeBytes`, enforced while the body streams; `FMDB-003` |
+| 2 | Field whitelist | Undeclared fields skipped before any read, unless the part declares its own size over `uploadMaxFileSizeBytes`, which step 4 refuses first with no field named |
+| 3 | Part and file count limits (CVE-2023-24998) | Every part, of any field, declared or not, is counted at its header before any read; past `uploadMaxPartCount`, `FMDB-022`. Each file part with a name in a declared file field is counted before its content is read, in total and per field; a part with no name counts at its first byte, and is no file without one; past `uploadMaxFileCount`, `FMDB-021`, then past the effective count of the field, `FMDB-020`. The file count limit of commons-fileupload is not used: version 1.6.0 applies it only when it parses the whole request at once, never while the request streams |
+| 4 | Per-part size limit | `uploadMaxFileSizeBytes`, and the effective limit of the file field, both enforced while the part streams; `FMDB-019` with the limit that applied |
 | 5 | Filename sanitisation | Filename normalized with Jahia's standard JCR node-name escaping rules; blank results fall back to `upload` |
-| 6 | MIME type detection | Apache Tika filename-aware detection via `Tika.detect(byte[], String)` (ignores client-supplied `Content-Type`, but uses the original filename extension to disambiguate ambiguous formats) |
-| 7 | Allowed types | `AllowedTypes.forField`: the field's `accept` values restricted to the configuration's `uploadAllowedTypes` (a value no longer listed is dropped; the warning naming it comes from the field's view, which names the node — the parser logs no request-supplied name; `FormDataParser.checkAllowedType`), or the whole list when the field declares none; an empty result refuses every file. A type passes when listed, covered by a wildcard of its top-level type or by `*/*` (`AllowedTypes.permits`), or — for audio and video only — when it is a kind, in Tika's registry, of the type the file's name stands for and that type is listed as such (`AllowedTypes.permitsFile`): an Ogg video named `.ogv`, detected `video/theora`, passes where `video/ogg` is listed. Every other type is matched exactly, since there "a kind of" means "readable as": an XHTML page named `.xml` (detected by its content, a kind of `application/xml`) never passes. For a container format the detection (`tika-core` alone, no container detector) checks the family by content — zip, OLE2 — and takes the kind from the name: any zip named `.docx` is read as a docx (see [Allowed file types](../administration/configuration.md#allowed-file-types)). Rejections at this step are treated as validation failures (`FMDB-010`), not technical parse failures |
+| 6 | MIME type detection | Apache Tika, from the content alone: the client-supplied `Content-Type` and the file name give no hint. A field whose types hold `*/*` skips the check of step 7, and its file is stored with the type that Tika reads from the content and the name together |
+| 7 | Allowed types | The field's `accept` values restricted to the configuration's `uploadAllowedTypes` (a value no longer listed is dropped; the warning naming it comes from the field's view, which names the node), or the whole list when the field declares none; an empty result refuses every file. The content and the last extension must then both match those types, and `*/*` skips the check. Rejections at this step are validation failures (`FMDB-010`), with the field and the file name in the answer ([Allowed file types](../administration/configuration.md#allowed-file-types)) |
 
 **One table of file types: Apache Tika's.** The same registry that detects a file's real type (step 6)
 describes every type the field and the editor show — no table of the module maps a type to its extensions or
@@ -471,8 +588,12 @@ prefers `.mpga`, known as MP3, shown `.mp3`; `image/jpeg` keeps `.jpg` (seven ty
 examined; MP3 and MOBI change). The island lists the shown extensions, builds the `accept` attribute from the types and every
 recognised extension — so the picker offers `.mov` for `video/quicktime`, whose preferred extension is `.qt` — and
 checks each file before sending: no type left means no file, and a message says the field accepts none. The
-view's fragment is cached on the node alone: after a change of the list, a page already rendered keeps the former
-one until the site's cache is flushed — the server applies the new list at once. Without
+island checks the effective limits of the field too, at each selection: the size of each file, then the number of
+files with the ones the field already keeps. It drops a file that breaks a type or a limit, keeps the others, and
+says what it dropped; a field left with no file blocks the submission ([What the visitor reads](#what-the-visitor-reads)).
+The view's fragment is cached on the node alone: after a change of the list or of a server limit, a page already
+rendered keeps the former ones until the site's cache is flushed — the server applies the new ones at once, and its
+refusal has a message of its own. Without
 the engine's service the field restricts nothing on the client; the server checks anyway. In the editor, the
 `formidableMimeTypes` choicelist labels each allowed type with the wording of the declaring module's bundle
 where it has one (`fmdb_inputFile.accept.<mime/type>`, translated) and otherwise with a label computed from
@@ -489,51 +610,26 @@ Limits and the allowed types are configured in `org.jahia.modules.formidable.upl
 one of the five theme files the module ships, every setting at its default: how the files are deployed, edited
 and carried over from the single file of earlier builds is in [Configuration files](../administration/configuration.md).
 
-### Why the parser uses `Tika.detect(byte[], String)`
+### Why the parser detects the type from the content alone
 
-`FormDataParser` intentionally uses filename-aware Tika detection:
+The parser detects the type with Apache Tika from the content alone, and reads the last extension of the name apart. With the
+name as a hint, Tika let a name decide when the content told nothing: random bytes named `test.exe.pdf` were
+detected as `application/pdf`. A real PDF named `test.pdf.exe` was accepted too, because no step read the
+extension.
 
-- `Tika.detect(byte[], String)`
+Content-only detection is less precise for some formats, and the extension gives the precision back:
 
-instead of content-only detection:
+| File | Detected from the content | Kind taken from the extension |
+|---|---|---|
+| `sample.csv` | `text/plain` | `text/csv` |
+| `cats.mkv` | `application/x-matroska` | `video/x-matroska` |
+| A WebM video | `application/x-matroska` | `video/webm` |
+| An MP4 of the `isom` brand | `video/quicktime` | `video/mp4` |
+| A docx or an xlsx | `application/x-tika-ooxml` | The Word or Excel type |
+| A doc or an xls | `application/x-tika-msoffice` | The Word or Excel type |
 
-- `Tika.detect(byte[])`
-
-Some formats are ambiguous when Tika only sees raw bytes. The original filename
-extension gives Tika enough context to classify the file more accurately.
-
-Typical examples observed in this codebase:
-
-- `sample.csv`
-  - `detect(byte[])` can fall back to `text/plain`
-  - `detect(byte[], "sample.csv")` resolves cleanly to `text/csv`
-- `cats.mkv`
-  - content-only detection can return a generic Matroska/container type
-  - filename-aware detection aligns better with the expected `video/x-matroska`
-- `webm` and similar media/container formats
-  - content-only detection can be too generic for allowlist validation
-  - filename-aware detection is usually closer to the MIME authors expect
-
-Using `detect(byte[], String)` keeps the server-side allowlist logic simpler:
-
-- no CSV-specific fallback from `text/plain` to `text/csv`
-- fewer ad hoc aliases for ambiguous container formats
-- better alignment between:
-  - author-configured `accept` values
-  - browser-selected files
-  - server-side MIME validation
-
-This is less strict than pure content-only detection because the filename
-participates in classification. That tradeoff is accepted here because the
-allowlist is meant to provide predictable validation for legitimate user uploads,
-not only maximal resistance to ambiguous-but-benign file formats.
-
-If stricter hardening is needed later, the alternative would be to compare both:
-
-1. `detect(byte[])`
-2. `detect(byte[], String)`
-
-and only accept curated divergences explicitly.
+The check takes the kind from the extension only when Tika's registry declares it a specialization of the
+detected family. The file is then stored with the MIME type of the kind.
 
 ### Uploaded file lifecycle and temporary-file handling
 
@@ -543,7 +639,9 @@ does not perform any explicit temp-file cleanup after processing.
 More precisely:
 
 - It uses the **streaming API** from Commons FileUpload: `ServletFileUpload#getItemIterator(req)`.
-- For each file part, it opens the part stream and reads it into a `ByteArrayOutputStream`.
+- For each file part, it opens the part stream and reads it into a `byte[]` up to the effective limit of its field,
+  at most 2,147,483,638 bytes. Past that limit, it closes the request body before the part stream, so that the
+  rest of the file is not read, and refuses the file.
 - It then stores the uploaded content in the `FormFile` record as `byte[] data`, not as a `File`
   handle or a disk-backed `FileItem`.
 
@@ -554,7 +652,9 @@ As a consequence:
 - there is **nothing to delete on disk** from `FormDataParser` itself
 
 After parsing, the validated uploads remain in memory as `List<FormFile>` and are converted
-to the SPI-level `List<SubmittedFile>` passed to each `FormAction`.
+to the SPI-level `List<SubmittedFile>`. On a form with the switch off, and with the default
+`uploadsRequireQuarantine=false`, that list goes to each `FormAction` of the form.
+[The hold of the uploads](#the-hold-of-the-uploads) states who receives it in the other cases.
 
 Actions that need uploaded files reuse that in-memory list:
 
@@ -659,8 +759,27 @@ To add a new action type, see `AGENTS.md` → *Form action pipeline*.
 
 Failed submissions return `{ "success": false, "errorCode": "FMDB-XXX" }`, plus
 `actionsCompleted` / `actionsTotal` when the failure happened inside the action pipeline —
-the client shows that progress under the error message.
+the client shows that progress under the error message. An upload refusal also carries the `upload` object.
 Detailed reasons are written to server logs only. See `docs/administration/error-codes.md` for the full glossary.
+
+### What the visitor reads
+
+The island shows most refusals as the form's error message, with the code under it. A refusal that names a field
+goes under that field, which takes the focus. An upload refusal gets a sentence of its own, built from its `upload`
+object, because the visitor can act on it:
+
+| Code | Where | What it says |
+|---|---|---|
+| `FMDB-019` | Under the file field, when the form shows it; else above the form | The file's name and the limit, in the visitor's units, in the field's own size message when the editor wrote one. Without a file name (a text value over the limit), the line of `FMDB-022` |
+| `FMDB-020` | Under the file field, when the form shows it; else above the form | The number of files the field takes, in the field's own count message when the editor wrote one, else in the sentence of `FMDB-021` |
+| `FMDB-010` with an `upload` object | Under the file field, when the form shows it; else above the form | The file's name and the formats of the field, or the name alone when the field restricts no type in the browser or the form does not show it. On a field that accepts no type, "This field accepts no file.", without the name |
+| `FMDB-021` | Above the form | The number of files the request takes |
+| `FMDB-003` | Above the form | That the files are too large together |
+| `FMDB-022` | Above the form | That the form sent too much data, and to remove some files or text |
+
+A refusal under a file field blocks the submission until the visitor changes the files of the field, as the
+browser's own check does. A refusal that names a file holds while that file is still selected. The file name comes back from the request, so the island shows it as text. The default
+sentences, and the ones of the browser's check, are in the locales of `formidable-elements`.
 
 ---
 
@@ -698,6 +817,9 @@ the same-origin `formidable-submit` Security Filter is the CSRF control for this
 | `formidable-engine/.../actions/form/email/SendEmailContentFormAction.java` | Sends the submitted form content by email; can optionally attach validated uploaded files, capped by action-level and global upload limits |
 | `formidable-engine/.../api/FormAction.java` | Interface implemented by each action type |
 | `formidable-engine/.../api/ContextualFormAction.java` | An action with the context and a result; `sensitiveFieldsConsumed(actionNode)`, which returns a `SensitiveFields`, is its opt-in to sensitive values |
+| `formidable-engine/.../api/SubmissionHold.java` | The extension point of a module that holds a submission with its uploads; `HeldSubmission` and `SubmissionOrigin` are what it receives |
+| `formidable-engine/.../api/DeferredActions.java` | Runs the actions after release of a form for the hold that releases a submission |
+| `formidable-engine/.../servlet/DetachedRequest.java` | The stand-ins of the request and of the response that an action receives after release |
 | `formidable-engine/.../api/SensitiveFields.java` | The sensitive fields an action reads: `none()`, the default, or `all()`. A final class with a private constructor, so no module builds a selection of its own |
 | `formidable-engine/.../config/formactions/FormActionsConfigService.java` | Reads the form actions theme; resolves forward targets by ID (CAPTCHA verification is `CaptchaConfigService.verifyCaptcha`)
 

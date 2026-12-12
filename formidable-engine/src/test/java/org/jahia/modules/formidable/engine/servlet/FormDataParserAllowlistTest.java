@@ -15,6 +15,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -81,6 +82,7 @@ class FormDataParserAllowlistTest {
         when(config.getUploadMaxFileSizeBytes()).thenReturn(1024L * 1024);
         when(config.getUploadMaxRequestSizeBytes()).thenReturn(1024L * 1024);
         when(config.getUploadMaxFileCount()).thenReturn(10);
+        when(config.getUploadMaxPartCount()).thenReturn(UploadBodies.MAX_PARTS);
         return config;
     }
 
@@ -165,10 +167,10 @@ class FormDataParserAllowlistTest {
     }
 
 
-    // The allowed-type step (7) on its own: a file part cannot be parsed here, JCRContentUtils — which sanitises its
-    // name — needs a Jahia runtime to initialise.
-    private static void check(String detected, Set<String> accept, Set<String> configured) throws FormDataParser.ParseException {
-        FormDataParser.checkAllowedType(detected, accept, configured, "upload");
+    // The allowed-type step (7) on its own, on real bytes: FormDataParserLimitsTest sends the same through a multipart body.
+    private static String check(byte[] data, String fileName, Set<String> accept, Set<String> configured)
+            throws FormDataParser.ParseException {
+        return FormDataParser.checkAllowedType(data, fileName, accept, configured, "document");
     }
 
     @Test
@@ -177,7 +179,7 @@ class FormDataParserAllowlistTest {
         // types on the field — an empty list used to let every file through.
         for (Set<String> accept : List.of(Set.<String>of(), Set.of("application/pdf"))) {
             FormDataParser.ParseException error = assertThrows(FormDataParser.ParseException.class,
-                    () -> check("application/pdf", accept, Set.of()));
+                    () -> check(UploadBodies.PDF, "test.pdf", accept, Set.of()));
             assertEquals(FormDataParser.ParseException.FailureType.VALIDATION, error.failureType());
         }
     }
@@ -187,24 +189,36 @@ class FormDataParserAllowlistTest {
         // Verifies that the field's accept stays within the list: a Word file the field still names, but the list
         // dropped, is refused — the field's accept used to win over the list.
         FormDataParser.ParseException error = assertThrows(FormDataParser.ParseException.class,
-                () -> check("application/msword", Set.of("application/pdf", "application/msword"), Set.of("application/pdf")));
+                () -> check(UploadBodies.OLE2, "letter.doc", Set.of("application/pdf", "application/msword"), Set.of("application/pdf")));
         assertEquals(FormDataParser.ParseException.FailureType.VALIDATION, error.failureType());
     }
 
     @Test
     void aFieldWithoutTypesTakesTheListAndAFieldTypeTheListAllowsPasses() {
-        assertDoesNotThrow(() -> check("application/pdf", Set.of(), Set.of("application/pdf")));
-        assertDoesNotThrow(() -> check("application/pdf", Set.of("pdf"), Set.of("application/pdf", "image/png")));
-        assertThrows(FormDataParser.ParseException.class, () -> check("application/pdf", Set.of(), Set.of("image/png")));
+        assertDoesNotThrow(() -> check(UploadBodies.PDF, "test.pdf", Set.of(), Set.of("application/pdf")));
+        assertDoesNotThrow(() -> check(UploadBodies.PDF, "test.pdf", Set.of("pdf"), Set.of("application/pdf", "image/png")));
+        assertThrows(FormDataParser.ParseException.class, () -> check(UploadBodies.PDF, "test.pdf", Set.of(), Set.of("image/png")));
     }
 
     @Test
     void anOggVideoNamedOgvIsAcceptedWhereVideoOggIsAllowed() {
-        // Verifies the parser reads the file's name as well: Tika detects an Ogg video's codec, video/theora, a kind of
+        // Verifies the codec rule on content-only detection: Tika reads an Ogg video's codec, video/theora, a kind of
         // the video/ogg its .ogv name stands for; an MP4 carrying the same name stays refused.
-        assertDoesNotThrow(() -> FormDataParser.checkAllowedType("video/theora", Set.of(), Set.of("video/ogg"), "clip.ogv"));
+        assertDoesNotThrow(() -> check(UploadBodies.OGG_THEORA, "clip.ogv", Set.of(), Set.of("video/ogg")));
         FormDataParser.ParseException error = assertThrows(FormDataParser.ParseException.class,
-                () -> FormDataParser.checkAllowedType("video/mp4", Set.of(), Set.of("video/ogg"), "clip.ogv"));
+                () -> check(UploadBodies.MP4, "clip.ogv", Set.of(), Set.of("video/ogg")));
         assertEquals(FormDataParser.ParseException.FailureType.VALIDATION, error.failureType());
+    }
+
+    @Test
+    void aTypeRefusalNamesTheFieldAndTheFileButLogsNoFileName() {
+        // Verifies what the response may name (the field, the file as sent) and what the log line may not: the file's
+        // name, which the visitor chose.
+        FormDataParser.ParseException error = assertThrows(FormDataParser.ParseException.class,
+                () -> check(UploadBodies.PDF, "secret-name.pdf.exe", Set.of(), Set.of("application/pdf")));
+
+        assertEquals(UploadRefusal.fileType("document", "secret-name.pdf.exe"), error.upload());
+        assertFalse(error.getMessage().contains("secret-name"), error.getMessage());
+        assertTrue(error.getMessage().contains("'document'"), error.getMessage());
     }
 }

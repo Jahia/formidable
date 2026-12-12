@@ -66,3 +66,38 @@
 		animation: none;
 	}
 }
+
+/* The file field's region of what a selection left out: always in the page, so that a screen reader reads each new
+   text; it takes no room while empty. A long file name wraps. */
+.fmdb-file-selection-note {
+	display: block;
+	overflow-wrap: anywhere;
+}
+
+.fmdb-file-selection-note:empty {
+	margin: 0;
+	padding: 0;
+}
+
+/* An output holds phrasing content only: the lead and each problem are spans, one per line. */
+.fmdb-file-selection-lead,
+.fmdb-file-selection-problem {
+	display: block;
+}
+
+.fmdb-file-selection-problem {
+	padding-inline-start: var(--fmdb-file-selection-problem-indent, 1rem);
+}
+
+/* When no file is left, the message shows under the field as its error: the region only speaks it. */
+.fmdb-file-selection-note-spoken {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}

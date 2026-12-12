@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The permission of a manager of the quarantine of a site: list and read the held submissions, and retry, release,
+     resume or reject one. The site role formidable-quarantine-manager grants it (created or made a site role at
+     activation, see ManagerRoleInitializer). The GraphQL API and the operations check it on the site node.
+     formidableQuarantineFileAccess: the download of a held file, which needs both permissions on the site. The site
+     role formidable-quarantine-file-access grants it alone (created at activation when missing, see
+     FileAccessRoleInitializer); the manager role does not. -->
+<permissions xmlns:jcr="http://www.jcp.org/jcr/1.0">
+    <formidableQuarantineManage jcr:primaryType="jnt:permission"/>
+    <formidableQuarantineFileAccess jcr:primaryType="jnt:permission"/>
+</permissions>
