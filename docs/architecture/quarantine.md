@@ -267,8 +267,8 @@ compare-and-set of every state move:
   - A scheduled run takes the lock of a site only when the site holds a due submission, which it finds with no
     write: three queries of one row at most look for a due submission, because the query engine of Jahia drops an
     OR that holds a NOT. One finds a submission whose next attempt has come, and one for each state finds a
-    submission with no next attempt. A scheduled run that does not get the lock skips the site until its next call. "Run now"
-    answers "a run is in progress" instead.
+    submission with no next attempt. A scheduled run that does not get the lock skips the site until its next
+    call. "Run now" answers "a run is in progress" instead.
 - **The operations in a cluster.** An operation on another server does not take the lock of the site of this
   server. A release, a resume and a reject that releases the values alone, which run the actions after release, and
   a reject of a submission in `releasing`, take the lock of the run of the site in the repository for their duration, with the lease of
