@@ -8,7 +8,6 @@ import org.jahia.services.content.JCRSessionWrapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-
 import javax.jcr.NodeIterator;
 import javax.jcr.RepositoryException;
 import javax.jcr.Value;
@@ -17,8 +16,10 @@ import javax.jcr.ValueFormatException;
 import javax.jcr.query.Query;
 import javax.jcr.query.QueryResult;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Deque;
 import java.util.List;
 import java.util.OptionalLong;
 
@@ -26,7 +27,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,7 +43,13 @@ class JcrQuarantineSitesTest {
     private JCRSessionWrapper session;
     private final List<String> workspaces = new ArrayList<>();
     private final List<String> statements = new ArrayList<>();
-    private final Query query = mock(Query.class);
+    /** The queries that the store created, in order, and whether each finds a row. */
+    private final List<Query> queries = new ArrayList<>();
+    private final Deque<Boolean> hits = new ArrayDeque<>();
+    private final Value heldValue = mock(Value.class);
+    private final Value checkingValue = mock(Value.class);
+    private final Value nowValue = mock(Value.class);
+    private final ValueFactory values = mock(ValueFactory.class);
     private JcrQuarantineSites sites;
 
     @BeforeEach
@@ -53,8 +63,15 @@ class JcrQuarantineSitesTest {
             }
 
             @Override
-            Query createQuery(JCRSessionWrapper querySession, String statement) {
+            Query createQuery(JCRSessionWrapper querySession, String statement) throws RepositoryException {
                 statements.add(statement);
+                Query query = mock(Query.class);
+                QueryResult result = mock(QueryResult.class);
+                NodeIterator rows = mock(NodeIterator.class);
+                when(query.execute()).thenReturn(result);
+                when(result.getNodes()).thenReturn(rows);
+                when(rows.hasNext()).thenReturn(hits.removeFirst());
+                queries.add(query);
                 return query;
             }
         };
@@ -142,31 +159,58 @@ class JcrQuarantineSitesTest {
         assertEquals(List.of(), statements);
     }
 
-    @Test
-    void theDueQueryNamesTheRootOfTheSiteAndBindsTheStatesAndTheTime() throws Exception {
+    private static final String DUE = "SELECT * FROM [fmdbq:heldSubmission] AS held"
+            + " WHERE ISDESCENDANTNODE(held, [/sites/siteA/formidable-quarantine])"
+            + " AND (held.[state] = $held OR (held.[state] = $checking AND held.[nextAttempt] <= $now))";
+    private static final String NO_ATTEMPT = "SELECT * FROM [fmdbq:heldSubmission] AS held"
+            + " WHERE ISDESCENDANTNODE(held, [/sites/siteA/formidable-quarantine])"
+            + " AND held.[state] = $checking AND NOT held.[nextAttempt] IS NOT NULL";
+
+    /** The tree of site A exists, and its queries find a row or not, in their order. */
+    private void treeWithHits(Boolean... found) throws RepositoryException {
         when(session.nodeExists(ROOT_A)).thenReturn(true);
-        QueryResult result = mock(QueryResult.class);
-        NodeIterator found = mock(NodeIterator.class);
-        ValueFactory values = mock(ValueFactory.class);
-        Value held = mock(Value.class);
-        Value checking = mock(Value.class);
-        Value now = mock(Value.class);
-        when(query.execute()).thenReturn(result);
-        when(result.getNodes()).thenReturn(found);
-        when(found.hasNext()).thenReturn(true);
         when(session.getValueFactory()).thenReturn(values);
-        when(values.createValue(HeldStates.HELD)).thenReturn(held);
-        when(values.createValue(HeldStates.CHECKING)).thenReturn(checking);
-        ArgumentCaptor<Calendar> time = ArgumentCaptor.forClass(Calendar.class);
-        when(values.createValue(time.capture())).thenReturn(now);
+        when(values.createValue(HeldStates.HELD)).thenReturn(heldValue);
+        when(values.createValue(HeldStates.CHECKING)).thenReturn(checkingValue);
+        when(values.createValue(any(Calendar.class))).thenReturn(nowValue);
+        hits.addAll(List.of(found));
+    }
+
+    @Test
+    void aHeldSubmissionOrACheckingOneWhoseNextAttemptHasComeIsFoundByOneBoundedQuery() throws Exception {
+        treeWithHits(true);
 
         assertTrue(sites.anyDue("siteA", NOW));
 
-        assertEquals(List.of(String.format(JcrQuarantineSites.DUE_QUERY, ROOT_A)), statements);
-        verify(query).bindValue("held", held);
-        verify(query).bindValue("checking", checking);
-        verify(query).bindValue("now", now);
-        verify(query).setLimit(1);
-        assertEquals(NOW, time.getValue().toInstant());
+        assertEquals(List.of(DUE), statements);
+        Query due = queries.get(0);
+        verify(due).bindValue("held", heldValue);
+        verify(due).bindValue("checking", checkingValue);
+        verify(due).bindValue("now", nowValue);
+        verify(due).setLimit(1);
+        ArgumentCaptor<Calendar> now = ArgumentCaptor.forClass(Calendar.class);
+        verify(values).createValue(now.capture());
+        assertEquals(NOW.toEpochMilli(), now.getValue().getTimeInMillis());
+    }
+
+    @Test
+    void aCheckingSubmissionWithNoNextAttemptIsFoundByASecondQueryThatKeepsItsNotOutOfAnyOr() throws Exception {
+        treeWithHits(false, true);
+
+        assertTrue(sites.anyDue("siteA", NOW));
+
+        assertEquals(List.of(DUE, NO_ATTEMPT), statements);
+        Query noAttempt = queries.get(1);
+        verify(noAttempt).bindValue("checking", checkingValue);
+        verify(noAttempt, never()).bindValue(eq("held"), any());
+        verify(noAttempt).setLimit(1);
+    }
+
+    @Test
+    void aSiteWithNoSubmissionToTakeIsNotDue() throws Exception {
+        treeWithHits(false, false);
+
+        assertFalse(sites.anyDue("siteA", NOW));
+        assertEquals(List.of(DUE, NO_ATTEMPT), statements);
     }
 }
