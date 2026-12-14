@@ -34,6 +34,23 @@ the settings it adds, file by file, so that you know which lines to review after
 | 0.6.0 | `org.jahia.modules.formidable.formsImport.cfg` | A new file, shipped by `formidable-forms-import` and present only where that module is installed: `maxFileSizeMb`. Read as it stands — the module appends nothing to it at start |
 | 0.5.0 | — | None: the five files are new in this version and ship every setting |
 
+## 0.6.x → 1.0.0: form content takes conditional display rules
+
+**Redeploy the modules that declare their own form content types, after `formidable-elements`.**
+
+### What changes
+
+`fmdbmix:formContent`, the mixin of an item that is not a field, such as the rich text, now extends
+`fmdbmix:formLogicElement`. The author can give such an item conditional display rules, as for a field: its editor
+shows the **Conditional display** section. A content item is never the source of a rule.
+
+### Who is affected
+
+The developer of a module whose own types declare `fmdbmix:formContent`. A type keeps the supertypes it resolved
+when its module registered it, as [Startup migrations](#startup-migrations) measured for the field actions. Until
+that module is redeployed after `formidable-elements`, or Jahia restarts, the editor of its items shows no
+**Conditional display** section. The types of `formidable-elements` take the new supertype when it deploys.
+
 ## 0.5.x → 0.6.0: the import of Jahia Forms is a module of its own, optional
 
 **Nothing to do on an upgrade — install the module only where Jahia Forms results are to be imported.**
