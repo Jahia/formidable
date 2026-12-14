@@ -414,13 +414,13 @@ public class QuarantineRun implements QuarantineRunner {
         if (stored.isEmpty()) {
             return new RunReport.Processed(held.path(), held.formId(), held.state(), null, error);
         }
-        HeldRecord record = stored.get();
-        String reached = record.state();
+        HeldRecord storedHeld = stored.get();
+        String reached = storedHeld.state();
         if (HeldStates.RELEASING.equals(reached)) {
             // a release that stopped half way: a manager resumes or rejects it, and the audit says how it got there
             writeRunAudit(held, reached);
         } else if (HeldStates.HELD.equals(reached) || HeldStates.CHECKING.equals(reached)) {
-            reached = waitForBackoff(held, record, progressed);
+            reached = waitForBackoff(held, storedHeld, progressed);
             if (HeldStates.NEEDS_REVIEW.equals(reached)) {
                 writeRunAudit(held, reached);
             }

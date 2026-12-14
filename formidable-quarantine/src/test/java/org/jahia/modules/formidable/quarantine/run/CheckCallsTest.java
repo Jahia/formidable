@@ -62,8 +62,8 @@ class CheckCallsTest {
         assertTimeoutPreemptively(BOUND, () -> assertTrue(interrupted.await(5, TimeUnit.SECONDS)));
     }
 
-    @Test
-    void aCallIsRefusedWhileEveryThreadIsBusy() {
+    /** Keeps the only thread of the checks busy with a call that ignores the interrupt, until the gate opens. */
+    private void holdTheOnlyThread() {
         CountDownLatch started = new CountDownLatch(1);
         Thread stuck = new Thread(() -> {
             try {
@@ -81,6 +81,11 @@ class CheckCallsTest {
         });
         stuck.start();
         assertTimeoutPreemptively(BOUND, () -> assertTrue(started.await(5, TimeUnit.SECONDS)));
+    }
+
+    @Test
+    void aCallIsRefusedWhileEveryThreadIsBusy() {
+        holdTheOnlyThread();
 
         // no call is made, so the run stops rather than charge the check an attempt
         RunStoppedException busy = assertTimeoutPreemptively(BOUND,
@@ -90,14 +95,45 @@ class CheckCallsTest {
     }
 
     @Test
-    void aCallRightAfterAnotherIsNeverRefusedWhileItsThreadGoesBackToWait() {
-        // the run gets an answer before the thread of the call is back on the queue
-        assertTimeoutPreemptively(BOUND, () -> {
-            for (int i = 0; i < 5_000; i++) {
-                int answer = i;
-                assertEquals(answer, calls.call(() -> answer, BOUND));
+    void aCallMadeBeforeTheThreadOfTheLastCallIsBackWaitsForIt() throws Exception {
+        // the run gets its answer, then the thread of the call takes a moment to wait for the next call
+        try (CheckCalls slowToComeBack = new CheckCalls(1, () -> pause(Duration.ofMillis(200)))) {
+            assertEquals("first", slowToComeBack.call(() -> "first", BOUND));
+
+            assertEquals("second", assertTimeoutPreemptively(BOUND, () -> slowToComeBack.call(() -> "second", BOUND)));
+        }
+    }
+
+    @Test
+    void anInterruptOfARunThatWaitsForAThreadStopsItAndIsKept() throws InterruptedException {
+        holdTheOnlyThread();
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        AtomicReference<Boolean> keptInterrupt = new AtomicReference<>();
+        Thread runThread = new Thread(() -> {
+            try {
+                calls.call(() -> "PASS", BOUND);
+            } catch (Exception e) {
+                thrown.set(e);
             }
+            keptInterrupt.set(Thread.currentThread().isInterrupted());
         });
+        runThread.start();
+        pause(Duration.ofMillis(100));
+
+        runThread.interrupt();
+        runThread.join(BOUND.toMillis());
+
+        assertTrue(thrown.get() instanceof RunStoppedException, String.valueOf(thrown.get()));
+        assertTrue(thrown.get().getMessage().contains("interrupted"), thrown.get().getMessage());
+        assertEquals(Boolean.TRUE, keptInterrupt.get());
+    }
+
+    private static void pause(Duration duration) {
+        try {
+            Thread.sleep(duration.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Test

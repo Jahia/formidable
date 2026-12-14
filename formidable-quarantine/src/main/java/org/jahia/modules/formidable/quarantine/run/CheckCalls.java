@@ -38,6 +38,12 @@ final class CheckCalls implements AutoCloseable {
     }
 
     CheckCalls(int maxThreads) {
+        this(maxThreads, () -> {
+        });
+    }
+
+    /** @param afterCall runs on the thread of a call once the run has its answer, before the thread waits again */
+    CheckCalls(int maxThreads, Runnable afterCall) {
         AtomicInteger count = new AtomicInteger();
         ThreadFactory threads = work -> {
             Thread thread = new Thread(null, work, "formidable-quarantine-check-" + count.incrementAndGet(), 0, false);
@@ -45,7 +51,12 @@ final class CheckCalls implements AutoCloseable {
             return thread;
         };
         this.executor = new ThreadPoolExecutor(0, maxThreads, 60, TimeUnit.SECONDS, new SynchronousQueue<>(), threads,
-                CheckCalls::waitForAThreadBackOnTheQueue);
+                CheckCalls::waitForAThreadBackOnTheQueue) {
+            @Override
+            protected void afterExecute(Runnable call, Throwable thrown) {
+                afterCall.run();
+            }
+        };
     }
 
     /**
