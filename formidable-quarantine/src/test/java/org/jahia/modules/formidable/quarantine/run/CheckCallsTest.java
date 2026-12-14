@@ -12,6 +12,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -97,7 +98,7 @@ class CheckCallsTest {
     @Test
     void aCallMadeBeforeTheThreadOfTheLastCallIsBackWaitsForIt() throws Exception {
         // the run gets its answer, then the thread of the call takes a moment to wait for the next call
-        try (CheckCalls slowToComeBack = new CheckCalls(1, () -> pause(Duration.ofMillis(200)))) {
+        try (CheckCalls slowToComeBack = new CheckCalls(1, () -> holdFor(Duration.ofMillis(200)))) {
             assertEquals("first", slowToComeBack.call(() -> "first", BOUND));
 
             assertEquals("second", assertTimeoutPreemptively(BOUND, () -> slowToComeBack.call(() -> "second", BOUND)));
@@ -118,7 +119,12 @@ class CheckCallsTest {
             keptInterrupt.set(Thread.currentThread().isInterrupted());
         });
         runThread.start();
-        pause(Duration.ofMillis(100));
+        // the run parks in its wait for a thread
+        assertTimeoutPreemptively(BOUND, () -> {
+            while (runThread.getState() != Thread.State.TIMED_WAITING) {
+                Thread.onSpinWait();
+            }
+        });
 
         runThread.interrupt();
         runThread.join(BOUND.toMillis());
@@ -128,9 +134,10 @@ class CheckCallsTest {
         assertEquals(Boolean.TRUE, keptInterrupt.get());
     }
 
-    private static void pause(Duration duration) {
+    /** Holds the thread of a call for that long after its answer: a latch that nothing opens. */
+    private static void holdFor(Duration duration) {
         try {
-            Thread.sleep(duration.toMillis());
+            assertFalse(new CountDownLatch(1).await(duration.toMillis(), TimeUnit.MILLISECONDS));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
