@@ -377,8 +377,14 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
 
     @Override
     public void writeDecision(String path, DecisionRecord decision) throws QuarantineStoreException {
+        if (failingDecision.contains(path)) {
+            throw new QuarantineStoreException("Could not write the decision of the held submission at " + path);
+        }
         get(path).decision = decision;
     }
+
+    /** The paths whose decision the store fails to write. */
+    public final Set<String> failingDecision = new HashSet<>();
 
     @Override
     public List<AuditRecord> audit(String path) throws QuarantineStoreException {

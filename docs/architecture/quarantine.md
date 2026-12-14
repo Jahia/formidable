@@ -221,10 +221,11 @@ sequenceDiagram
   attempt, up to `backoffCapSeconds`, one hour by default. When the attempts reach `maxAttempts`, 10 by default, the
   submission goes to review with the reason `ATTEMPTS_EXHAUSTED`.
 - A pass that fails, such as on a check list it cannot read, and leaves the submission in `held` or `checking` counts
-  as one more attempt and waits for the back-off too. The count starts from the attempts in the store, not from the
-  ones the pass read when it started. When the attempts reach `maxAttempts`, the submission goes to review with the
-  reason `ATTEMPTS_EXHAUSTED`, with no item and no check. Otherwise the failed pass decides nothing: the next pass
-  that runs the checks decides.
+  as an attempt and waits for the back-off too. It counts as a pass with no new verdict does: one more attempt, or
+  the first one when the pass brought a new `PASS` before it failed. When the attempts reach `maxAttempts`, the
+  submission goes to review with the reason `ATTEMPTS_EXHAUSTED`, with no item and no check. A decision that a pass
+  wrote before it failed, such as a reject whose deletion failed, stays instead, and the next pass applies it again.
+  Otherwise the failed pass decides nothing: the next pass that runs the checks decides.
 - A file that no check of the list applies to goes to review with the reason `FILE_WITHHELD`.
 - After each pass that moved submissions of a site to `needsReview`, the module sends the review digest of the
   site ([The review digest](#the-review-digest)).
@@ -264,8 +265,9 @@ compare-and-set of every state move:
     stops before its next submission or call. A server that stops with no release keeps the lock until the lease
     ends.
   - A scheduled run takes the lock of a site only when the site holds a due submission, which it finds with no
-    write: two queries of one row at most look for a due submission, because the query engine of Jahia drops an
-    OR that holds a NOT. A scheduled run that does not get the lock skips the site until its next call. "Run now"
+    write: three queries of one row at most look for a due submission, because the query engine of Jahia drops an
+    OR that holds a NOT. One finds a submission whose next attempt has come, and one for each state finds a
+    submission with no next attempt. A scheduled run that does not get the lock skips the site until its next call. "Run now"
     answers "a run is in progress" instead.
 - **The operations in a cluster.** An operation on another server does not take the lock of the site of this
   server. A release, a resume and a reject that releases the values alone, which run the actions after release, and

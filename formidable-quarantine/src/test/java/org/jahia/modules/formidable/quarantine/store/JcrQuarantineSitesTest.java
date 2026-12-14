@@ -161,10 +161,10 @@ class JcrQuarantineSitesTest {
 
     private static final String DUE = "SELECT * FROM [fmdbq:heldSubmission] AS held"
             + " WHERE ISDESCENDANTNODE(held, [/sites/siteA/formidable-quarantine])"
-            + " AND (held.[state] = $held OR (held.[state] = $checking AND held.[nextAttempt] <= $now))";
+            + " AND (held.[state] = $held OR held.[state] = $checking) AND held.[nextAttempt] <= $now";
     private static final String NO_ATTEMPT = "SELECT * FROM [fmdbq:heldSubmission] AS held"
             + " WHERE ISDESCENDANTNODE(held, [/sites/siteA/formidable-quarantine])"
-            + " AND held.[state] = $checking AND NOT held.[nextAttempt] IS NOT NULL";
+            + " AND held.[state] = $state AND NOT held.[nextAttempt] IS NOT NULL";
 
     /** The tree of site A exists, and its queries find a row or not, in their order. */
     private void treeWithHits(Boolean... found) throws RepositoryException {
@@ -177,7 +177,7 @@ class JcrQuarantineSitesTest {
     }
 
     @Test
-    void aHeldSubmissionOrACheckingOneWhoseNextAttemptHasComeIsFoundByOneBoundedQuery() throws Exception {
+    void aHeldOrCheckingSubmissionWhoseNextAttemptHasComeIsFoundByOneBoundedQuery() throws Exception {
         treeWithHits(true);
 
         assertTrue(sites.anyDue("siteA", NOW));
@@ -194,23 +194,35 @@ class JcrQuarantineSitesTest {
     }
 
     @Test
-    void aCheckingSubmissionWithNoNextAttemptIsFoundByASecondQueryThatKeepsItsNotOutOfAnyOr() throws Exception {
+    void aHeldSubmissionWithNoNextAttemptIsFoundByASecondQueryThatKeepsItsNotOutOfAnyOr() throws Exception {
         treeWithHits(false, true);
 
         assertTrue(sites.anyDue("siteA", NOW));
 
         assertEquals(List.of(DUE, NO_ATTEMPT), statements);
         Query noAttempt = queries.get(1);
-        verify(noAttempt).bindValue("checking", checkingValue);
-        verify(noAttempt, never()).bindValue(eq("held"), any());
+        verify(noAttempt).bindValue("state", heldValue);
+        verify(noAttempt, never()).bindValue(eq("now"), any());
+        verify(noAttempt).setLimit(1);
+    }
+
+    @Test
+    void aCheckingSubmissionWithNoNextAttemptIsFoundByAThirdQuery() throws Exception {
+        treeWithHits(false, false, true);
+
+        assertTrue(sites.anyDue("siteA", NOW));
+
+        assertEquals(List.of(DUE, NO_ATTEMPT, NO_ATTEMPT), statements);
+        Query noAttempt = queries.get(2);
+        verify(noAttempt).bindValue("state", checkingValue);
         verify(noAttempt).setLimit(1);
     }
 
     @Test
     void aSiteWithNoSubmissionToTakeIsNotDue() throws Exception {
-        treeWithHits(false, false);
+        treeWithHits(false, false, false);
 
         assertFalse(sites.anyDue("siteA", NOW));
-        assertEquals(List.of(DUE, NO_ATTEMPT), statements);
+        assertEquals(List.of(DUE, NO_ATTEMPT, NO_ATTEMPT), statements);
     }
 }

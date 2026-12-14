@@ -28,22 +28,22 @@ public class JcrQuarantineSites implements QuarantineSites {
     private static final String SITES = "/sites";
     private static final String DEFAULT_WORKSPACE = "default";
     /**
-     * A submission that the scheduled run takes: one in state {@code held}, or in state {@code checking} whose next
-     * attempt has come. The path is the one literal: JCR-SQL2 takes no bind variable
-     * in ISDESCENDANTNODE, and a JCR name holds no bracket. The states and the date are bind variables.
+     * A submission that the scheduled run takes: one in state {@code held} or {@code checking} whose next attempt has
+     * come. The path is the one literal: JCR-SQL2 takes no bind variable in ISDESCENDANTNODE, and a JCR name holds no
+     * bracket. The states and the date are bind variables.
      */
     static final String DUE_QUERY = "SELECT * FROM [" + QuarantineTree.HELD_TYPE + "] AS held"
             + " WHERE ISDESCENDANTNODE(held, [%s])"
             + " AND (held.[" + QuarantineTree.STATE + "] = $held"
-            + " OR (held.[" + QuarantineTree.STATE + "] = $checking"
-            + " AND held.[" + QuarantineTree.NEXT_ATTEMPT + "] <= $now))";
+            + " OR held.[" + QuarantineTree.STATE + "] = $checking)"
+            + " AND held.[" + QuarantineTree.NEXT_ATTEMPT + "] <= $now";
     /**
-     * A submission in state {@code checking} with no next attempt, as a retry of a manager leaves it. A query of its
-     * own: the query engine of Jahia drops the whole OR that holds a NOT.
+     * A submission in the state of {@code $state} with no next attempt, as an intake or a retry of a manager leaves
+     * it. A query of its own, run once for each state: the query engine of Jahia drops the whole OR that holds a NOT.
      */
     static final String NO_ATTEMPT_QUERY = "SELECT * FROM [" + QuarantineTree.HELD_TYPE + "] AS held"
             + " WHERE ISDESCENDANTNODE(held, [%s])"
-            + " AND held.[" + QuarantineTree.STATE + "] = $checking"
+            + " AND held.[" + QuarantineTree.STATE + "] = $state"
             + " AND NOT held.[" + QuarantineTree.NEXT_ATTEMPT + "] IS NOT NULL";
 
     /** Runs the callback in a system session of the workspace. A unit test overrides it with a mocked session. */
@@ -81,25 +81,32 @@ public class JcrQuarantineSites implements QuarantineSites {
                 if (!session.nodeExists(root)) {
                     return false;
                 }
-                return found(session, String.format(DUE_QUERY, root), now)
-                        || found(session, String.format(NO_ATTEMPT_QUERY, root), now);
+                return due(session, String.format(DUE_QUERY, root), now)
+                        || noAttempt(session, String.format(NO_ATTEMPT_QUERY, root), HeldStates.HELD)
+                        || noAttempt(session, String.format(NO_ATTEMPT_QUERY, root), HeldStates.CHECKING);
             });
         } catch (RepositoryException e) {
             throw new QuarantineStoreException("The due submissions of site " + siteKey + " cannot be read", e);
         }
     }
 
-    /** Runs the query for one row at most, with each bind variable that its statement names. */
-    private boolean found(JCRSessionWrapper session, String statement, Instant now) throws RepositoryException {
+    private boolean due(JCRSessionWrapper session, String statement, Instant now) throws RepositoryException {
         Query query = createQuery(session, statement);
         ValueFactory values = session.getValueFactory();
-        if (statement.contains("$held")) {
-            query.bindValue("held", values.createValue(HeldStates.HELD));
-        }
+        query.bindValue("held", values.createValue(HeldStates.HELD));
         query.bindValue("checking", values.createValue(HeldStates.CHECKING));
-        if (statement.contains("$now")) {
-            query.bindValue("now", values.createValue(calendar(now)));
-        }
+        query.bindValue("now", values.createValue(calendar(now)));
+        return found(query);
+    }
+
+    private boolean noAttempt(JCRSessionWrapper session, String statement, String state) throws RepositoryException {
+        Query query = createQuery(session, statement);
+        query.bindValue("state", session.getValueFactory().createValue(state));
+        return found(query);
+    }
+
+    /** Runs the query for one row at most. */
+    private static boolean found(Query query) throws RepositoryException {
         query.setLimit(1);
         return query.execute().getNodes().hasNext();
     }
