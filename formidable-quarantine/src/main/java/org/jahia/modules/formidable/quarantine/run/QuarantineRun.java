@@ -10,13 +10,17 @@ import org.jahia.modules.formidable.quarantine.api.QuarantineRunner;
 import org.jahia.modules.formidable.quarantine.api.RunReport;
 import org.jahia.modules.formidable.quarantine.api.RunnerSettings;
 import org.jahia.modules.formidable.quarantine.chain.ChainCheck;
+import org.jahia.modules.formidable.quarantine.chain.ChainReason;
 import org.jahia.modules.formidable.quarantine.chain.CheckTrace;
 import org.jahia.modules.formidable.quarantine.chain.OutcomeKey;
 import org.jahia.modules.formidable.quarantine.chain.RecordedOutcome;
 import org.jahia.modules.formidable.quarantine.digest.ReviewDigest;
+import org.jahia.modules.formidable.quarantine.state.Backoff;
+import org.jahia.modules.formidable.quarantine.state.HeldEvent;
 import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.AuditRecord;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
+import org.jahia.modules.formidable.quarantine.store.DecisionRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
@@ -402,24 +406,73 @@ public class QuarantineRun implements QuarantineRunner {
     }
 
     private RunReport.Processed failed(HeldRecord held, String error) {
-        String reached = stateOf(held.path());
+        Optional<HeldRecord> stored = storedRecord(held.path());
+        String reached = stored.map(HeldRecord::state).orElse(null);
         if (HeldStates.RELEASING.equals(reached)) {
             // a release that stopped half way: a manager resumes or rejects it, and the audit says how it got there
             writeRunAudit(held, reached);
-        } else if (HeldStates.CHECKING.equals(reached)) {
-            waitForBackoff(held);
+        } else if (HeldStates.HELD.equals(reached) || HeldStates.CHECKING.equals(reached)) {
+            reached = waitForBackoff(stored.get());
+            if (HeldStates.NEEDS_REVIEW.equals(reached)) {
+                writeRunAudit(held, reached);
+            }
         }
         return new RunReport.Processed(held.path(), held.formId(), held.state(), reached, error);
     }
 
-    /** Counts a failed pass as an attempt, so the scheduled run comes back after the back-off and not on each tick. */
-    private void waitForBackoff(HeldRecord held) {
-        int attempts = held.attempts() + 1;
+    /**
+     * Counts a failed pass as one more attempt over the stored count, so the scheduled run comes back after the
+     * back-off and not on each tick. Once the attempts are exhausted, the submission goes to review, as it does after
+     * passes whose checks never answer.
+     *
+     * @return the state the submission is left in
+     */
+    private String waitForBackoff(HeldRecord stored) {
+        String path = stored.path();
+        int attempts = stored.attempts() + 1;
+        Backoff backoff = settings.get().backoff();
+        String reached = stored.state();
+        if (backoff.exhausted(attempts)) {
+            reached = review(stored);
+        }
+        Instant next = HeldStates.NEEDS_REVIEW.equals(reached) ? null : backoff.nextAttempt(attempts, clock.instant());
         try {
-            store.setAttempts(held.path(), attempts, settings.get().backoff().nextAttempt(attempts, clock.instant()));
+            store.setAttempts(path, attempts, next);
         } catch (QuarantineStoreException e) {
-            log.warn("Held submission {}: the next attempt after the failure could not be written: {}", held.path(),
+            log.warn("Held submission {}: the next attempt after the failure could not be written: {}", path,
                     e.toString());
+        }
+        return reached;
+    }
+
+    /** @return {@code needsReview}, or the stored state when the move failed: the back-off then applies */
+    private String review(HeldRecord stored) {
+        String path = stored.path();
+        log.info("Held submission {}: its passes keep failing, the checks stopped on {}", path,
+                ChainReason.ATTEMPTS_EXHAUSTED);
+        Transitions transitions = new Transitions(store);
+        try {
+            checkStore.writeDecision(path, new DecisionRecord(ChainReason.ATTEMPTS_EXHAUSTED.name(), null, null, null,
+                    null, clock.instant()));
+            HeldState from = HeldState.fromValue(stored.state());
+            if (from == HeldState.HELD) {
+                from = transitions.move(path, from, HeldEvent.START);
+            }
+            return transitions.move(path, from, HeldEvent.REVIEW).value();
+        } catch (QuarantineStoreException e) {
+            log.warn("Held submission {}: could not go to review after its failed passes: {}", path, e.toString());
+        } catch (RuntimeException e) {
+            log.warn("Held submission {}: could not go to review after its failed passes: {}", path,
+                    e.getClass().getName());
+        }
+        return stateOf(path);
+    }
+
+    private Optional<HeldRecord> storedRecord(String path) {
+        try {
+            return store.heldRecord(path);
+        } catch (QuarantineStoreException e) {
+            return Optional.empty();
         }
     }
 
@@ -449,10 +502,6 @@ public class QuarantineRun implements QuarantineRunner {
     }
 
     private String stateOf(String path) {
-        try {
-            return store.heldRecord(path).map(HeldRecord::state).orElse(null);
-        } catch (QuarantineStoreException e) {
-            return null;
-        }
+        return storedRecord(path).map(HeldRecord::state).orElse(null);
     }
 }

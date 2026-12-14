@@ -215,13 +215,16 @@ sequenceDiagram
   period applies at once.
 - Each call makes one pass over each site that has a quarantine tree. The scheduler never starts a call while the
   call before runs.
-- A submission is due when its state is `held`, or `checking` with no next attempt or a next attempt reached.
+- A submission is due when its state is `held` or `checking`, with no next attempt or a next attempt reached.
 - A pass that brings no new verdict waits for the back-off. The delay after the first attempt is
   `backoffInitialSeconds`, 60 seconds by default. The delay grows by `backoffFactor`, 2 by default, at each
   attempt, up to `backoffCapSeconds`, one hour by default. When the attempts reach `maxAttempts`, 10 by default, the
   submission goes to review with the reason `ATTEMPTS_EXHAUSTED`.
-- A pass that fails, such as on a check list it cannot read, and leaves the submission in `checking` counts as an
-  attempt and waits for the back-off too. It decides nothing: the next pass that runs the checks decides.
+- A pass that fails, such as on a check list it cannot read, and leaves the submission in `held` or `checking` counts
+  as one more attempt and waits for the back-off too. The count starts from the attempts in the store, not from the
+  ones the pass read when it started. When the attempts reach `maxAttempts`, the submission goes to review with the
+  reason `ATTEMPTS_EXHAUSTED`, with no item and no check. Otherwise the failed pass decides nothing: the next pass
+  that runs the checks decides.
 - A file that no check of the list applies to goes to review with the reason `FILE_WITHHELD`.
 - After each pass that moved submissions of a site to `needsReview`, the module sends the review digest of the
   site ([The review digest](#the-review-digest)).

@@ -1064,6 +1064,71 @@ class QuarantineRunTest {
     }
 
     @Test
+    void aSubmissionWhosePassesKeepFailingGoesToReviewOnceTheAttemptsAreExhausted() throws Exception {
+        run = newRun(new RunSettings(false, new Backoff(Duration.ofMinutes(1), Duration.ofHours(1), 2)));
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        broken.add(FORM);
+
+        runNow();
+        RunReport second = runIgnoringSchedule();
+
+        assertEquals(HeldStates.NEEDS_REVIEW, held.state);
+        assertEquals(HeldStates.NEEDS_REVIEW, second.processed().get(0).state());
+        assertNotNull(second.processed().get(0).error());
+        assertEquals(2, held.attempts);
+        assertNull(held.nextAttempt);
+        assertEquals("ATTEMPTS_EXHAUSTED", held.decision.reason());
+        assertNull(held.decision.itemName());
+        assertEquals(List.of(new AuditRecord(AuditRecord.RUN, null, "checking", "needsReview", NOW)), held.audit);
+    }
+
+    @Test
+    void aFailedPassCountsItsAttemptFromTheStoredAttemptsAndNotFromTheListedOnes() throws Exception {
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        broken.add(FORM);
+        // the stored count moves after the listing, as a pass that wrote its attempts before it failed
+        stores.beforeStateWrite = () -> held.attempts = 3;
+
+        runNow();
+
+        assertEquals(4, held.attempts);
+        assertEquals(NOW.plus(Backoff.DEFAULT.delay(4)), held.nextAttempt);
+    }
+
+    @Test
+    void aPassThatFailsInHeldWaitsForTheBackoffBeforeTheScheduledRunTriesAgain() throws Exception {
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        stores.beforeStateWrite = () -> {
+            throw new IllegalStateException("the session broke");
+        };
+
+        RunReport first = runNow();
+
+        assertNotNull(first.processed().get(0).error());
+        assertEquals(HeldStates.HELD, held.state);
+        assertEquals(1, held.attempts);
+        assertEquals(NOW.plus(Duration.ofMinutes(1)), held.nextAttempt);
+        assertTrue(runNow().processed().isEmpty(), "the scheduled run waits for the back-off");
+    }
+
+    @Test
+    void aSubmissionWhosePassesKeepFailingInHeldGoesToReviewOnceTheAttemptsAreExhausted() throws Exception {
+        run = newRun(new RunSettings(false, new Backoff(Duration.ofMinutes(1), Duration.ofHours(1), 1)));
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        stores.beforeStateWrite = () -> {
+            throw new IllegalStateException("the session broke");
+        };
+
+        RunReport report = runNow();
+
+        assertEquals(HeldStates.NEEDS_REVIEW, held.state);
+        assertEquals(List.of(HeldStates.CHECKING, HeldStates.NEEDS_REVIEW), held.states);
+        assertEquals(HeldStates.NEEDS_REVIEW, report.processed().get(0).state());
+        assertEquals("ATTEMPTS_EXHAUSTED", held.decision.reason());
+        assertNull(held.nextAttempt);
+    }
+
+    @Test
     void anUnexpectedFailureIsAnsweredByItsClassAloneAndNeverQuotesItsMessage() throws Exception {
         stores.hold(FORM, "VERDICT:PASS");
         actions = (submission, from, completed) -> {
