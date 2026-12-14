@@ -1050,6 +1050,20 @@ class QuarantineRunTest {
     }
 
     @Test
+    void aPassThatFailsInCheckingWaitsForTheBackoffBeforeTheScheduledRunTriesAgain() throws Exception {
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        broken.add(FORM);
+
+        RunReport first = runNow();
+
+        assertNotNull(first.processed().get(0).error());
+        assertEquals(HeldStates.CHECKING, held.state);
+        assertEquals(1, held.attempts);
+        assertEquals(NOW.plus(Duration.ofMinutes(1)), held.nextAttempt);
+        assertTrue(runNow().processed().isEmpty(), "the scheduled run waits for the back-off");
+    }
+
+    @Test
     void anUnexpectedFailureIsAnsweredByItsClassAloneAndNeverQuotesItsMessage() throws Exception {
         stores.hold(FORM, "VERDICT:PASS");
         actions = (submission, from, completed) -> {
@@ -1105,8 +1119,26 @@ class QuarantineRunTest {
                 HeldStates.NEEDS_REVIEW)) {
             Held held = stores.hold(FORM, "VERDICT:PASS");
             held.state = state;
+            held.nextAttempt = NOW.minusSeconds(1);
             assertFalse(QuarantineRun.isDue(recordOf(held), NOW, true), state);
+            assertFalse(QuarantineRun.isDue(recordOf(held), NOW, false), state);
+            held.nextAttempt = null;
+            assertFalse(QuarantineRun.isDue(recordOf(held), NOW, false), state);
         }
+    }
+
+    @Test
+    void theScheduleTakesHeldAtOnceAndCheckingOnceItsNextAttemptHasCome() {
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        assertTrue(QuarantineRun.isDue(recordOf(held), NOW, false));
+        held.state = HeldStates.CHECKING;
+        held.nextAttempt = null;
+        assertTrue(QuarantineRun.isDue(recordOf(held), NOW, false), "a retry of a manager leaves no next attempt");
+        held.nextAttempt = NOW;
+        assertTrue(QuarantineRun.isDue(recordOf(held), NOW, false));
+        held.nextAttempt = NOW.plusSeconds(1);
+        assertFalse(QuarantineRun.isDue(recordOf(held), NOW, false));
+        assertTrue(QuarantineRun.isDue(recordOf(held), NOW, true), "run now ignores the schedule");
     }
 
     @Test
