@@ -1,10 +1,10 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {acquireSources, fetchSources, forgetSources, RELEASE_GRACE_MS, releaseSources, sharedSourcesView} from './sources';
+import {acquireSources, failureOf, fetchSources, forgetSources, NoFormAboveError, RELEASE_GRACE_MS, releaseSources, sharedSourcesView} from './sources';
 import type {SourcesInput, SourcesLoad} from './sources';
 
 const input: SourcesInput = {path: '/sites/s/contents/forms/f/fields/city', workspace: 'EDIT', language: 'en', defaultLanguage: 'en'};
 
-const field = (name: string, type: string, flags: Record<string, boolean> = {}) => ({
+const field = (name: string, type: string, flags: Record<string, boolean | undefined> = {}) => ({
 	uuid: `u-${name}`,
 	workspace: 'EDIT',
 	name,
@@ -13,6 +13,7 @@ const field = (name: string, type: string, flags: Record<string, boolean> = {}) 
 	primaryNodeType: {name: type},
 	properties: [{name: 'fieldKey', value: `k-${name}`}],
 	defaultProperties: [],
+	isSourceCandidate: true,
 	...flags
 });
 
@@ -79,15 +80,20 @@ describe('fetchSources', () => {
 	});
 
 	it('offers the fields before a content item, and never a content item as a source', async () => {
+		const content = {isSourceCandidate: false};
 		const post = vi.fn().mockResolvedValue(answer({
-			...field('help', 'fmdb:richText'),
+			...field('help', 'fmdb:richText', content),
 			ancestors: [{
 				uuid: 'u-form', workspace: 'EDIT', name: 'f', path: '/sites/s/contents/forms/f', primaryNodeType: {name: 'fmdb:form'},
 				descendants: {nodes: [
-					field('fields', 'fmdb:fieldList'),
-					field('intro', 'fmdb:richText'),
+					field('fields', 'fmdb:fieldList', content),
+					field('intro', 'fmdb:richText', content),
+					// a content type of another module that also declares a value kind: still no source
+					field('score', 'acme:score', {...content, isNumberField: true}),
 					field('country', 'fmdb:select', {isChoiceField: true}),
-					field('help', 'fmdb:richText'),
+					// no flag in the answer: not a source either
+					field('street', 'fmdb:inputText', {isTextField: true, isSourceCandidate: undefined}),
+					field('help', 'fmdb:richText', content),
 					field('zip', 'fmdb:inputText', {isTextField: true})
 				]}
 			}]
@@ -95,13 +101,40 @@ describe('fetchSources', () => {
 
 		const load = await fetchSources({...input, path: '/sites/s/contents/forms/f/fields/help'}, post);
 
+		// the tree holds every node with rules, so the edited content item is found in it
+		expect(post.mock.calls[0][0]).toContain('typesFilter: {types: ["fmdbmix:formLogicElement"]}');
+		expect(post.mock.calls[0][0]).toContain('isSourceCandidate: isNodeType(type: {types: ["fmdbmix:formElement", "fmdbmix:formStep"], multi: ANY})');
 		expect(load.sources.map(source => source.id)).toEqual(['u-country']);
 	});
 
-	it('fails when no form stands above the field', async () => {
-		const post = vi.fn().mockResolvedValue(answer({...field('orphan', 'fmdb:inputText'), ancestors: []}));
+	it('fails when no form stands above the field, with an error of its own', async () => {
+		const noFlags = vi.fn().mockResolvedValue(answer({...field('orphan', 'fmdb:inputText'), ancestors: []}));
+		const noRoot = vi.fn().mockResolvedValue(answer({...field('orphan', 'fmdb:inputText'), ancestors: [], formRootFlags: [{isFormRoot: false}]}));
 
-		await expect(fetchSources(input, post)).rejects.toThrow('no form above');
+		await expect(fetchSources(input, noFlags)).rejects.toThrow(NoFormAboveError);
+		await expect(fetchSources(input, noRoot)).rejects.toThrow(NoFormAboveError);
+	});
+
+	it('fails with a plain error, not as outside a form, under a form root of another module', async () => {
+		const post = vi.fn().mockResolvedValue(answer({
+			...field('city', 'fmdb:inputText'),
+			ancestors: [],
+			formRootFlags: [{isFormRoot: false}, {isFormRoot: true}, {isFormRoot: false}]
+		}));
+
+		const failure = fetchSources(input, post);
+		await expect(failure).rejects.toThrow('no fmdb:form');
+		await expect(failure).rejects.not.toThrow(NoFormAboveError);
+		expect(post.mock.calls[0][0]).toContain('formRootFlags: ancestors {');
+		expect(post.mock.calls[0][0]).toContain('isFormRoot: isNodeType(type: {types: ["fmdbmix:formRoot"]})');
+	});
+
+	it('fails on a path that names no node, with a plain error', async () => {
+		const post = vi.fn().mockResolvedValue(answer(null));
+
+		const failure = fetchSources(input, post);
+		await expect(failure).rejects.toThrow('no node at');
+		await expect(failure).rejects.not.toThrow(NoFormAboveError);
 	});
 
 	it('surfaces a GraphQL error instead of an empty list', async () => {
@@ -160,8 +193,17 @@ describe('acquireSources / releaseSources', () => {
 	});
 });
 
+describe('failureOf', () => {
+	it('reads a node outside any form apart from a failed request', () => {
+		expect(failureOf(new NoFormAboveError('/sites/s/home/notice'))).toBe('outsideForm');
+		expect(failureOf(new Error('the form above /x is no fmdb:form'))).toBe('loadError');
+		expect(failureOf(new Error('GraphQL answered 500'))).toBe('loadError');
+		expect(failureOf('not an error')).toBe('loadError');
+	});
+});
+
 describe('sharedSourcesView', () => {
-	const held = {key: 'EDIT|/sites/s/contents/forms/f/fields/city|en|en', sources: [], logicIdToSource: new Map(), installedModules: [], failed: false};
+	const held = {key: 'EDIT|/sites/s/contents/forms/f/fields/city|en|en', sources: [], logicIdToSource: new Map(), installedModules: [], failure: null};
 
 	it('says what prevents a list, then loads, then shows the load it holds', () => {
 		expect(sharedSourcesView(null, null)).toMatchObject({loading: false, errorKey: 'conditionalLogic.unresolvedContext'});
@@ -171,6 +213,7 @@ describe('sharedSourcesView', () => {
 
 	it('keeps loading while the held load is another field\'s, and reports a failed one', () => {
 		expect(sharedSourcesView({...input, path: '/sites/s/contents/forms/f/fields/zip'}, held).loading).toBe(true);
-		expect(sharedSourcesView(input, {...held, failed: true})).toMatchObject({loading: false, errorKey: 'conditionalLogic.loadError'});
+		expect(sharedSourcesView(input, {...held, failure: 'loadError'})).toMatchObject({loading: false, errorKey: 'conditionalLogic.loadError'});
+		expect(sharedSourcesView(input, {...held, failure: 'outsideForm'})).toMatchObject({loading: false, errorKey: 'conditionalLogic.outsideForm'});
 	});
 });

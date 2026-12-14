@@ -129,10 +129,14 @@ export interface GraphNode {
     isTextField?: boolean;
     // fmdbmix:sensitiveField (a password): never a source, whatever value-kind marker the type also declares.
     isSensitiveField?: boolean;
+    // fmdbmix:formElement or fmdbmix:formStep, the nodes FormSourceFieldIndex binds a rule to: false for form content.
+    isSourceCandidate?: boolean;
     properties?: PropertyValue[] | null;
     defaultProperties?: PropertyValue[] | null;
     site?: {defaultLanguage?: string | null; installedModules?: string[] | null} | null;
     ancestors?: GraphAncestorNode[] | null;
+    // Every ancestor, flagged when it declares fmdbmix:formRoot: tells a form of another module from no form at all.
+    formRootFlags?: {isFormRoot?: boolean}[] | null;
     descendants?: {nodes?: GraphNode[] | null} | null;
     descendant?: {children?: {nodes?: LogicSrcNode[] | null} | null} | null;
 }

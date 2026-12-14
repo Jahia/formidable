@@ -63,6 +63,9 @@ They can render their own HTML directly.
 
 Content that is not a field, such as `fmdb:richText`, carries `fmdbmix:formContent` instead and follows the same contract. Its view renders its own HTML. The mixin extends `fmdbmix:formLogicElement`, so the author can give the content conditional display rules, and the parent container applies them through `LogicAwareRender` as it does for a field.
 
+Only a form container applies these rules. A type of your own that declares `fmdbmix:formContent` and is also placed outside a form, on a page, shows the **Conditional display** section there too, with its add button. Each row that the author adds offers no rule, and says that the rules apply only inside a form.
+A content item is never the source of a rule, as [Source eligibility](../../formidable-engine/src/javascript/ConditionalLogic/README.md#source-eligibility-semantic-mixins) states.
+
 ## Why containers must use `hidden.logic`
 
 Formidable executes conditional visibility logic at render boundaries, not inside every individual container implementation.

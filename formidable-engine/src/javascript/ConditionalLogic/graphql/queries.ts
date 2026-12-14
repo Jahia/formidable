@@ -8,8 +8,7 @@ import {JCR_NODE_IDENTITY_SOURCE} from '../../graphql';
  * holds the option identity of choice fields, now comes from the editor context. The flags on each
  * descendant come from the engine's value-kind markers, so a third-party field opts in from its own
  * CND (docs/extension/how-to-extend-views-and-elements-from-third-party-module.md). The tree holds
- * every node that can carry rules, sources or not: the edited node must be in it for the editor to
- * know which fields stand before it, and a content item of the form is one such node. A plain document
+ * every node that can carry rules, sources or not (ConditionalLogic/README.md). A plain document
  * source: ConditionalLogic/sources.ts posts it outside the editor's Apollo client.
  */
 export const CONDITIONAL_LOGIC_SOURCES = `
@@ -32,6 +31,9 @@ export const CONDITIONAL_LOGIC_SOURCES = `
                         }
                     }
                 }
+                formRootFlags: ancestors {
+                    isFormRoot: isNodeType(type: {types: ["fmdbmix:formRoot"]})
+                }
                 ancestors(fieldFilter: {filters: [{fieldName: "primaryNodeType.name", value: "fmdb:form"}]}) {
                     ...JcrNodeIdentity
                     primaryNodeType { name }
@@ -48,6 +50,7 @@ export const CONDITIONAL_LOGIC_SOURCES = `
                             isBooleanField: isNodeType(type: {types: ["fmdbmix:booleanField"]})
                             isTextField: isNodeType(type: {types: ["fmdbmix:textField"]})
                             isSensitiveField: isNodeType(type: {types: ["fmdbmix:sensitiveField"]})
+                            isSourceCandidate: isNodeType(type: {types: ["fmdbmix:formElement", "fmdbmix:formStep"], multi: ANY})
                             properties(names: ["options", "fieldKey"], language: $language) {
                                 name
                                 value

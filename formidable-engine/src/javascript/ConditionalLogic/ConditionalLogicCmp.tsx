@@ -484,6 +484,15 @@ export const ConditionalLogicCmp = (props: SelectorProps) => {
         return <Loader size="small"/>;
     }
 
+    // Outside a form no container applies a rule, of any source type: the row offers none.
+    if (errorKey === 'conditionalLogic.outsideForm') {
+        return (
+            <Typography variant="body" style={{color: 'var(--color-gray)'}} data-sel-role="logic-outside-form">
+                {error}
+            </Typography>
+        );
+    }
+
     const renderFieldRule = () => {
         if (error) {
             return (

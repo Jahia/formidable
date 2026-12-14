@@ -178,6 +178,12 @@ A field type carrying `fmdbmix:sensitiveField` (the extended inputs' password) i
 offered as a source, even when it also declares one of these mixins: the source query
 reads the marker as `isSensitiveField`, and `buildSourceFieldOptions` drops the field.
 
+The query reads every node that can carry rules, form content included, so that it finds the edited
+node and the fields before it. A source must also be a `fmdbmix:formElement` or a `fmdbmix:formStep`,
+the nodes that `FormSourceFieldIndex` binds a rule to on the server: the query reads it as
+`isSourceCandidate`, and `buildSourceFieldOptions` drops form content, even a type that declares a
+value-kind mixin.
+
 `sourceDescriptors.ts` maps each valueKind to a default descriptor (operators,
 value widget, choice property). Per-type overrides exist only where a core type
 deviates from the kind default: `fmdb:select` stores choices under `options`,
