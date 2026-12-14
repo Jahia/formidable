@@ -67,7 +67,7 @@ final class SubmissionRun {
     private final BooleanSupplier leaseKept;
     private final CheckCalls checkCalls;
     /** Whether the last {@link #run} wrote a new {@code PASS}: a run that failed counts its attempt from it. */
-    private boolean progressed;
+    private boolean wrotePass;
 
     /**
      * What one pass of the run applies to each of its submissions.
@@ -128,7 +128,7 @@ final class SubmissionRun {
      * @return the state after the pass
      */
     HeldState run(HeldRecord held) throws QuarantineStoreException, RepositoryException {
-        progressed = false;
+        wrotePass = false;
         Pass pass = new Pass(held);
         pass.state = HeldState.fromValue(held.state());
         if (pass.state == HeldState.HELD) {
@@ -230,13 +230,13 @@ final class SubmissionRun {
         write(pass, step.check(), key, outcome);
         pass.timedOut = timedOut(outcome);
         boolean passed = passed(outcome);
-        progressed |= passed;
+        wrotePass |= passed;
         return passed;
     }
 
     /** Whether the last {@link #run}, one that failed included, wrote a new {@code PASS}. */
     boolean progressed() {
-        return progressed;
+        return wrotePass;
     }
 
     /** The attempts after a pass with no verdict: one more, or the first one when the pass wrote a new {@code PASS}. */
