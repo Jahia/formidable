@@ -100,9 +100,11 @@ A check module provides both, and nothing else:
   and opens no other session: the call left behind may still read the bytes, and once the batch ends, it can open no
   stream. A `poll` past the limit keeps its ticket. A `submit` past the limit has none, so the next attempt submits
   the file again. A check with `onUnavailable=reject` rejects the file on a time-out, as on any other failure. A
-  check that ignores the interrupt keeps its thread until it returns. The pool serves every site: when every thread
-  is still busy with such a call, the call is not made, and the pass of the site stops with no outcome, as it does
-  when the module stops or the run is interrupted. A call runs with the context class loader of the run, and
+  check that ignores the interrupt keeps its thread until it returns. The pool serves every site: a call waits up to
+  one second for a thread, because a thread hands its answer to the run before it waits for the next call. When no
+  thread comes back, every thread is still busy with such a call, so the call is not made, and the pass of the site
+  stops with no outcome, as it does when the module stops or the run is interrupted. A call runs with the context
+  class loader of the run, and
   inherits no thread-local value. `appliesTo` runs on the thread of the run, with no limit, and makes no remote
   call.
 - A check declares its scope:

@@ -63,7 +63,7 @@ class CheckCallsTest {
     }
 
     @Test
-    void aCallIsRefusedAtOnceWhileEveryThreadIsBusy() {
+    void aCallIsRefusedWhileEveryThreadIsBusy() {
         CountDownLatch started = new CountDownLatch(1);
         Thread stuck = new Thread(() -> {
             try {
@@ -87,6 +87,17 @@ class CheckCallsTest {
                 () -> assertThrows(RunStoppedException.class, () -> calls.call(() -> "PASS", BOUND)));
 
         assertTrue(busy.getMessage().contains("busy"), busy.getMessage());
+    }
+
+    @Test
+    void aCallRightAfterAnotherIsNeverRefusedWhileItsThreadGoesBackToWait() {
+        // the run gets an answer before the thread of the call is back on the queue
+        assertTimeoutPreemptively(BOUND, () -> {
+            for (int i = 0; i < 5_000; i++) {
+                int answer = i;
+                assertEquals(answer, calls.call(() -> answer, BOUND));
+            }
+        });
     }
 
     @Test

@@ -28,6 +28,9 @@ final class CheckCalls implements AutoCloseable {
     /** The most calls at once, for the runs of every site: each run makes one call at a time. */
     static final int MAX_THREADS = 8;
 
+    /** How long a call waits for a thread that returned its answer but is not yet back on the queue. */
+    static final Duration HANDOVER = Duration.ofSeconds(1);
+
     private final ExecutorService executor;
 
     CheckCalls() {
@@ -41,7 +44,24 @@ final class CheckCalls implements AutoCloseable {
             thread.setDaemon(true);
             return thread;
         };
-        this.executor = new ThreadPoolExecutor(0, maxThreads, 60, TimeUnit.SECONDS, new SynchronousQueue<>(), threads);
+        this.executor = new ThreadPoolExecutor(0, maxThreads, 60, TimeUnit.SECONDS, new SynchronousQueue<>(), threads,
+                CheckCalls::waitForAThreadBackOnTheQueue);
+    }
+
+    /**
+     * A thread hands the answer of its call to the run before it is back on the queue, so a call made at once can find
+     * no thread waiting although none is stuck: it waits a moment for one, and is refused when none comes back.
+     */
+    private static void waitForAThreadBackOnTheQueue(Runnable call, ThreadPoolExecutor executor) {
+        try {
+            if (!executor.isShutdown()
+                    && executor.getQueue().offer(call, HANDOVER.toMillis(), TimeUnit.MILLISECONDS)) {
+                return;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        throw new RejectedExecutionException("no thread of the checks is free");
     }
 
     /**
@@ -58,7 +78,11 @@ final class CheckCalls implements AutoCloseable {
         try {
             future = executor.submit(withLoaderOfTheRun(work));
         } catch (RejectedExecutionException refused) {
-            throw new RunStoppedException(executor.isShutdown() ? "the checks stopped with the module"
+            if (executor.isShutdown()) {
+                throw new RunStoppedException("the checks stopped with the module");
+            }
+            throw new RunStoppedException(Thread.currentThread().isInterrupted()
+                    ? "the run was interrupted while it waited for a thread of the checks"
                     : "every thread of the checks is busy with a call that did not return");
         }
         try {
