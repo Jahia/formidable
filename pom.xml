@@ -85,7 +85,7 @@
         <maven-dependency-plugin.version>3.6.0</maven-dependency-plugin.version>
         <build-helper-maven-plugin.version>3.6.0</build-helper-maven-plugin.version>
         <buildnumber-maven-plugin.version>3.2.1</buildnumber-maven-plugin.version>
-        <jahia.plugin.version>6.9</jahia.plugin.version>
+        <jahia.plugin.version>6.14.0</jahia.plugin.version>
         <!-- S6842 "non-interactive elements should not be assigned interactive roles" is wrong on a fieldset
              of radio buttons: ARIA in HTML lists radiogroup among the roles a fieldset may take
              (https://www.w3.org/TR/html-aria/), and it is the only role aria-readonly is supported on —
