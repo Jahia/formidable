@@ -7,15 +7,16 @@ import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.content.JCRTemplate;
 import org.osgi.service.component.annotations.Component;
 
-import javax.jcr.Node;
-import javax.jcr.NodeIterator;
 import javax.jcr.RepositoryException;
 import javax.jcr.ValueFactory;
 import javax.jcr.query.Query;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.OptionalLong;
+import java.util.TimeZone;
 
 /** The {@link QuarantineSites} of the module, read with a system session. */
 @Component(service = QuarantineSites.class, immediate = true)
@@ -27,15 +28,23 @@ public class JcrQuarantineSites implements QuarantineSites {
     private static final String SITES = "/sites";
     private static final String DEFAULT_WORKSPACE = "default";
     /**
-     * The submissions under the root of a site that a run may take, in state {@code held} or {@code checking}; which
-     * of them are due, {@link HeldStates#isDue} decides on each. The path is the one literal: JCR-SQL2 takes no bind
-     * variable in ISDESCENDANTNODE, and a JCR name holds no bracket. The states are bind variables. No NOT: the query
-     * engine of Jahia drops the whole OR that holds one.
+     * A submission that the scheduled run takes: one in state {@code held}, or in state {@code checking} whose next
+     * attempt has come. The path is the one literal: JCR-SQL2 takes no bind variable
+     * in ISDESCENDANTNODE, and a JCR name holds no bracket. The states and the date are bind variables.
      */
     static final String DUE_QUERY = "SELECT * FROM [" + QuarantineTree.HELD_TYPE + "] AS held"
             + " WHERE ISDESCENDANTNODE(held, [%s])"
             + " AND (held.[" + QuarantineTree.STATE + "] = $held"
-            + " OR held.[" + QuarantineTree.STATE + "] = $checking)";
+            + " OR (held.[" + QuarantineTree.STATE + "] = $checking"
+            + " AND held.[" + QuarantineTree.NEXT_ATTEMPT + "] <= $now))";
+    /**
+     * A submission in state {@code checking} with no next attempt, as a retry of a manager leaves it. A query of its
+     * own: the query engine of Jahia drops the whole OR that holds a NOT.
+     */
+    static final String NO_ATTEMPT_QUERY = "SELECT * FROM [" + QuarantineTree.HELD_TYPE + "] AS held"
+            + " WHERE ISDESCENDANTNODE(held, [%s])"
+            + " AND held.[" + QuarantineTree.STATE + "] = $checking"
+            + " AND NOT held.[" + QuarantineTree.NEXT_ATTEMPT + "] IS NOT NULL";
 
     /** Runs the callback in a system session of the workspace. A unit test overrides it with a mocked session. */
     <T> T inSystemSession(String workspace, JCRCallback<T> callback) throws RepositoryException {
@@ -72,28 +81,33 @@ public class JcrQuarantineSites implements QuarantineSites {
                 if (!session.nodeExists(root)) {
                     return false;
                 }
-                Query query = createQuery(session, String.format(DUE_QUERY, root));
-                ValueFactory values = session.getValueFactory();
-                query.bindValue("held", values.createValue(HeldStates.HELD));
-                query.bindValue("checking", values.createValue(HeldStates.CHECKING));
-                NodeIterator found = query.execute().getNodes();
-                while (found.hasNext()) {
-                    if (isDue(found.nextNode(), now)) {
-                        return true;
-                    }
-                }
-                return false;
+                return found(session, String.format(DUE_QUERY, root), now)
+                        || found(session, String.format(NO_ATTEMPT_QUERY, root), now);
             });
         } catch (RepositoryException e) {
             throw new QuarantineStoreException("The due submissions of site " + siteKey + " cannot be read", e);
         }
     }
 
-    private static boolean isDue(Node held, Instant now) throws RepositoryException {
-        String state = held.hasProperty(QuarantineTree.STATE) ? held.getProperty(QuarantineTree.STATE).getString() : null;
-        Instant nextAttempt = held.hasProperty(QuarantineTree.NEXT_ATTEMPT)
-                ? held.getProperty(QuarantineTree.NEXT_ATTEMPT).getDate().toInstant() : null;
-        return HeldStates.isDue(state, nextAttempt, now);
+    /** Runs the query for one row at most, with each bind variable that its statement names. */
+    private boolean found(JCRSessionWrapper session, String statement, Instant now) throws RepositoryException {
+        Query query = createQuery(session, statement);
+        ValueFactory values = session.getValueFactory();
+        if (statement.contains("$held")) {
+            query.bindValue("held", values.createValue(HeldStates.HELD));
+        }
+        query.bindValue("checking", values.createValue(HeldStates.CHECKING));
+        if (statement.contains("$now")) {
+            query.bindValue("now", values.createValue(calendar(now)));
+        }
+        query.setLimit(1);
+        return query.execute().getNodes().hasNext();
+    }
+
+    private static Calendar calendar(Instant at) {
+        GregorianCalendar calendar = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
+        calendar.setTimeInMillis(at.toEpochMilli());
+        return calendar;
     }
 
     /** Creates a JCR-SQL2 query of the session. A unit test overrides it with a mocked query. */

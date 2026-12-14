@@ -370,10 +370,10 @@ public class QuarantineRun implements QuarantineRunner {
     }
 
     static boolean isDue(HeldRecord held, Instant now, boolean ignoreSchedule) {
-        if (ignoreSchedule) {
-            return HeldStates.HELD.equals(held.state()) || HeldStates.CHECKING.equals(held.state());
+        if (!HeldStates.HELD.equals(held.state()) && !HeldStates.CHECKING.equals(held.state())) {
+            return false;
         }
-        return HeldStates.isDue(held.state(), held.nextAttempt(), now);
+        return ignoreSchedule || held.nextAttempt() == null || !held.nextAttempt().isAfter(now);
     }
 
     private RunReport.Processed process(SubmissionRun submissionRun, HeldRecord held) throws RunStoppedException {
@@ -406,8 +406,21 @@ public class QuarantineRun implements QuarantineRunner {
         if (HeldStates.RELEASING.equals(reached)) {
             // a release that stopped half way: a manager resumes or rejects it, and the audit says how it got there
             writeRunAudit(held, reached);
+        } else if (HeldStates.CHECKING.equals(reached)) {
+            waitForBackoff(held);
         }
         return new RunReport.Processed(held.path(), held.formId(), held.state(), reached, error);
+    }
+
+    /** Counts a failed pass as an attempt, so the scheduled run comes back after the back-off and not on each tick. */
+    private void waitForBackoff(HeldRecord held) {
+        int attempts = held.attempts() + 1;
+        try {
+            store.setAttempts(held.path(), attempts, settings.get().backoff().nextAttempt(attempts, clock.instant()));
+        } catch (QuarantineStoreException e) {
+            log.warn("Held submission {}: the next attempt after the failure could not be written: {}", held.path(),
+                    e.toString());
+        }
     }
 
     /**
