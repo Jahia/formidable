@@ -140,7 +140,9 @@ class CheckCallsTest {
     void noCallIsMadeOnceTheModuleStops() {
         calls.close();
 
-        RunStoppedException stopped = assertThrows(RunStoppedException.class, () -> calls.call(() -> "PASS", LIMIT));
+        // at once, and not after the wait for a thread that comes back
+        RunStoppedException stopped = assertTimeoutPreemptively(CheckCalls.HANDOVER.dividedBy(2),
+                () -> assertThrows(RunStoppedException.class, () -> calls.call(() -> "PASS", LIMIT)));
 
         assertTrue(stopped.getMessage().contains("module"), stopped.getMessage());
     }

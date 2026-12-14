@@ -96,17 +96,15 @@ A check module provides both, and nothing else:
 - The run calls `submit` and `poll` on a thread of a small pool, and waits for each call up to `checkTimeoutSeconds`,
   2 minutes by default and at most half of `lockLeaseSeconds`. A call past the limit is a retryable failure with the
   reason `check.timeout`. The run interrupts the thread and goes on with the next submission, so a call that never
-  returns no longer holds the locks of the site. After a time-out, the pass of the submission calls no other check
-  and opens no other session: the call left behind may still read the bytes, and once the batch ends, it can open no
-  stream. A `poll` past the limit keeps its ticket. A `submit` past the limit has none, so the next attempt submits
-  the file again. A check with `onUnavailable=reject` rejects the file on a time-out, as on any other failure. A
-  check that ignores the interrupt keeps its thread until it returns. The pool serves every site: a call waits up to
-  one second for a thread, because a thread hands its answer to the run before it waits for the next call. When no
-  thread comes back, every thread is still busy with such a call, so the call is not made, and the pass of the site
-  stops with no outcome, as it does when the module stops or the run is interrupted. A call runs with the context
-  class loader of the run, and
-  inherits no thread-local value. `appliesTo` runs on the thread of the run, with no limit, and makes no remote
-  call.
+  returns no longer holds the locks of the site. After a time-out, the pass of the submission calls no other check and
+  opens no other session: the call left behind may still read the bytes, and once the batch ends, it can open no stream.
+  A `poll` past the limit keeps its ticket. A `submit` past the limit has none, so the next attempt submits the file
+  again. A check with `onUnavailable=reject` rejects the file on a time-out, as on any other failure. A check that
+  ignores the interrupt keeps its thread until it returns. The pool serves every site: a call waits up to one second for
+  a thread, because a thread hands its answer to the run before it waits for the next call. When no thread comes back,
+  every thread is still busy with such a call, so the call is not made, and the pass of the site stops with no outcome,
+  as it does when the module stops or the run is interrupted. A call runs with the context class loader of the run, and
+  inherits no thread-local value. `appliesTo` runs on the thread of the run, with no limit, and makes no remote call.
 - A check declares its scope:
   - A `METADATA` check reads the name, the detected MIME type and the size of the file, and never a byte. The run
     hands it a file whose stream cannot be opened.

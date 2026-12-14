@@ -396,20 +396,20 @@ public class QuarantineRun implements QuarantineRunner {
                     RunReport.Processed.MOVED);
         } catch (QuarantineStoreException | RepositoryException e) {
             log.warn("Held submission {}: the run failed, the pass goes on: {}", held.path(), e.toString());
-            return failed(held, e.getClass().getSimpleName() + ": " + e.getMessage(), submissionRun.progressed());
+            return failed(held, e.getClass().getSimpleName() + ": " + e.getMessage(), submissionRun.wrotePass());
         } catch (RuntimeException e) {
             // the class alone: the message of an unexpected failure, such as one of an action, may quote a held value
             log.warn("Held submission {}: the run failed with {}, the pass goes on", held.path(),
                     e.getClass().getName());
-            return failed(held, e.getClass().getSimpleName(), submissionRun.progressed());
+            return failed(held, e.getClass().getSimpleName(), submissionRun.wrotePass());
         }
     }
 
     /**
-     * @param held       the submission as the pass listed it
-     * @param progressed whether the pass wrote a new {@code PASS} before it failed
+     * @param held      the submission as the pass listed it
+     * @param wrotePass whether the pass wrote a new {@code PASS} before it failed
      */
-    private RunReport.Processed failed(HeldRecord held, String error, boolean progressed) {
+    private RunReport.Processed failed(HeldRecord held, String error, boolean wrotePass) {
         Optional<HeldRecord> stored = storedRecord(held.path());
         if (stored.isEmpty()) {
             return new RunReport.Processed(held.path(), held.formId(), held.state(), null, error);
@@ -420,7 +420,7 @@ public class QuarantineRun implements QuarantineRunner {
             // a release that stopped half way: a manager resumes or rejects it, and the audit says how it got there
             writeRunAudit(held, reached);
         } else if (HeldStates.HELD.equals(reached) || HeldStates.CHECKING.equals(reached)) {
-            reached = waitForBackoff(held, storedHeld, progressed);
+            reached = waitForBackoff(held, storedHeld, wrotePass);
             if (HeldStates.NEEDS_REVIEW.equals(reached)) {
                 writeRunAudit(held, reached);
             }
@@ -436,9 +436,9 @@ public class QuarantineRun implements QuarantineRunner {
      *
      * @return the state the submission is left in
      */
-    private String waitForBackoff(HeldRecord listed, HeldRecord stored, boolean progressed) {
+    private String waitForBackoff(HeldRecord listed, HeldRecord stored, boolean wrotePass) {
         String path = stored.path();
-        int attempts = SubmissionRun.attemptsAfter(listed, progressed);
+        int attempts = SubmissionRun.attemptsAfter(listed, wrotePass);
         Backoff backoff = settings.get().backoff();
         String reached = backoff.exhausted(attempts) ? review(stored) : stored.state();
         boolean inReview = HeldStates.NEEDS_REVIEW.equals(reached);

@@ -229,13 +229,11 @@ final class SubmissionRun {
         pass.recorded.put(key, outcome);
         write(pass, step.check(), key, outcome);
         pass.timedOut = timedOut(outcome);
-        boolean passed = passed(outcome);
-        wrotePass |= passed;
-        return passed;
+        return passed(outcome);
     }
 
     /** Whether the last {@link #run}, one that failed included, wrote a new {@code PASS}. */
-    boolean progressed() {
+    boolean wrotePass() {
         return wrotePass;
     }
 
@@ -311,6 +309,8 @@ final class SubmissionRun {
             if (OutcomeKey.of(file, check).equals(key)) {
                 checkStore.writeOutcome(pass.path(),
                         OutcomeCodec.encode(file.itemName(), key.checkName(), key.sha256(), outcome, at));
+                // each save is its own write: a later one that fails leaves this PASS stored
+                wrotePass |= passed(outcome);
             }
         }
     }

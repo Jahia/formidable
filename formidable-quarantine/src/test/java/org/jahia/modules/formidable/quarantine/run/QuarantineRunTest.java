@@ -1122,6 +1122,23 @@ class QuarantineRunTest {
     }
 
     @Test
+    void aPassThatSavedAPassBeforeTheSaveOfAnotherFileFailedStartsTheAttemptsOver() throws Exception {
+        run = newRun(new RunSettings(false, new Backoff(Duration.ofMinutes(1), Duration.ofHours(1), 10)));
+        // two files with the same content share one outcome key: the pass saves one outcome for each
+        Held held = stores.hold(FORM, "VERDICT:PASS", "VERDICT:PASS");
+        held.state = HeldStates.CHECKING;
+        held.attempts = 9;
+        stores.failingOutcome.add("item1");
+
+        runNow();
+
+        assertEquals(HeldStates.CHECKING, held.state);
+        assertNull(held.decision);
+        assertEquals(1, held.attempts);
+        assertEquals(NOW.plus(Duration.ofMinutes(1)), held.nextAttempt);
+    }
+
+    @Test
     void aRejectWhoseDeletionFailsAtTheLastAttemptKeepsItsDecisionAndNeverGoesToReview() throws Exception {
         run = newRun(new RunSettings(false, new Backoff(Duration.ofMinutes(1), Duration.ofHours(1), 1)));
         Held held = stores.hold(FORM, "VERDICT:FAIL");
