@@ -328,17 +328,10 @@ export const createTextSourcesConditionalLogicForm = (
 	}));
 };
 
-export interface FormContentConditionalLogicFormInfo {
-	formName: string;
-	formPath: string;
-	rolePath: string;
-	targetPath: string;
-}
-
 // A rich text carries fmdbmix:formContent, which extends fmdbmix:formLogicElement: it can be
-// the target of a rule, and it is never a source, having no value. One rich text stands before
-// the target to prove it stays out of the source list.
-export const FORM_CONTENT_CONDITIONAL_LOGIC_FORM_ELEMENTS: JahiaNode[] = [
+// the target of a rule. The rich text before the target stays out of the source list because it
+// declares no value kind; the unit tests cover content that declares one.
+const FORM_CONTENT_CONDITIONAL_LOGIC_FORM_ELEMENTS: JahiaNode[] = [
 	getSelectNode({
 		name: 'role',
 		title: 'role',
@@ -358,7 +351,7 @@ export const FORM_CONTENT_CONDITIONAL_LOGIC_FORM_ELEMENTS: JahiaNode[] = [
 
 export const createFormContentConditionalLogicForm = (
 	suffix: string
-): Cypress.Chainable<FormContentConditionalLogicFormInfo> => {
+): Cypress.Chainable<ConditionalLogicFormInfo> => {
 	const formName = `conditional-logic-content-${suffix}`;
 
 	return createFormNode(formName, formName, FORM_CONTENT_CONDITIONAL_LOGIC_FORM_ELEMENTS).then(() => ({
