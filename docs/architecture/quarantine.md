@@ -258,8 +258,10 @@ compare-and-set of every state move:
     releases each lease it granted, and grants no lease any more: a pass of the old start that is still under way
     stops before its next submission or call. A server that stops with no release keeps the lock until the lease
     ends.
-  - A scheduled run takes the lock of a site only when the site holds a due submission, which a query finds with
-    no write. A scheduled run that does not get the lock skips the site until its next call. "Run now" answers
+  - A scheduled run takes the lock of a site only when the site holds a due submission, which it finds with no
+    write: a query reads the submissions in state `held` or `checking`, and the run applies to each the same rule
+    of a due submission as its pass. A scheduled run that does not get the lock skips the site until its next
+    call. "Run now" answers
     "a run is in progress" instead.
 - **The operations in a cluster.** An operation on another server does not take the lock of the site of this
   server. A release, a resume and a reject that releases the values alone, which run the actions after release, and

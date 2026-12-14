@@ -370,10 +370,10 @@ public class QuarantineRun implements QuarantineRunner {
     }
 
     static boolean isDue(HeldRecord held, Instant now, boolean ignoreSchedule) {
-        if (!HeldStates.HELD.equals(held.state()) && !HeldStates.CHECKING.equals(held.state())) {
-            return false;
+        if (ignoreSchedule) {
+            return HeldStates.HELD.equals(held.state()) || HeldStates.CHECKING.equals(held.state());
         }
-        return ignoreSchedule || held.nextAttempt() == null || !held.nextAttempt().isAfter(now);
+        return HeldStates.isDue(held.state(), held.nextAttempt(), now);
     }
 
     private RunReport.Processed process(SubmissionRun submissionRun, HeldRecord held) throws RunStoppedException {
