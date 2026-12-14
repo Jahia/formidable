@@ -488,7 +488,9 @@ view puts `data-fmdb-advance-on-change="true"` on the element that holds its con
 </fieldset>
 ```
 
-On a screen that shows the field alone, a pick moves to the next screen.
+On a screen that shows the field alone, a pick moves to the next screen, unless it reveals content on that
+screen, such as a rich text that a rule shows after the field: the visitor then stays to read it
+([One-at-a-time](../architecture/one-at-a-time.md#a-pick-moves-on-the-contract-of-a-field-type)).
 A pick is a click on an `<input>` of the element, right after a pointer press or the Space key; the arrow
 keys only move the selection, and a widget made of buttons does not move on by itself. A click that
 unchecks a checkbox does not move on.
