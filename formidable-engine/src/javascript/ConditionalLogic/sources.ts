@@ -82,7 +82,11 @@ export const fetchSources = async (input: SourcesInput, post: GraphQLPost = post
     const form = field.ancestors?.find(ancestor => ancestor.primaryNodeType?.name === 'fmdb:form');
     if (!form) {
         // The sources are read under an fmdb:form only: a form type of another module gets the load error, not the outside-form message
-        if (field.formRootFlags?.some(ancestor => ancestor.isFormRoot)) {
+        if (!field.formRootFlags) {
+            throw new Error(`no form root flags for ${input.path}`);
+        }
+
+        if (field.formRootFlags.some(ancestor => ancestor.isFormRoot)) {
             throw new Error(`the form above ${input.path} is no fmdb:form`);
         }
 

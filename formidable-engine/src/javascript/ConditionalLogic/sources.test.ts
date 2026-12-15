@@ -108,11 +108,17 @@ describe('fetchSources', () => {
 	});
 
 	it('fails when no form stands above the field, with an error of its own', async () => {
-		const noFlags = vi.fn().mockResolvedValue(answer({...field('orphan', 'fmdb:inputText'), ancestors: []}));
 		const noRoot = vi.fn().mockResolvedValue(answer({...field('orphan', 'fmdb:inputText'), ancestors: [], formRootFlags: [{isFormRoot: false}]}));
 
-		await expect(fetchSources(input, noFlags)).rejects.toThrow(NoFormAboveError);
 		await expect(fetchSources(input, noRoot)).rejects.toThrow(NoFormAboveError);
+	});
+
+	it('fails with a plain error, not as outside a form, when the answer holds no form root flags', async () => {
+		const post = vi.fn().mockResolvedValue(answer({...field('orphan', 'fmdb:inputText'), ancestors: []}));
+
+		const failure = fetchSources(input, post);
+		await expect(failure).rejects.toThrow('no form root flags');
+		await expect(failure).rejects.not.toThrow(NoFormAboveError);
 	});
 
 	it('fails with a plain error, not as outside a form, under a form root of another module', async () => {
