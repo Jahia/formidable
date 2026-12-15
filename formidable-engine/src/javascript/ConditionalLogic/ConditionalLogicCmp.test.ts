@@ -2,10 +2,6 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type {SharedSources} from './sources';
 import type {SelectorProps} from './ConditionalLogic.types';
 
-/**
- * The rule row called as a plain function: React, the design system and the shared load are mocked, so the
- * returned element tree shows which body the row chose. No DOM, no renderer.
- */
 interface Element {
     type: unknown;
     props: Record<string, unknown> & {children?: unknown};

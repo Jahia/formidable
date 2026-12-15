@@ -88,10 +88,8 @@ describe('fetchSources', () => {
 				descendants: {nodes: [
 					field('fields', 'fmdb:fieldList', content),
 					field('intro', 'fmdb:richText', content),
-					// a content type of another module that also declares a value kind: still no source
 					field('score', 'acme:score', {...content, isNumberField: true}),
 					field('country', 'fmdb:select', {isChoiceField: true}),
-					// no flag in the answer: not a source either
 					field('street', 'fmdb:inputText', {isTextField: true, isSourceCandidate: undefined}),
 					field('help', 'fmdb:richText', content),
 					field('zip', 'fmdb:inputText', {isTextField: true})
@@ -101,7 +99,6 @@ describe('fetchSources', () => {
 
 		const load = await fetchSources({...input, path: '/sites/s/contents/forms/f/fields/help'}, post);
 
-		// the tree holds every node with rules, so the edited content item is found in it
 		expect(post.mock.calls[0][0]).toContain('typesFilter: {types: ["fmdbmix:formLogicElement"]}');
 		expect(post.mock.calls[0][0]).toContain('isSourceCandidate: isNodeType(type: {types: ["fmdbmix:formElement", "fmdbmix:formStep"], multi: ANY})');
 		expect(load.sources.map(source => source.id)).toEqual(['u-country']);

@@ -55,11 +55,6 @@ export const postGraphQLRequest = async <T>(query: string, variables: object): P
 
 export const postGraphQL: GraphQLPost = (query, variables) => postGraphQLRequest<GraphQLResponse>(query, variables);
 
-/**
- * No ancestor of the edited node declares `fmdbmix:formRoot`: the node stands outside any form, such as a type of
- * another module that declares `fmdbmix:formContent`, placed on a page. Only a form container applies rules, so
- * the editor offers none there.
- */
 export class NoFormAboveError extends Error {
     constructor(path: string) {
         super(`no form above ${path}`);
@@ -81,7 +76,6 @@ export const fetchSources = async (input: SourcesInput, post: GraphQLPost = post
 
     const form = field.ancestors?.find(ancestor => ancestor.primaryNodeType?.name === 'fmdb:form');
     if (!form) {
-        // The sources are read under an fmdb:form only: a form type of another module gets the load error, not the outside-form message
         if (!field.formRootFlags) {
             throw new Error(`no form root flags for ${input.path}`);
         }
@@ -181,7 +175,6 @@ interface HeldLoad {
     sources: SourceFieldOption[];
     logicIdToSource: Map<string, {name: string; uuid: string}>;
     installedModules: string[];
-    /** Why the load gave no list: the node is outside any form, or the request failed. */
     failure: 'outsideForm' | 'loadError' | null;
 }
 
@@ -194,7 +187,6 @@ export interface SharedSources extends Pick<HeldLoad, 'sources' | 'logicIdToSour
 
 const NOTHING: Pick<HeldLoad, 'sources' | 'logicIdToSource' | 'installedModules'> = {sources: [], logicIdToSource: new Map(), installedModules: []};
 
-/** Why a load failed: the node stands outside any form, which the row says, or anything else, which it logs. */
 export const failureOf = (error: unknown): NonNullable<HeldLoad['failure']> =>
     error instanceof NoFormAboveError ? 'outsideForm' : 'loadError';
 

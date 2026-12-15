@@ -1,9 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
-/**
- * useSharedSources with React mocked as one render cell: state persists between calls of the hook, an effect runs
- * once on the first call, and the GraphQL answer comes from a stubbed fetch.
- */
 const cell: {state: unknown[]; effects: number; index: number} = {state: [], effects: 0, index: 0};
 
 vi.mock('react', () => ({

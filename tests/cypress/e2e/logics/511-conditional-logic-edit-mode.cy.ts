@@ -20,7 +20,6 @@ describe('Form logic - 511 Rules never hide a field in edit mode', () => {
 		value: 'admin'
 	});
 
-	// Form content (a rich text) carries rules too, and stays editable in edit mode like a field.
 	const gatedHelpRule = JSON.stringify({...JSON.parse(gatedRule), logicId: 'rt-edit-mode-help'});
 
 	const wrapperOf = (fieldName: string) => cy.get(`[data-fmdb-node-name="${fieldName}"]`);

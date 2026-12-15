@@ -19,8 +19,6 @@ describe('Form logic - 516 Conditional display of form content', () => {
 
 	it('offers the fields before a rich text as sources, and stores its rule', () => {
 		createFormContentConditionalLogicForm(`${Date.now()}-editor`).then(({rolePath, targetPath}) => {
-			// The rich text editor fills the Content section and pushes the rules below the
-			// viewport, where the menu of a rule opens out of sight: fold it first.
 			const editor = ConditionalLogicEditor.visit(targetPath).closeSection('content');
 			const logicField = editor.logicField;
 
@@ -88,7 +86,6 @@ describe('Form logic - 516 Conditional display of form content', () => {
 				.and('have.class', 'fmdb-logic-target')
 				.and('be.visible')
 				.and('contain', 'admin-help');
-			// A rich text without a rule is untouched.
 			wrapperOf('intro').should('be.visible');
 			wrapperOf('intro').should('not.have.class', 'fmdb-logic-target');
 

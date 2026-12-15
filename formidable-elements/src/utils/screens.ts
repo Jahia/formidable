@@ -115,10 +115,6 @@ export const advanceZoneOf = (screen: Screen | undefined): HTMLElement | null =>
 	return zone !== null && zone.closest(WRAPPER_SELECTOR) === element ? zone : null;
 };
 
-/**
- * Whether `after` shows a content wrapper that no screen of `before` showed: the logic revealed text on the screen.
- * Content that only moved from another screen, as a hidden field regroups it, is not revealed.
- */
 export const revealsContent = (before: Screen[], after: Screen | undefined): boolean => {
 	const shownBefore = new Set(before.flatMap(screen => screen.wrappers));
 	return (after?.wrappers ?? []).some(wrapper => isContent(wrapper) && !shownBefore.has(wrapper));

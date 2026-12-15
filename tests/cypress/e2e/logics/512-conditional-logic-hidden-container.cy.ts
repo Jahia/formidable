@@ -34,7 +34,6 @@ describe('Form logic - 512 Field inside a logic-hidden container', () => {
 	it('keeps the field disabled when its container hides, and the submission passes', () => {
 		const detailsField = getInputTextNode({name: 'extraDetails', title: 'Extra details'});
 		detailsField.properties = [...(detailsField.properties ?? []), {name: 'logics', values: [fieldRule]}];
-		// Form content inside the step, with a satisfied rule of its own: it follows the step too
 		const detailsHelp = getRichTextNode({name: 'extraDetailsHelp', text: '<p>details help</p>'});
 		detailsHelp.properties = [...(detailsHelp.properties ?? []), {name: 'logics', values: [JSON.stringify({...JSON.parse(fieldRule), logicId: 'hc-content'})]}];
 

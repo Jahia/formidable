@@ -343,7 +343,6 @@ const mapSourceField = (node: GraphNode): SourceFieldOption | null => {
         return null;
     }
 
-    // Form content carries rules but is no source, even with a value-kind marker: the server never binds one to it
     if (!node.isSourceCandidate) {
         return null;
     }

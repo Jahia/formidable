@@ -82,8 +82,7 @@ function markScreens(form: HTMLFormElement, container: HTMLElement, screen: Scre
 	screen?.elements.forEach(element => element.querySelectorAll(TEXT_LIKE_INPUT)
 		.forEach(input => input.setAttribute('enterkeyhint', isLastScreen ? 'send' : 'next')));
 	// Told before it happens (WCAG 3.2.2): the zone of the screen that moves on with a pick points at the
-	// sentence saying so, and no other zone does — a pick in a fieldset, or on the last screen, stays. A pick
-	// that reveals content stays too, but the zone keeps the sentence: the next pick moves on.
+	// sentence saying so, and no other zone does — a pick in a fieldset, or on the last screen, stays.
 	const advancing = isLastScreen ? null : advanceZoneOf(screen);
 	form.querySelectorAll<HTMLElement>(ADVANCE_ON_CHANGE_SELECTOR).forEach(zone => {
 		const ids = (zone.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(id => id && id !== advanceHintId);
@@ -309,7 +308,6 @@ export function useScreens({
 		advanceTimeoutRef.current = globalThis.setTimeout(() => {
 			advanceTimeoutRef.current = null;
 			// Read now, not at the pick: the logic runs after the click, and may open a screen after this one.
-			// A pick that revealed content on its own screen stays, so the visitor reads it.
 			if (currentStepRef.current === pickedStep && anchorRef.current === pickedAnchor && !isLastRef.current
 				&& !revealsContent(pickedScreens, screensRef.current[indexRef.current])) nextRef.current();
 		}, ADVANCE_DELAY_MS);
