@@ -63,9 +63,6 @@ describe('Form logic - 516 Conditional display of form content', () => {
 		adminHelp.properties = [...adminHelp.properties, {name: 'logics', values: [adminRule]}];
 
 		createPublishedLiveFormPage(`content-live-${Date.now()}`, 'Form content live form', [
-			// The select has no empty option, so the browser selects the first one on load:
-			// 'admin' comes first. The server renders every rule target hidden, so the rich text
-			// shows on load only once the browser has evaluated its rule.
 			getSelectNode({
 				name: 'role',
 				title: 'role',

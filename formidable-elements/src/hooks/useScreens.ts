@@ -81,8 +81,6 @@ function markScreens(form: HTMLFormElement, container: HTMLElement, screen: Scre
 	// The action key of a phone keyboard says what Enter does on this screen.
 	screen?.elements.forEach(element => element.querySelectorAll(TEXT_LIKE_INPUT)
 		.forEach(input => input.setAttribute('enterkeyhint', isLastScreen ? 'send' : 'next')));
-	// Told before it happens (WCAG 3.2.2): the zone of the screen that moves on with a pick points at the
-	// sentence saying so, and no other zone does — a pick in a fieldset, or on the last screen, stays.
 	const advancing = isLastScreen ? null : advanceZoneOf(screen);
 	form.querySelectorAll<HTMLElement>(ADVANCE_ON_CHANGE_SELECTOR).forEach(zone => {
 		const ids = (zone.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(id => id && id !== advanceHintId);

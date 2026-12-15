@@ -181,7 +181,6 @@ interface HeldLoad {
 export interface SharedSources extends Pick<HeldLoad, 'sources' | 'logicIdToSource' | 'installedModules'> {
     /** True until the load this row holds has answered. */
     loading: boolean;
-    /** The i18n key of what prevents a list: no field path to load for, a node outside any form, or a failed request. */
     errorKey: 'conditionalLogic.unresolvedContext' | 'conditionalLogic.outsideForm' | 'conditionalLogic.loadError' | null;
 }
 
