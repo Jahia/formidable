@@ -19,6 +19,7 @@ client, under the same names. Where each one sits in the rendered tree is drawn 
 | `fmdb-group-legend` | Legend of a radio or checkbox group |
 | `fmdb-group-items`, `fmdb-group-item` | Options of a radio or checkbox group |
 | `fmdb-required-indicator` | The `*` of a required field |
+| `fmdb-visually-hidden` | Text hidden on screen and read by screen readers: the translated "required" beside the `*` in the legend of a required checkbox group |
 | `fmdb-form-control` | Inputs, selects and textareas |
 | `fmdb-options-source-error`, `fmdb-field-error` | A choice field whose options source is unavailable: its group carries the first, with `data-fmdb-source-error="blocking"` or `"optional"`, and the message paragraph the second |
 | `fmdb-fieldset`, `fmdb-fieldset-legend`, `fmdb-fieldset-elements` | A fieldset, its legend, and the wrapper of its fields |
