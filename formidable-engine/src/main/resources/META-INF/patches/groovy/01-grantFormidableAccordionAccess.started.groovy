@@ -18,6 +18,8 @@ RESULTS = "formidableResultsAccess"
 JCONTENT = "jContentAccess"
 FORMS_ROLES = ["editor", "editor-in-chief", "site-administrator"]
 NAMES = "j:permissionNames"
+// The roles of FORMS_ROLES that the platform has
+formsRoles = []
 
 def namesOf(JCRNodeWrapper holder) {
     return holder.hasProperty(NAMES) ? holder.getProperty(NAMES).getValues()*.getString() : []
@@ -39,6 +41,7 @@ def visitRoles(JCRNodeWrapper parent) {
                 grant(child, FORMS)
                 // site-administrator holds jContentAccess through no name of its own
                 grant(child, RESULTS)
+                formsRoles << child.getPath()
             }
             if (namesOf(child).contains(JCONTENT)) {
                 grant(child, RESULTS)
@@ -53,6 +56,10 @@ def visitRoles(JCRNodeWrapper parent) {
 JCRTemplate.getInstance().doExecuteWithSystemSession({ session ->
     if (session.nodeExists("/roles")) {
         visitRoles(session.getNode("/roles"))
+    }
+    if (formsRoles.isEmpty()) {
+        log.warn("formidable-engine: granted ${FORMS} to no role, because the platform has none of the roles ${FORMS_ROLES}."
+                + " Nobody sees the Forms of the Formidable accordion until an administrator adds the permission to a role")
     }
     session.save()
     return null
