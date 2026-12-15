@@ -9,7 +9,9 @@
 //     direction is enforced too, and why a new one cannot be added without exporting its name.
 //     Properties and child nodes are checked one way only, each holder against its own kind — FmdbProperty
 //     against the `-` declarations, FmdbNodeName against the `+` ones: a property is local to the type that
-//     declares it until something outside reads it, so the two hold the ones that crossed.
+//     declares it until something outside reads it, so the two hold the ones that crossed. A child node of
+//     the site node has no `+` declaration, because the engine does not declare the type of a site: the
+//     engine's import (src/main/import/repository.xml) declares it, as the node of an engine type that it ships.
 //  2. No second spelling. An engine-declared name appears in the MAIN sources only in those classes —
 //     anywhere else the constant exists and the literal is a copy that no rename would follow. Test
 //     sources are out of scope on purpose: a test that writes the name out is how a constant holding
@@ -30,6 +32,7 @@ import {join, relative, resolve, sep} from 'node:path';
 
 const root = resolve(process.argv[2] ?? '.');
 const CND = 'formidable-engine/src/main/resources/META-INF/definitions.cnd';
+const IMPORT = 'formidable-engine/src/main/import/repository.xml';
 const API = 'formidable-engine/src/main/java/org/jahia/modules/formidable/engine/api';
 // Stamped by a 0.4 content migration to record that it has already healed a node. The declarations
 // outlive the migrations (docs/administration/upgrade-notes.md) so that marked content stays valid,
@@ -44,6 +47,10 @@ for (const line of cnd.split('\n')) {
     // '-' declares a property, '+' a child node: each kind has its own holder, and one name may be both
     const item = line.match(/^\s*([-+])\s+([\w:]+)\s*\(/);
     if (item) declared[item[1] === '+' ? 'childNode' : 'property'].add(item[2]);
+}
+// A node of an engine type that the import ships on each site is a declared child node too.
+for (const node of readFileSync(join(root, IMPORT), 'utf8').matchAll(/<([\w-]+)\s+jcr:primaryType="fmdb:\w+"/g)) {
+    declared.childNode.add(node[1]);
 }
 
 // A commented-out declaration declares nothing: read the code, as the compiler does.
@@ -72,7 +79,7 @@ for (const kind of ['type', 'mixin']) {
 }
 for (const [kind, klass] of [['type', 'FmdbNodeType'], ['mixin', 'FmdbMixin'], ['property', 'FmdbProperty'], ['childNode', 'FmdbNodeName']]) {
     for (const [constant, value] of exported[kind]) {
-        if (!declared[kind].has(value)) errors.push(`${klass}.${constant}: ${value} is not declared in ${CND}`);
+        if (!declared[kind].has(value)) errors.push(`${klass}.${constant}: ${value} is not declared in ${CND}${kind === 'childNode' ? ` nor in ${IMPORT}` : ''}`);
     }
 }
 

@@ -183,7 +183,9 @@ stored in every repository that runs Formidable.
 
 `FmdbProperty` and `FmdbNodeName` are checked one way only. A property or a child node is local to
 the type that declares it until something outside reads it, so these classes hold the names that
-crossed and grow when another does. The same asymmetry explains the two mixins that are absent:
+crossed and grow when another does. A name of `FmdbNodeName` is a `+` declaration of the CND, or a
+node of an engine type that the engine's import ships (`src/main/import/repository.xml`): the
+`formidable` folder is a child of the site node, whose type the engine does not declare. The same asymmetry explains the two mixins that are absent:
 the one-shot markers of the 0.4 content migrations. Each records that a migration has already
 healed a node — the engine talking to itself — and although the CND keeps the declarations after
 the migrations leave, so that marked content stays valid, no other module has a reason to read
