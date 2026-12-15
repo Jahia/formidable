@@ -328,9 +328,6 @@ export const createTextSourcesConditionalLogicForm = (
 	}));
 };
 
-// A rich text carries fmdbmix:formContent, which extends fmdbmix:formLogicElement: it can be
-// the target of a rule. The rich text before the target stays out of the source list, as all form
-// content does: it is no fmdbmix:formElement nor fmdbmix:formStep.
 const FORM_CONTENT_CONDITIONAL_LOGIC_FORM_ELEMENTS: JahiaNode[] = [
 	getSelectNode({
 		name: 'role',

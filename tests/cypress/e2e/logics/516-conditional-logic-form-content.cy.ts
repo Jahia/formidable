@@ -24,7 +24,6 @@ describe('Form logic - 516 Conditional display of form content', () => {
 
 			logicField.addRule();
 			logicField.openSourceDropdown(0);
-			// 'intro' is a rich text before the target, so form content and no source. 'nickname' stands after it.
 			logicField.menuShouldHaveItems(['role']);
 			logicField.menuShouldNotHaveItems(['intro', 'admin-help', 'nickname']);
 			logicField.selectMenuItem('role');

@@ -184,11 +184,12 @@ the nodes that `FormSourceFieldIndex` binds a rule to on the server: the query r
 `isSourceCandidate`, and `buildSourceFieldOptions` drops form content, even a type that declares a
 value-kind mixin.
 
-The sources are read under an `fmdb:form` only. When the edited node has none above it, the query
-also flags each ancestor that declares `fmdbmix:formRoot`. With no form root above it, the node
-stands outside any form: each rule row says that the rules apply only inside a form and offers no
-rule. Under the form root of another module, or when the answer holds no flags, the load fails as
-any failed load does, so the row keeps its other source types, such as a URL parameter or a cookie.
+The sources are read under an `fmdb:form` only. The query also flags each ancestor that declares
+`fmdbmix:formRoot`, and the editor reads those flags when no `fmdb:form` stands above the edited
+node. With no form root above it, the node stands outside any form: each rule row says that the
+rules apply only inside a form and offers no rule. Under the form root of another module, or when
+the answer holds no flags, the load fails as any failed load does: the row keeps the providers that
+require no module, such as a URL parameter or a cookie, and the provider of a rule already saved.
 
 `sourceDescriptors.ts` maps each valueKind to a default descriptor (operators,
 value widget, choice property). Per-type overrides exist only where a core type
