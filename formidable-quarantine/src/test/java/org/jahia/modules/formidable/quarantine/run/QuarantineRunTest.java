@@ -1064,6 +1064,177 @@ class QuarantineRunTest {
     }
 
     @Test
+    void aSubmissionWhosePassesKeepFailingGoesToReviewOnceTheAttemptsAreExhausted() throws Exception {
+        run = newRun(new RunSettings(false, new Backoff(Duration.ofMinutes(1), Duration.ofHours(1), 2)));
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        broken.add(FORM);
+
+        runNow();
+        RunReport second = runIgnoringSchedule();
+
+        assertEquals(HeldStates.NEEDS_REVIEW, held.state);
+        assertEquals(HeldStates.NEEDS_REVIEW, second.processed().get(0).state());
+        assertNotNull(second.processed().get(0).error());
+        assertEquals(2, held.attempts);
+        assertNull(held.nextAttempt);
+        assertEquals("ATTEMPTS_EXHAUSTED", held.decision.reason());
+        assertNull(held.decision.itemName());
+        assertEquals(List.of(new AuditRecord(AuditRecord.RUN, null, "checking", "needsReview", NOW)), held.audit);
+    }
+
+    /** The next state write throws, as a session that breaks. */
+    private void breakNextStateWrite() {
+        stores.beforeStateWrite = () -> {
+            throw new IllegalStateException("the session broke");
+        };
+    }
+
+    @Test
+    void aPassThatWroteItsAttemptBeforeItFailedCountsOneAttemptAndNotTwo() throws Exception {
+        Held held = stores.hold(FORM, "PENDING:1000");
+        held.state = HeldStates.CHECKING;
+        held.attempts = 4;
+        // the pass writes 5 attempts for its pending check, then its move to checking again fails
+        breakNextStateWrite();
+
+        runNow();
+
+        assertEquals(HeldStates.CHECKING, held.state);
+        assertEquals(5, held.attempts);
+        assertEquals(NOW.plus(Backoff.DEFAULT.delay(5)), held.nextAttempt);
+    }
+
+    @Test
+    void aPassThatBroughtANewPassBeforeItFailedStartsTheAttemptsOver() throws Exception {
+        run = newRun(new RunSettings(false, new Backoff(Duration.ofMinutes(1), Duration.ofHours(1), 10)));
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        held.state = HeldStates.CHECKING;
+        held.attempts = 9;
+        // the check passes, then the move to releasing fails
+        breakNextStateWrite();
+
+        runNow();
+
+        assertEquals(HeldStates.CHECKING, held.state);
+        assertNull(held.decision);
+        assertEquals(1, held.attempts);
+        assertEquals(NOW.plus(Duration.ofMinutes(1)), held.nextAttempt);
+    }
+
+    @Test
+    void aPassThatSavedAPassBeforeTheSaveOfAnotherFileFailedStartsTheAttemptsOver() throws Exception {
+        run = newRun(new RunSettings(false, new Backoff(Duration.ofMinutes(1), Duration.ofHours(1), 10)));
+        // two files with the same content share one outcome key: the pass saves one outcome for each
+        Held held = stores.hold(FORM, "VERDICT:PASS", "VERDICT:PASS");
+        held.state = HeldStates.CHECKING;
+        held.attempts = 9;
+        stores.failingOutcome.add("item1");
+
+        runNow();
+
+        assertEquals(HeldStates.CHECKING, held.state);
+        assertNull(held.decision);
+        assertEquals(1, held.attempts);
+        assertEquals(NOW.plus(Duration.ofMinutes(1)), held.nextAttempt);
+    }
+
+    @Test
+    void aRejectWhoseDeletionFailsAtTheLastAttemptKeepsItsDecisionAndNeverGoesToReview() throws Exception {
+        run = newRun(new RunSettings(false, new Backoff(Duration.ofMinutes(1), Duration.ofHours(1), 1)));
+        Held held = stores.hold(FORM, "VERDICT:FAIL");
+        stores.failingDeletion.add(held.path);
+
+        runNow();
+
+        // a review would offer the release of a file that a check failed: the next pass rejects it again
+        assertEquals(HeldStates.CHECKING, held.state);
+        assertEquals("CHECK_FAILED", held.decision.reason());
+        assertEquals(1, held.attempts);
+        assertEquals(NOW.plus(Duration.ofMinutes(1)), held.nextAttempt);
+    }
+
+    @Test
+    void anExhaustedSubmissionWhoseMoveToReviewFailsWritesNoDecisionAndWaitsForTheBackoff() throws Exception {
+        run = newRun(new RunSettings(false, new Backoff(Duration.ofMinutes(1), Duration.ofHours(1), 1)));
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        held.state = HeldStates.CHECKING;
+        broken.add(FORM);
+        breakNextStateWrite();
+
+        RunReport report = runNow();
+
+        assertEquals(HeldStates.CHECKING, held.state);
+        assertEquals(HeldStates.CHECKING, report.processed().get(0).state());
+        assertNull(held.decision);
+        assertEquals(1, held.attempts);
+        assertEquals(NOW.plus(Duration.ofMinutes(1)), held.nextAttempt);
+        assertTrue(held.audit.isEmpty());
+    }
+
+    @Test
+    void anExhaustedSubmissionWhoseDecisionCannotBeWrittenStaysInReview() throws Exception {
+        run = newRun(new RunSettings(false, new Backoff(Duration.ofMinutes(1), Duration.ofHours(1), 1)));
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        held.state = HeldStates.CHECKING;
+        broken.add(FORM);
+        stores.failingDecision.add(held.path);
+
+        runNow();
+
+        assertEquals(HeldStates.NEEDS_REVIEW, held.state);
+        assertNull(held.decision);
+        assertEquals(1, held.attempts);
+        assertNull(held.nextAttempt);
+        assertEquals(List.of(new AuditRecord(AuditRecord.RUN, null, "checking", "needsReview", NOW)), held.audit);
+    }
+
+    @Test
+    void anExhaustedSubmissionThatAnotherServerMovedFirstGetsNoDecisionAndNoAttempt() throws Exception {
+        run = newRun(new RunSettings(false, new Backoff(Duration.ofMinutes(1), Duration.ofHours(1), 1)));
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        held.state = HeldStates.CHECKING;
+        broken.add(FORM);
+        // a manager on another server rejects it before the move to review
+        stores.beforeStateWrite = () -> held.state = HeldStates.REJECTED;
+
+        runNow();
+
+        assertEquals(HeldStates.REJECTED, held.state);
+        assertNull(held.decision);
+        assertEquals(0, held.attempts);
+        assertNull(held.nextAttempt);
+    }
+
+    @Test
+    void aPassThatFailsInHeldWaitsForTheBackoffBeforeTheScheduledRunTriesAgain() throws Exception {
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        breakNextStateWrite();
+
+        RunReport first = runNow();
+
+        assertNotNull(first.processed().get(0).error());
+        assertEquals(HeldStates.HELD, held.state);
+        assertEquals(1, held.attempts);
+        assertEquals(NOW.plus(Duration.ofMinutes(1)), held.nextAttempt);
+        assertTrue(runNow().processed().isEmpty(), "the scheduled run waits for the back-off");
+    }
+
+    @Test
+    void aSubmissionWhosePassesKeepFailingInHeldGoesToReviewOnceTheAttemptsAreExhausted() throws Exception {
+        run = newRun(new RunSettings(false, new Backoff(Duration.ofMinutes(1), Duration.ofHours(1), 1)));
+        Held held = stores.hold(FORM, "VERDICT:PASS");
+        breakNextStateWrite();
+
+        RunReport report = runNow();
+
+        assertEquals(HeldStates.NEEDS_REVIEW, held.state);
+        assertEquals(List.of(HeldStates.CHECKING, HeldStates.NEEDS_REVIEW), held.states);
+        assertEquals(HeldStates.NEEDS_REVIEW, report.processed().get(0).state());
+        assertEquals("ATTEMPTS_EXHAUSTED", held.decision.reason());
+        assertNull(held.nextAttempt);
+    }
+
+    @Test
     void anUnexpectedFailureIsAnsweredByItsClassAloneAndNeverQuotesItsMessage() throws Exception {
         stores.hold(FORM, "VERDICT:PASS");
         actions = (submission, from, completed) -> {

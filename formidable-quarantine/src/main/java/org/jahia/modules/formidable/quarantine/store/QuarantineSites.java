@@ -11,8 +11,8 @@ public interface QuarantineSites {
     List<String> withTree() throws QuarantineStoreException;
 
     /**
-     * Whether the quarantine tree of the site holds a due submission: one in state {@code held}, or in
-     * {@code checking} with no next attempt or a next attempt that is not after {@code now}. It writes nothing, so the
+     * Whether the quarantine tree of the site holds a due submission: one in state {@code held} or
+     * {@code checking}, with no next attempt or a next attempt that is not after {@code now}. It writes nothing, so the
      * scheduled run takes the lock of a site only when it has something to do.
      */
     boolean anyDue(String siteKey, Instant now) throws QuarantineStoreException;
