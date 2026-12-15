@@ -458,10 +458,7 @@ export function parseFormFields(data: GqlFormFieldsResponse | undefined): FormFi
 }
 
 interface UiContext {
-    siteKey?: string;
     uilang?: string;
-    /** The servlet context path, empty at the root, `/dx` on an instance deployed under /dx. */
-    contextPath?: string;
 }
 
 /**
@@ -474,34 +471,6 @@ export const RESULTS_TOOLBAR_TARGET = 'formidable-results/toolbar';
 /** Typed access to Jahia's global UI context (window.contextJsParameters). */
 export function uiContext(): UiContext {
     return (globalThis as typeof globalThis & {contextJsParameters?: UiContext}).contextJsParameters ?? {};
-}
-
-const JCONTENT_APP_ROUTE = /^\/jahia\/jcontent\/([^/]+)\/[^/]+\/(?:apps|formidable)\//;
-
-/**
- * The site key of a jContent app route (`<contextPath>/jahia/jcontent/<siteKey>/<lang>/apps/...`) or of a
- * route of the Formidable accordion (`.../<lang>/formidable/...`), or undefined elsewhere. The pathname carries the servlet context path (`/dx/jahia/...` on an
- * instance deployed under /dx), hence the prefix: without it the route would never match there and
- * the caller would silently fall back to the global it is meant to avoid.
- */
-export function siteKeyFromRoute(pathname: string, contextPath = ''): string | undefined {
-    if (!pathname.startsWith(contextPath)) {
-        return undefined;
-    }
-
-    return JCONTENT_APP_ROUTE.exec(pathname.slice(contextPath.length))?.[1];
-}
-
-/**
- * The site the page is about: the one in the route, not the global context. jContent rewrites
- * `contextJsParameters.siteKey` while it syncs its own site state, and a render caught in between
- * read `systemsite` — the results list then re-queried a path that does not exist and the page
- * showed "no results" over a list it had just displayed (seen under Cypress, spec 75). The route
- * is what jContent itself derives the site from; the global context stays the fallback outside it.
- */
-export function currentSiteKey(): string | undefined {
-    const context = uiContext();
-    return siteKeyFromRoute(globalThis.location.pathname, context.contextPath ?? '') ?? context.siteKey;
 }
 
 /**

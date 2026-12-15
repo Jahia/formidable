@@ -10,6 +10,4 @@ const TypedLayoutContent = LayoutContent as React.ComponentType<LayoutProps>;
  * The layout of the Results page of the accordion, as of jContent's own screens: a header, then the content on a gray
  * background. A wide table stays inside the route (layout.css).
  */
-export const Layout = ({className, ...props}: LayoutProps) => (
-    <TypedLayoutContent className={className ? `fmdbLayout ${className}` : 'fmdbLayout'} {...props}/>
-);
+export const Layout = (props: LayoutProps) => <TypedLayoutContent {...props} className="fmdbLayout"/>;

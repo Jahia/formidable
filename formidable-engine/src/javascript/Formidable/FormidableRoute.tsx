@@ -35,7 +35,7 @@ export const FormidableRoute = (routeProps: Record<string, unknown>) => {
     }
 
     if (section === 'results') {
-        return <FormResultsApp/>;
+        return <FormResultsApp siteKey={site}/>;
     }
 
     const ContentRoute = registry.get('accordionItem', 'renderDefaultContentTrees')?.routeComponent as React.ComponentType | undefined;

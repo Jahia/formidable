@@ -4,10 +4,10 @@ import {registry} from '@jahia/ui-extender';
 import {MODULE} from './access';
 import {FormidableAccordionItem} from './FormidableAccordionItem';
 import {FormidableRoute} from './FormidableRoute';
-import {FORMIDABLE_MODE, pathFromUrl, urlPathPart} from './paths';
+import {FORMIDABLE_MODE, formsPath, pathFromUrl, urlPathPart} from './paths';
 
 /** The picker of a form reference (fmdb_formReference.json of formidable-elements). */
-export const FORM_PICKER = 'formidableForm';
+const FORM_PICKER = 'formidableForm';
 
 type TableConfig = Record<string, unknown>;
 
@@ -24,13 +24,13 @@ export const registerFormidableAccordion = () => {
         targets: ['jcontent:75'],
         icon: <Form/>,
         label: 'formidable-engine:formidable.title',
-        rootPath: '/sites/{site}/formidable/forms',
+        rootPath: formsPath('{site}'),
         requireModuleInstalledOnSite: MODULE,
         isEnabled: (siteKey: string) => siteKey !== 'systemsite',
         component: FormidableAccordionItem,
         routeComponent: FormidableRoute,
-        getPath: (site: string, pathElements: string[]) => pathFromUrl(site, pathElements),
-        getUrlPathPart: (site: string, path: string) => urlPathPart(site, path),
+        getPath: pathFromUrl,
+        getUrlPathPart: urlPathPart,
         // jContent's own type filter and columns: the table serves every path of the accordion, the forms folder,
         // which takes forms only, and the lists and fields inside a form
         tableConfig: {
@@ -63,7 +63,7 @@ export const registerFormPicker = () => {
         targets: [`${FORM_PICKER}:40`],
         icon: <Form/>,
         label: 'formidable-engine:formidable.forms.title',
-        rootPath: '/sites/{site}/formidable/forms',
+        rootPath: formsPath('{site}'),
         treeConfig: {
             ...contentFolders.treeConfig,
             rootLabel: 'formidable-engine:formidable.forms.title',

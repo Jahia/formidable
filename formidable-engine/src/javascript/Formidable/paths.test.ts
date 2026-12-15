@@ -2,10 +2,10 @@ import {describe, expect, it} from 'vitest';
 import {formidableUrl, formsPath, pathFromUrl, resultsPath, sectionOf, urlPathPart} from './paths';
 
 describe('sectionOf', () => {
-    it('tells the three sections of the accordion apart', () => {
+    it('tells the two sections of the accordion apart', () => {
         expect(sectionOf('acme', '/sites/acme/formidable/forms')).toEqual('forms');
-        expect(sectionOf('acme', '/sites/acme/formidable/forms/contact')).toEqual('form');
-        expect(sectionOf('acme', '/sites/acme/formidable/forms/contact/fields/email')).toEqual('form');
+        expect(sectionOf('acme', '/sites/acme/formidable/forms/contact')).toEqual('forms');
+        expect(sectionOf('acme', '/sites/acme/formidable/forms/contact/fields/email')).toEqual('forms');
         expect(sectionOf('acme', '/sites/acme/formidable-results')).toEqual('results');
     });
 

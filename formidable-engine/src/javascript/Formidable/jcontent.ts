@@ -24,7 +24,7 @@ const store = (): JContentStore | undefined =>
 const NO_STORE = () => () => undefined;
 
 /** One value of jContent's state, read again on every change of the store. A primitive, so React compares it. */
-export const useJContentValue = <T extends string | undefined>(select: (state: JContentState) => T): T => {
+const useJContentValue = <T extends string | undefined>(select: (state: JContentState) => T): T => {
     const subscribe = useCallback((listener: () => void) => store()?.subscribe(listener) ?? NO_STORE(), []);
     return useSyncExternalStore(subscribe, () => select(store()?.getState() ?? {}));
 };

@@ -4,6 +4,7 @@ import {Button, DeletePermanently, Download, EmptyData, Header, Paper, Reload, T
 import {DisplayActions} from '@jahia/ui-extender';
 import {useTranslation} from 'react-i18next';
 import {Layout} from '../Formidable/Layout';
+import {resultsPath} from '../Formidable/paths';
 import {GET_FORM_RESULTS_LIST, GET_FORM_FIELD_LABELS, GET_FORMS_IN_EDIT} from './graphql';
 import {DeleteResultsDialog} from './delete';
 import {ExportResultsDialog} from './export';
@@ -11,7 +12,6 @@ import {FormResultsList, FormStatusChip, SubmissionDetailPanel, SubmissionsTable
 import type {FormResultsNode, SubmissionRow} from './FormResults.utils';
 import {
     buildFormsInEditQuery,
-    currentSiteKey,
     EMPTY_FORM_FIELDS,
     formResultsLabel,
     formStatus,
@@ -23,11 +23,10 @@ import {
     withEditForms
 } from './FormResults.utils';
 
-export const FormResultsApp = () => {
+/** The Results page of a site: the site is the one of jContent's route, which the Formidable accordion reads. */
+export const FormResultsApp = ({siteKey}: {siteKey: string}) => {
     const {t} = useTranslation('formidable-engine');
-    const siteKey = currentSiteKey();
     const language = uiContext().uilang || 'en';
-    const resultsPath = `/sites/${siteKey}/formidable-results`;
 
     const [selectedFormResultsId, setSelectedFormResultsId] = useState<string | null>(null);
     const [selectedSubmission, setSelectedSubmission] = useState<SubmissionRow | null>(null);
@@ -42,7 +41,7 @@ export const FormResultsApp = () => {
     // which with the default policy voided the whole list. With the field left null, the entry reads
     // as missing in live and the EDIT lookup tells unpublished from deleted, as for any other.
     const {loading, error, data, refetch: refetchForms} = useQuery(GET_FORM_RESULTS_LIST, {
-        variables: {resultsPath, workspace: 'LIVE', language},
+        variables: {resultsPath: resultsPath(siteKey), workspace: 'LIVE', language},
         fetchPolicy: 'network-only',
         errorPolicy: 'all',
         skip: !siteKey
