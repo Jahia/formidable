@@ -1,9 +1,10 @@
 import {gql, useQuery} from '@apollo/client';
+import type {ApolloError} from '@apollo/client';
 import {sitePath} from './paths';
 
 /** The permissions of the two entries, which formidable-engine declares (src/main/import/permissions.xml). */
-export const FORMS_PERMISSION = 'formidableFormsAccess';
-export const RESULTS_PERMISSION = 'formidableResultsAccess';
+const FORMS_PERMISSION = 'formidableFormsAccess';
+const RESULTS_PERMISSION = 'formidableResultsAccess';
 export const MODULE = 'formidable-engine';
 
 const GET_FORMIDABLE_ACCESS = gql`
@@ -36,24 +37,25 @@ interface AccessData {
 
 export interface FormidableAccess {
     loading: boolean;
-    /** formidable-engine runs on the site: the accordion shows nowhere else. */
-    installed: boolean;
+    /** The access query failed: neither entry is known to be open. */
+    error?: ApolloError;
     forms: boolean;
     results: boolean;
 }
 
 /** What the current user may open in the Formidable accordion of a site. */
 export const useFormidableAccess = (site: string): FormidableAccess => {
-    const {loading, data} = useQuery<AccessData>(GET_FORMIDABLE_ACCESS, {
+    const {loading, error, data} = useQuery<AccessData>(GET_FORMIDABLE_ACCESS, {
         variables: {path: sitePath(site)},
         skip: !site,
         fetchPolicy: 'cache-first'
     });
     const node = data?.jcr?.nodeByPath;
+    // formidable-engine runs on the site: the accordion shows nowhere else.
     const installed = Boolean(node?.site?.installedModulesWithAllDependencies?.includes(MODULE));
     return {
-        loading: loading || (!data && Boolean(site)),
-        installed,
+        loading,
+        error,
         forms: installed && Boolean(node?.forms),
         results: installed && Boolean(node?.results)
     };

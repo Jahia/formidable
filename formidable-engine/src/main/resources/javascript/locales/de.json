@@ -6,6 +6,10 @@
 		},
 		"results": {
 			"title": "Ergebnisse"
+		},
+		"noAccess": {
+			"title": "Sie können Formidable auf dieser Website nicht öffnen",
+			"message": "Bitten Sie einen Administrator um eine Rolle mit der Berechtigung formidableFormsAccess, für Formulare, oder formidableResultsAccess, für Ergebnisse."
 		}
 	}
 }

@@ -233,6 +233,10 @@
 		},
 		"results": {
 			"title": "Résultats"
+		},
+		"noAccess": {
+			"title": "Vous ne pouvez pas ouvrir Formidable sur ce site",
+			"message": "Demandez à un administrateur un rôle qui porte la permission formidableFormsAccess, pour Formulaires, ou formidableResultsAccess, pour Résultats."
 		}
 	}
 }
