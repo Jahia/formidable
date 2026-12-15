@@ -105,4 +105,24 @@ describe('Security - 48 Access to the Formidable accordion', () => {
 		formsEntry().should('not.exist');
 		resultsEntry().should('not.exist');
 	});
+
+	it('shows the error of a failed access query on the page, and keeps the accordion', () => {
+		const FAILURE = 'The access check failed';
+		// jContent sends its queries in batches, an array of operations: one answer of the batch changes.
+		cy.intercept('POST', '**/modules/graphql', req => {
+			const index = Array.isArray(req.body) ? req.body.findIndex(operation => operation.operationName === 'FormidableAccess') : -1;
+			if (index >= 0) {
+				req.continue(res => {
+					res.body[index] = {errors: [{message: FAILURE}]};
+				});
+			}
+		});
+		loginAs(EDITOR);
+		JContent.visit(SITE, 'en', FORMS_JCONTENT_PATH);
+		cy.get('[data-sel-role="formidable-access-error"]', {timeout: 60000}).should('be.visible').and('contain', FAILURE);
+		cy.get('[data-sel-role="formidable-no-access"]').should('not.exist');
+		accordionHeader().should('exist');
+		formsEntry().should('not.exist');
+		resultsEntry().should('not.exist');
+	});
 });

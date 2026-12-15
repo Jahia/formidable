@@ -54,7 +54,7 @@ export const useFormidableAccess = (site: string): FormidableAccess => {
     // formidable-engine runs on the site: the accordion shows nowhere else.
     const installed = Boolean(node?.site?.installedModulesWithAllDependencies?.includes(MODULE));
     return {
-        loading,
+        loading: loading || (!data && !error),
         error,
         forms: installed && Boolean(node?.forms),
         results: installed && Boolean(node?.results)
