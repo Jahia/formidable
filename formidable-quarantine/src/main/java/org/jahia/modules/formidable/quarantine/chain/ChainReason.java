@@ -17,7 +17,10 @@ public enum ChainReason {
     /** A check failed and may not be retried, or its setting {@code onUnavailable} is {@code reject}. */
     UNAVAILABLE,
 
-    /** A check failed with a retryable failure, and the attempts are exhausted. */
+    /**
+     * The attempts are exhausted: a check kept failing with a retryable failure or stayed pending, or the passes kept
+     * failing before the checks ran, and then the decision names no item and no check.
+     */
     ATTEMPTS_EXHAUSTED,
 
     /** An in-process check would read a file before a remote check passed it. The list does not run. */

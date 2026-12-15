@@ -96,15 +96,15 @@ A check module provides both, and nothing else:
 - The run calls `submit` and `poll` on a thread of a small pool, and waits for each call up to `checkTimeoutSeconds`,
   2 minutes by default and at most half of `lockLeaseSeconds`. A call past the limit is a retryable failure with the
   reason `check.timeout`. The run interrupts the thread and goes on with the next submission, so a call that never
-  returns no longer holds the locks of the site. After a time-out, the pass of the submission calls no other check
-  and opens no other session: the call left behind may still read the bytes, and once the batch ends, it can open no
-  stream. A `poll` past the limit keeps its ticket. A `submit` past the limit has none, so the next attempt submits
-  the file again. A check with `onUnavailable=reject` rejects the file on a time-out, as on any other failure. A
-  check that ignores the interrupt keeps its thread until it returns. The pool serves every site: when every thread
-  is still busy with such a call, the call is not made, and the pass of the site stops with no outcome, as it does
-  when the module stops or the run is interrupted. A call runs with the context class loader of the run, and
-  inherits no thread-local value. `appliesTo` runs on the thread of the run, with no limit, and makes no remote
-  call.
+  returns no longer holds the locks of the site. After a time-out, the pass of the submission calls no other check and
+  opens no other session: the call left behind may still read the bytes, and once the batch ends, it can open no stream.
+  A `poll` past the limit keeps its ticket. A `submit` past the limit has none, so the next attempt submits the file
+  again. A check with `onUnavailable=reject` rejects the file on a time-out, as on any other failure. A check that
+  ignores the interrupt keeps its thread until it returns. The pool serves every site: a call waits up to one second for
+  a thread, because a thread hands its answer to the run before it waits for the next call. When no thread comes back,
+  every thread is still busy with such a call, so the call is not made, and the pass of the site stops with no outcome,
+  as it does when the module stops or the run is interrupted. A call runs with the context class loader of the run, and
+  inherits no thread-local value. `appliesTo` runs on the thread of the run, with no limit, and makes no remote call.
 - A check declares its scope:
   - A `METADATA` check reads the name, the detected MIME type and the size of the file, and never a byte. The run
     hands it a file whose stream cannot be opened.
@@ -215,13 +215,17 @@ sequenceDiagram
   period applies at once.
 - Each call makes one pass over each site that has a quarantine tree. The scheduler never starts a call while the
   call before runs.
-- A submission is due when its state is `held`, or `checking` with no next attempt or a next attempt reached.
+- A submission is due when its state is `held` or `checking`, with no next attempt or a next attempt reached.
 - A pass that brings no new verdict waits for the back-off. The delay after the first attempt is
   `backoffInitialSeconds`, 60 seconds by default. The delay grows by `backoffFactor`, 2 by default, at each
   attempt, up to `backoffCapSeconds`, one hour by default. When the attempts reach `maxAttempts`, 10 by default, the
   submission goes to review with the reason `ATTEMPTS_EXHAUSTED`.
-- A pass that fails, such as on a check list it cannot read, and leaves the submission in `checking` counts as an
-  attempt and waits for the back-off too. It decides nothing: the next pass that runs the checks decides.
+- A pass that fails, such as on a check list it cannot read, and leaves the submission in `held` or `checking` counts
+  as an attempt and waits for the back-off too. It counts as a pass with no new verdict does: one more attempt, or
+  the first one when the pass brought a new `PASS` before it failed. When the attempts reach `maxAttempts`, the
+  submission goes to review with the reason `ATTEMPTS_EXHAUSTED`, with no item and no check. A decision that a pass
+  wrote before it failed, such as a reject whose deletion failed, stays instead, and the next pass applies it again.
+  Otherwise the failed pass decides nothing: the next pass that runs the checks decides.
 - A file that no check of the list applies to goes to review with the reason `FILE_WITHHELD`.
 - After each pass that moved submissions of a site to `needsReview`, the module sends the review digest of the
   site ([The review digest](#the-review-digest)).
@@ -261,9 +265,10 @@ compare-and-set of every state move:
     stops before its next submission or call. A server that stops with no release keeps the lock until the lease
     ends.
   - A scheduled run takes the lock of a site only when the site holds a due submission, which it finds with no
-    write: two queries of one row at most look for a due submission, because the query engine of Jahia drops an
-    OR that holds a NOT. A scheduled run that does not get the lock skips the site until its next call. "Run now"
-    answers "a run is in progress" instead.
+    write: three queries of one row at most look for a due submission, because the query engine of Jahia drops an
+    OR that holds a NOT. One finds a submission whose next attempt has come, and one for each state finds a
+    submission with no next attempt. A scheduled run that does not get the lock skips the site until its next
+    call. "Run now" answers "a run is in progress" instead.
 - **The operations in a cluster.** An operation on another server does not take the lock of the site of this
   server. A release, a resume and a reject that releases the values alone, which run the actions after release, and
   a reject of a submission in `releasing`, take the lock of the run of the site in the repository for their duration, with the lease of

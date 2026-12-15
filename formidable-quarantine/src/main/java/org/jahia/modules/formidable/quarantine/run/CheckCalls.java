@@ -18,15 +18,19 @@ import java.util.function.Supplier;
  * Runs each call of a check, a submit or a poll, on a thread of its own, and waits for it up to a time limit: a call
  * that never returns can no longer hold the run of a site, and its locks, for ever. A call past the limit is
  * interrupted and left behind; a check that ignores the interrupt keeps its thread until it returns. The threads are
- * bounded and shared by the runs of every site: when every one of them is still busy with a call left behind, a new
- * call is not made, and the pass of its site stops, as it does once the module stops or the run is interrupted. A
- * call runs with the context class loader of the run, and inherits no thread-local value of the thread that started
- * its thread.
+ * bounded and shared by the runs of every site: a new call waits up to {@link #HANDOVER} for a thread that has handed
+ * over the answer of its last call. When none comes back, every one of them is still busy with a call left behind: the
+ * call is not made, and the pass of its site stops, as it does once the module stops or the run is interrupted. A call
+ * runs with the context class loader of the run, and inherits no thread-local value of the thread that started its
+ * thread.
  */
 final class CheckCalls implements AutoCloseable {
 
     /** The most calls at once, for the runs of every site: each run makes one call at a time. */
     static final int MAX_THREADS = 8;
+
+    /** How long a call waits for a thread that returned its answer but is not yet back on the queue. */
+    static final Duration HANDOVER = Duration.ofSeconds(1);
 
     private final ExecutorService executor;
 
@@ -35,13 +39,41 @@ final class CheckCalls implements AutoCloseable {
     }
 
     CheckCalls(int maxThreads) {
+        this(maxThreads, () -> {
+        });
+    }
+
+    /** @param afterCall runs on the thread of a call once the run has its answer, before the thread waits again */
+    CheckCalls(int maxThreads, Runnable afterCall) {
         AtomicInteger count = new AtomicInteger();
         ThreadFactory threads = work -> {
             Thread thread = new Thread(null, work, "formidable-quarantine-check-" + count.incrementAndGet(), 0, false);
             thread.setDaemon(true);
             return thread;
         };
-        this.executor = new ThreadPoolExecutor(0, maxThreads, 60, TimeUnit.SECONDS, new SynchronousQueue<>(), threads);
+        this.executor = new ThreadPoolExecutor(0, maxThreads, 60, TimeUnit.SECONDS, new SynchronousQueue<>(), threads,
+                CheckCalls::waitForAThreadBackOnTheQueue) {
+            @Override
+            protected void afterExecute(Runnable call, Throwable thrown) {
+                afterCall.run();
+            }
+        };
+    }
+
+    /**
+     * A thread hands the answer of its call to the run before it is back on the queue, so a call made at once can find
+     * no thread waiting although none is stuck: it waits a moment for one, and is refused when none comes back.
+     */
+    private static void waitForAThreadBackOnTheQueue(Runnable call, ThreadPoolExecutor executor) {
+        try {
+            if (!executor.isShutdown()
+                    && executor.getQueue().offer(call, HANDOVER.toMillis(), TimeUnit.MILLISECONDS)) {
+                return;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        throw new RejectedExecutionException("no thread of the checks is free");
     }
 
     /**
@@ -58,7 +90,11 @@ final class CheckCalls implements AutoCloseable {
         try {
             future = executor.submit(withLoaderOfTheRun(work));
         } catch (RejectedExecutionException refused) {
-            throw new RunStoppedException(executor.isShutdown() ? "the checks stopped with the module"
+            if (executor.isShutdown()) {
+                throw new RunStoppedException("the checks stopped with the module");
+            }
+            throw new RunStoppedException(Thread.currentThread().isInterrupted()
+                    ? "the run was interrupted while it waited for a thread of the checks"
                     : "every thread of the checks is busy with a call that did not return");
         }
         try {

@@ -66,6 +66,8 @@ final class SubmissionRun {
     private final Clock clock;
     private final BooleanSupplier leaseKept;
     private final CheckCalls checkCalls;
+    /** Whether the last {@link #run} wrote a new {@code PASS}: a run that failed counts its attempt from it. */
+    private boolean wrotePass;
 
     /**
      * What one pass of the run applies to each of its submissions.
@@ -126,6 +128,7 @@ final class SubmissionRun {
      * @return the state after the pass
      */
     HeldState run(HeldRecord held) throws QuarantineStoreException, RepositoryException {
+        wrotePass = false;
         Pass pass = new Pass(held);
         pass.state = HeldState.fromValue(held.state());
         if (pass.state == HeldState.HELD) {
@@ -229,6 +232,16 @@ final class SubmissionRun {
         return passed(outcome);
     }
 
+    /** Whether the last {@link #run}, one that failed included, wrote a new {@code PASS}. */
+    boolean wrotePass() {
+        return wrotePass;
+    }
+
+    /** The attempts after a pass with no verdict: one more, or the first one when the pass wrote a new {@code PASS}. */
+    static int attemptsAfter(HeldRecord held, boolean progressed) {
+        return (progressed ? 0 : held.attempts()) + 1;
+    }
+
     private static boolean timedOut(RecordedOutcome outcome) {
         return outcome.outcome() instanceof Outcome.Failed failed && CHECK_TIMEOUT.equals(failed.reason());
     }
@@ -296,6 +309,8 @@ final class SubmissionRun {
             if (OutcomeKey.of(file, check).equals(key)) {
                 checkStore.writeOutcome(pass.path(),
                         OutcomeCodec.encode(file.itemName(), key.checkName(), key.sha256(), outcome, at));
+                // each save is its own write: a later one that fails leaves this PASS stored
+                wrotePass |= passed(outcome);
             }
         }
     }
@@ -306,7 +321,7 @@ final class SubmissionRun {
      * pending never keeps the values for ever.
      */
     private HeldState waitForBackoff(Pass pass, boolean progressed, Step waiting) throws QuarantineStoreException {
-        int attempts = (progressed ? 0 : pass.held.attempts()) + 1;
+        int attempts = attemptsAfter(pass.held, progressed);
         if (settings.backoff().exhausted(attempts)) {
             store.setAttempts(pass.path(), attempts, null);
             writeDecision(pass, ChainReason.ATTEMPTS_EXHAUSTED.name(), waiting.file().sha256(),
