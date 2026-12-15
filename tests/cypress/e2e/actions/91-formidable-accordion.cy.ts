@@ -11,13 +11,14 @@ import {
 } from '../../support/constants';
 import {
 	createFormNode,
+	createPublishedLiveFormPage,
 	FORMIDABLE_TEST_SITE,
 	getInputTextNode,
 	getLatestLiveFormSubmission,
 	getSaveToJcrActionNode,
 	visitLiveForm
 } from '../../support/fixtures';
-import {withSameOriginHeaders} from '../security/support';
+import {postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
 import {useFormidableSite} from '../support/useFormidableSite';
 
 const SITE = FORMIDABLE_TEST_SITE.key;
@@ -32,6 +33,7 @@ const LISTED_FORMS = [
 const NEW_FORM = {name: 'subscription', title: 'Subscription'};
 const AUTHORED_FORM = {name: 'accordion-authoring', title: 'Accordion authoring', step: 'Your details', field: 'Full name'};
 const REFERENCED_FORM = {name: 'accordion-referenced', title: 'Accordion referenced'};
+const REFRESHED_FORM = {name: 'accordion-refreshed', title: 'Accordion refreshed'};
 /** A page whose area takes the reference: created empty, as an editor finds a new page. */
 const PAGE = {name: 'accordion-page', title: 'Accordion page'};
 const PAGE_PATH = `${SITE_HOME_PATH}/${PAGE.name}`;
@@ -75,17 +77,20 @@ const CREATABLE_TYPES = gql`
 
 type TypeTreeEntry = {name: string; children?: TypeTreeEntry[] | null};
 
+/** The leaves of the tree: the types, without the categories that group them. */
 const typeNamesOf = (entries: TypeTreeEntry[] = []): string[] =>
-	entries.flatMap(entry => [entry.name, ...typeNamesOf(entry.children ?? [])]);
+	entries.flatMap(entry => (entry.children?.length ? typeNamesOf(entry.children) : [entry.name]));
 
 /** The types the content type selector offers under a node, as jContent asks for them. */
 const creatableTypes = (path: string): Cypress.Chainable<string[]> =>
 	cy.apollo({query: CREATABLE_TYPES, variables: {path}})
-		.then((response: {data?: {forms?: {contentTypesAsTree?: TypeTreeEntry[]}}}) =>
-			typeNamesOf(response?.data?.forms?.contentTypesAsTree ?? []));
+		.then((response: {data?: {forms?: {contentTypesAsTree?: TypeTreeEntry[]}}}) => {
+			expect(response, 'the query answers with no error').not.to.be.instanceOf(Error);
+			return typeNamesOf(response?.data?.forms?.contentTypesAsTree ?? []);
+		});
 
-/** An addNode of a form under a parent, as a script or an import would do it: the GraphQL errors, if any. */
-const addFormUnder = (parentPath: string, name: string): Cypress.Chainable<unknown[]> =>
+/** An addNode of a form under a parent, as a script or an import would do it: the messages of the GraphQL errors, if any. */
+const addFormUnder = (parentPath: string, name: string): Cypress.Chainable<string[]> =>
 	cy.request({
 		method: 'POST',
 		url: '/modules/graphql',
@@ -96,7 +101,17 @@ const addFormUnder = (parentPath: string, name: string): Cypress.Chainable<unkno
 				addNode(parentPathOrId: $parent, name: $name, primaryNodeType: "fmdb:form") { uuid } } }`,
 			variables: {parent: parentPath, name}
 		}
-	}).then(response => cy.wrap((response.body as {errors?: unknown[]}).errors ?? [], {log: false}));
+	}).then(response => {
+		expect(response.status, 'the status of the mutation').to.eq(200);
+		const errors = (response.body as {errors?: Array<{message?: string}>}).errors ?? [];
+		return cy.wrap(errors.map(error => error.message ?? ''), {log: false});
+	});
+
+/** The repository refuses the child: one error, which names the constraint of the parent's type. */
+const expectChildRefused = (messages: string[]) => {
+	expect(messages).to.have.length(1);
+	expect(messages[0]).to.contain('ConstraintViolationException');
+};
 
 /** The primary types of the nodes a form holds. */
 const typesInForm = (formPath: string): Cypress.Chainable<string[]> =>
@@ -225,6 +240,12 @@ describe('Actions - 91 The Formidable accordion of jContent', () => {
 		// the Formidable accordion tells jContent and the module's extensions are loaded.
 		cy.visit(OLD_RESULTS_ROUTE);
 		cy.get('section.moonstone-accordionItem header[aria-controls="formidable"]', {timeout: 60000}).should('exist');
+		// The registry is where the entry and its route came from: the engine registered its accordion, and no admin route.
+		cy.window().then(win => {
+			const {registry} = (win as unknown as {jahia: {uiExtender: {registry: {get: (type: string, key: string) => unknown}}}}).jahia.uiExtender;
+			expect(registry.get('accordionItem', 'formidable'), 'the accordion of the engine').to.exist;
+			expect(registry.get('adminRoute', 'formidableResults'), 'the admin route of the Results page').to.be.undefined;
+		});
 		cy.get('[data-sel-role="formidableResults"]').should('not.exist');
 		cy.get('[data-sel-role="form-results-empty"], [data-sel-role="form-results-list"]').should('not.exist');
 	});
@@ -232,10 +253,36 @@ describe('Actions - 91 The Formidable accordion of jContent', () => {
 	it('offers a form reference in a page area, never a form, which the repository refuses there too', () => {
 		creatableTypes(AREA_PATH).should('include', 'fmdb:formReference').and('not.include', 'fmdb:form');
 		// Neither an area nor a content folder takes a form any more: their children must be droppable.
-		addFormUnder(AREA_PATH, 'dropped-form').should('not.be.empty');
-		addFormUnder(CONTENT_PATH, 'foldered-form').should('not.be.empty');
-		// The forms folder does.
-		creatableTypes(FORMS_PATH).should('include', 'fmdb:form');
+		addFormUnder(AREA_PATH, 'dropped-form').should(expectChildRefused);
+		addFormUnder(CONTENT_PATH, 'foldered-form').should(expectChildRefused);
+		// The forms folder does, and it takes nothing else.
+		addFormUnder(FORMS_PATH, 'scripted-form').should('be.empty');
+		creatableTypes(FORMS_PATH).should('deep.equal', ['fmdb:form']);
+	});
+
+	it('shows the first results of a site when Refresh is clicked on the empty Results page', () => {
+		createPublishedLiveFormPage(
+			REFRESHED_FORM.name,
+			REFRESHED_FORM.title,
+			[getInputTextNode({name: 'fullName', title: 'Full name'})],
+			undefined,
+			undefined,
+			{actions: [getSaveToJcrActionNode()]}
+		).then(info => {
+			// No form of the site has a result yet: the page is empty, and it keeps Refresh.
+			cy.visit(RESULTS_PAGE);
+			cy.get('[data-sel-role="form-results-empty"]', {timeout: 60000}).should('be.visible');
+
+			// A visitor's submission (anonymous: a logged-in submitter is refused by the CSRF guard); the editor logs back in after.
+			cy.logout();
+			postDirectMultipartSubmission({formId: info.formId, fields: {fullName: 'First Visitor'}, headers: withSameOriginHeaders()})
+				.its('status').should('eq', 200);
+			cy.login();
+
+			cy.get('[data-sel-role="refresh-results"]').click();
+			cy.get(`[data-sel-role="form-results-entry"][data-sel-name="${REFRESHED_FORM.name}"]`, {timeout: 60000})
+				.should('contain', REFRESHED_FORM.title);
+		});
 	});
 
 	it('places a form of the Forms list on a page through a reference, and its submissions reach Results', () => {
