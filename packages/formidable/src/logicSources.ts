@@ -97,7 +97,7 @@ export interface PageLogicSource {
 	configKey: string;
 	/**
 	 * Whether the source can be read now. False: every rule on it is false, `notExists` included,
-	 * and the page declares nothing for it to the server, so the server hides the field too.
+	 * and the page declares nothing for it to the server, so the server fails those rules too.
 	 */
 	available?(): boolean;
 	/** The value of the designated thing, or undefined when it does not exist. A throw counts as unavailable. */

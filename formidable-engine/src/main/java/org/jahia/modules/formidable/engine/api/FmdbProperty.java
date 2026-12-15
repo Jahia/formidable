@@ -28,6 +28,9 @@ public final class FmdbProperty {
     /** The conditional-logic rules of an element, one JSON string per rule. */
     public static final String LOGICS = "logics";
 
+    /** How the rules of {@link #LOGICS} combine: {@code all} or {@code any}. */
+    public static final String LOGICS_MATCH = "logicsMatch";
+
     /** On a logic source node, the weakreference to the element the rule observes. */
     public static final String LOGIC_NODE_SOURCE = "logicNodeSource";
 

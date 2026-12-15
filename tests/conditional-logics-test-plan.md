@@ -7,7 +7,7 @@ This document captures the runtime and editor behaviors to cover once conditiona
 V1 conditional logics apply to nodes carrying `fmdbmix:formLogicElement` and use:
 
 - `logics (string) multiple indexed=no`
-- `AND` semantics between all rules
+- `logicsMatch`: `all`, the default, needs every rule to match, and `any` needs one matching rule
 
 Supported source field types in V1:
 
@@ -33,7 +33,8 @@ Supported source field types in V1:
 1. A field without `logics` remains visible.
 2. A field with one logic rule is hidden when the source condition is not met.
 3. A field with one logic rule becomes visible when the source condition is met.
-4. A field with multiple logic rules becomes visible only when all rules are satisfied.
+4. A field with multiple logic rules becomes visible only when all rules are satisfied. In `any` mode,
+   it becomes visible when one rule is satisfied, and stays hidden when none is.
 5. A field hidden by logic has its descendant inputs disabled.
 6. A field shown again by logic restores its descendant inputs.
 7. A hidden required field does not block form navigation or submission.

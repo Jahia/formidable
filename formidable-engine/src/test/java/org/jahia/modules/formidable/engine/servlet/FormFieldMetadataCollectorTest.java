@@ -4,6 +4,7 @@ import org.jahia.modules.formidable.engine.actions.field.FieldActionCollector;
 import org.jahia.modules.formidable.engine.actions.field.ResolvedFieldAction;
 import org.jahia.modules.formidable.engine.api.FmdbMixin;
 import org.jahia.modules.formidable.engine.api.FmdbNodeName;
+import org.jahia.modules.formidable.engine.logic.LogicMatch;
 import org.jahia.modules.formidable.engine.servlet.FormDataParser;
 import org.jahia.services.content.JCRNodeIteratorWrapper;
 import org.jahia.services.content.JCRPropertyWrapper;
@@ -26,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -713,6 +715,72 @@ class FormFieldMetadataCollectorTest {
 
         // Expected outcome: one parent only — the step. No self-edge.
         assertEquals(Set.of("step"), result.fieldParentContainers().get("address"));
+    }
+
+    @Test
+    void readsTheRuleModeOfFieldsAndContainers() throws Exception {
+        // logicsMatch = any is collected under the element's name, on a container as on a field.
+        // A field with 'all', or without the property, combines its rules with ALL: it gets no entry.
+        JCRPropertyWrapper rules = multiValueProperty(
+                "{\"sourceFieldName\":\"gate\",\"operator\":\"in\",\"values\":[\"open\"]}");
+        Set<String> logicField = Set.of("fmdbmix:formElement", "fmdbmix:formLogicElement");
+
+        JCRNodeWrapper anyField = node("anyField", "fmdb:text", logicField,
+                Map.of("logics", rules, "logicsMatch", stringProperty("any")), List.of());
+        JCRNodeWrapper allField = node("allField", "fmdb:text", logicField,
+                Map.of("logics", rules, "logicsMatch", stringProperty("all")), List.of());
+        JCRNodeWrapper plainField = node("plainField", "fmdb:text", logicField,
+                Map.of("logics", rules), List.of());
+        JCRNodeWrapper step = node("step", "fmdb:step", Set.of("fmdbmix:formContainer"),
+                Map.of("logics", rules, "logicsMatch", stringProperty("any")),
+                List.of(anyField, allField, plainField));
+
+        FormFieldMetadataCollector.Result result = FormFieldMetadataCollector.collectFromFormNode(
+                formNodeWithFields(step)
+        );
+
+        assertEquals(Map.of("step", LogicMatch.ANY, "anyField", LogicMatch.ANY), result.logicMatch());
+        assertNotNull(result.fieldLogicRules().get("allField"));
+        assertNotNull(result.fieldLogicRules().get("plainField"));
+    }
+
+    @Test
+    void aRepeatedNameTakesTheRuleModeOfTheRulesKeptUnderIt() throws Exception {
+        // A fieldset 'dup' in 'any' mode holds a field 'dup' without a mode. The field is read after its
+        // fieldset, so its rules overwrite the fieldset's under the name: its mode must overwrite 'any' too.
+        JCRPropertyWrapper fieldsetRules = multiValueProperty(
+                "{\"sourceFieldName\":\"gate\",\"operator\":\"in\",\"values\":[\"open\"]}");
+        JCRPropertyWrapper fieldRules = multiValueProperty(
+                "{\"sourceFieldName\":\"gate\",\"operator\":\"in\",\"values\":[\"closed\"]}");
+
+        JCRNodeWrapper field = node("dup", "fmdb:text", Set.of("fmdbmix:formElement", "fmdbmix:formLogicElement"),
+                Map.of("logics", fieldRules), List.of());
+        JCRNodeWrapper fieldset = node("dup", "fmdb:fieldset",
+                Set.of("fmdbmix:formContainer", "fmdbmix:nonSubmittable"),
+                Map.of("logics", fieldsetRules, "logicsMatch", stringProperty("any")), List.of(field));
+
+        FormFieldMetadataCollector.Result result = FormFieldMetadataCollector.collectFromFormNode(
+                formNodeWithFields(fieldset)
+        );
+
+        assertEquals(List.of("closed"), result.fieldLogicRules().get("dup").get(0).values());
+        assertEquals(Map.of(), result.logicMatch());
+    }
+
+    @Test
+    void aResultBuiltWithoutTheRuleModeCombinesEveryElementWithAll() {
+        FormFieldMetadataCollector.Result result = new FormFieldMetadataCollector.Result(Map.of(), Map.of(), Map.of(), Map.of());
+
+        assertTrue(result.logicMatch().isEmpty());
+    }
+
+    @Test
+    void aResultRefusesAnEntryForAnElementThatCombinesWithAll() {
+        // ALL is the absence of an entry, so the map holds one shape only.
+        Map<String, LogicMatch> withAll = Map.of("step", LogicMatch.ALL);
+
+        assertThrows(IllegalArgumentException.class, () -> new FormFieldMetadataCollector.Result(
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), withAll));
     }
 
     @Test

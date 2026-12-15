@@ -301,7 +301,8 @@ module registers"; ADR 0001). Its two halves:
 
 `profileSource.test.ts` checks that the two halves agree, through the engine's and the elements'
 own registration code. Where this module is not deployed, the editor shows a stored profile rule as
-an unknown source and the page and the server hide its field.
+an unknown source, and the page and the server fail the rule, so its field stays hidden unless
+another rule matches in `any` mode.
 
 The author picks the property from a dropdown. The editor half asks this module through GraphQL: `formidableJExperienceProfileProperties(path)`
 (`ProfilePropertiesQueryExtension`) answers the properties of the site of the edited node, for a caller
@@ -337,7 +338,7 @@ its own key, or holds as a list or an object, is absent: `exists` is false and `
 
 The server never asks jCustomer. At submission it judges the rule on the value the browser declared,
 as for the `jsVariable`, `urlParam` and `cookie` sources (`ConditionalLogicEvaluator`): an undeclared
-property is a fail-safe "hidden", whose required check is skipped. The declaration is the browser's
+property fails the rule as a fail-safe, and a field that it hides has its required check skipped. The declaration is the browser's
 word, so this is coherence, not enforcement — the same trust as the prefill itself.
 
 ### Submitting: through the pipeline, then to the profile
@@ -699,7 +700,7 @@ key the rule builder picks, so the dropdown and the rule never disagree.
 
 An `extends` mixin shows up in the Content Editor as a switch-gated fieldset in the main
 section. To give the mapping its own tab, the module ships a form override that declares a
-**jExperience** section, exactly the way the engine declares the **Logic** section for
+**jExperience** section, exactly the way the engine declares the **Conditional display** section for
 `fmdbmix:formLogicElement`. Java module, so the file lives under `META-INF`, not `settings`:
 
 ```

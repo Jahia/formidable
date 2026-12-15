@@ -11,6 +11,7 @@ import org.jahia.modules.formidable.engine.config.uploads.UploadsConfigService;
 import org.jahia.modules.formidable.engine.options.FormidableOptionsSourceService;
 import org.jahia.modules.formidable.engine.logic.ConditionalLogicEvaluator;
 import org.jahia.modules.formidable.engine.logic.ConditionalLogicRule;
+import org.jahia.modules.formidable.engine.logic.LogicMatch;
 import org.jahia.services.content.JCRNodeWrapper;
 import org.jahia.services.content.JCRSessionFactory;
 import org.jahia.services.content.JCRTemplate;
@@ -915,6 +916,31 @@ class FormSubmissionPipelineTest {
         SubmissionException error = assertThrows(SubmissionException.class,
                 () -> invokeValidateLogicCoherence(pipeline, requestWithLogicState(null)));
 
+        assertEquals(ErrorCode.FMDB_013, error.errorCode);
+    }
+
+    @Test
+    void coherenceAcceptsAValueForAnAnyElementOnOneMatchAndRejectsItOnNone() throws Exception {
+        // The gated field shows when the gate is open or a change is coming: the change rule alone shows it.
+        ConditionalLogicRule changeRule = new ConditionalLogicRule(
+                "logic-g", "", "change", "fmdb:select", "", null, "in", null, List.of("yes"));
+        FormDataParser.FieldInfo info = gatedFieldMetadata(fieldGateRule(), false).fieldInfos().get(GATED_FIELD);
+        FormFieldMetadataCollector.Result anyMetadata = new FormFieldMetadataCollector.Result(
+                Map.of(GATED_FIELD, info), Map.of(GATED_FIELD, List.of(fieldGateRule(), changeRule)), Map.of(),
+                Map.of(), Map.of(), java.util.Set.of(), Map.of(GATED_FIELD, LogicMatch.ANY));
+        FormSubmissionPipeline pipeline = new FormSubmissionPipeline(new FormSubmissionPipeline.Themes(mock(UploadsConfigService.class), mock(CaptchaConfigService.class), mock(FieldActionsConfigService.class)), List.<FormAction>of(), mock(FormidableOptionsSourceService.class), () -> false);
+        setField(pipeline, "fieldMetadata", anyMetadata);
+
+        setField(pipeline, "parsed", new FormDataParser.ParseResult(
+                Map.of("gate", List.of("closed"), "change", List.of("yes"), GATED_FIELD, List.of("portfolio")),
+                List.of()));
+        assertDoesNotThrow(() -> invokeValidateLogicCoherence(pipeline, requestWithLogicState(null)));
+
+        setField(pipeline, "parsed", new FormDataParser.ParseResult(
+                Map.of("gate", List.of("closed"), "change", List.of("no"), GATED_FIELD, List.of("smuggled")),
+                List.of()));
+        SubmissionException error = assertThrows(SubmissionException.class,
+                () -> invokeValidateLogicCoherence(pipeline, requestWithLogicState(null)));
         assertEquals(ErrorCode.FMDB_013, error.errorCode);
     }
 

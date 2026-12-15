@@ -476,7 +476,8 @@ class FormSubmissionPipeline {
                 fieldMetadata.logicIdToFieldName(),
                 fieldMetadata.fieldParentContainers(),
                 publicParameters,
-                readLogicStateDeclaration(req)
+                readLogicStateDeclaration(req),
+                fieldMetadata.logicMatch()
         );
 
         Set<String> submittedFieldNames = new LinkedHashSet<>();

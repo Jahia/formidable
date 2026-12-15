@@ -43,8 +43,9 @@ Example:
 }
 ```
 
-A field is shown when **all** its rules are satisfied. The keys of a rule, and what each side does
-when one is missing:
+An element is shown when **all** its rules are satisfied, or **one** of them when its `logicsMatch` is `any`
+([How the rules of an element combine](#how-the-rules-of-an-element-combine)). The keys of a rule, and what
+each side does when one is missing:
 
 ### The fields of a rule
 
@@ -102,6 +103,42 @@ local calendar day on every re-evaluation, and the server uses the day the submi
 declared (see the logic state header below). The stored rule always keeps the sentinel,
 never a resolved date.
 
+## How the rules of an element combine
+
+The `logicsMatch` property of `fmdbmix:formLogicElement` sets how the rules of one element combine. The
+editor shows it above the rules as **Show this element when**:
+
+- `all`, **all rules match**: the element shows when every rule is satisfied. This is the default. An
+  absent or unknown value reads as `all`, so a form saved before the property existed keeps its behavior.
+- `any`, **at least one rule matches**: the element shows when one rule is satisfied.
+
+The choice has no effect on an element with one rule or none. There are no groups of rules and no
+nesting. A request such as "(a and b) or c" often reduces to one OR. Example: a step shows for "an amount
+of 3 million or more, or an amount under 3 million and a change expected". When the amount is a required
+field, this condition is the same as "an amount of 3 million or more, or a change expected". The step then
+takes two rules in `any` mode.
+
+A container still applies AND across levels: a hidden step or fieldset hides every element inside it,
+whatever the mode of that element.
+
+The render writes `data-fmdb-logics-match="any"` next to `data-fmdb-logics`, and only for `any`, so the
+browser reads `all` when the attribute is absent. `FormFieldMetadataCollector` reads the property for the
+server, and `ConditionalLogicEvaluator` keeps four results per rule: satisfied, failed by measurement,
+failed by the fail-safe, and ignored, for a `between` interval that the submission day emptied
+([Server-side consequence](#server-side-consequence) defines the fail-safe and the ignored rule).
+The evaluator combines the results as follows:
+
+| Rule results | `all` | `any` |
+| -- | -- | -- |
+| one rule is satisfied | the other rules decide | visible |
+| measured failures only | hidden, measured | hidden, measured |
+| measured and fail-safe failures, no rule satisfied | hidden, measured | hidden, fail-safe |
+| satisfied rules and fail-safe failures only | hidden, fail-safe | visible |
+| ignored rules only | visible | visible |
+
+In `any` mode, a rule that cannot be evaluated makes a
+"no match" verdict a fail-safe, because that rule could have matched.
+
 ## Sources outside the form: providers
 
 A rule may designate something other than a previous field. `sourceType` names the provider,
@@ -128,8 +165,9 @@ Every provider state is a single optional string, so all of them offer the same 
 `exists`, `notExists`, `equals`, `notEquals`, `contains`.
 
 A rule that cannot be evaluated — a `sourceType` no module provides on this page, a
-missing reference, an unknown operator — fails closed everywhere: the target field stays
-hidden, its wrapper carries `data-fmdb-logic-unresolved` naming the reason, and a console
+missing reference, an unknown operator — fails closed everywhere: the rule fails, so the
+target field stays hidden unless another rule matches in `any` mode, its wrapper carries
+`data-fmdb-logic-unresolved` naming the reason, and a console
 warning is emitted once per reason. An unevaluable rule therefore never silently behaves
 like an evaluated one.
 
@@ -164,8 +202,9 @@ as a missing reference.
 A rule whose source no module registered — the module never deployed, or uninstalled with rules still
 stored — fails closed in the three places:
 
-- the page hides the field and flags its wrapper `source:<id>`;
-- the page declares nothing for the source at submit time, so the server hides the field too;
+- the page fails the rule and flags its wrapper `source:<id>`, so the field stays hidden unless another
+  rule matches in `any` mode;
+- the page declares nothing for the source at submit time, so the server fails the rule too;
 - the editor shows the rule with the unknown-source message, and never writes it back from the row.
 
 ### Server-side consequence
@@ -201,16 +240,18 @@ UTC+14, the same widening the date bounds use), derived from the evaluation inst
 rather than from the server's own calendar day; both evaluators then resolve `today`
 to that same agreed day, and date-vs-today verdicts stay exact measurements. A day
 outside the window is ignored like a missing declaration: the server then knows the
-visitor's day only up to that window, so it evaluates each date-vs-today rule against
-every day the window allows (two or three), and a verdict that flips inside the window
-degrades to the fail-safe (hidden, required skipped, nothing acted upon) instead of
-ever rejecting a value the visitor's own picker legitimately allowed.
+visitor's day only up to that window, so it evaluates the element on every day the
+window allows (two or three), as the browser does on its one day, and a verdict that
+flips inside the window degrades to the fail-safe (hidden, required skipped, nothing
+acted upon) instead of ever rejecting a value the visitor's own picker legitimately allowed.
 
 A `between` rule mixing the submission day with a fixed date can be **emptied by time
 alone**: `[today → fixed]` once the fixed date is over, `[fixed → today]` until it is
 reached. Such an interval matches nothing by construction, so both evaluators **ignore
-the rule** (it counts as satisfied) instead of hiding its field forever; near the flip,
-the ambiguity window makes the verdict a fail-safe like any day-dependent one. The rule
+the rule**: it takes no part in the verdict, and an element whose rules are all ignored
+shows, as an element without rules does. Counted as satisfied, it would show an element
+in `any` mode forever, and counted as failed, it would hide it forever. Near the flip,
+the per-day verdict above applies in either mode. The rule
 editor steers away from authoring these (each calendar is bounded by the other side,
 equality included since both bounds are) and warns when a stored rule currently matches
 no date.
@@ -230,10 +271,11 @@ With a declaration, a provider-gated field behaves like a field-gated one: visib
 have their **required validation enforced**, and a value submitted for a field the
 declaration hides is **rejected** (`FMDB-013`, see below). Without a declaration — an older
 client, a direct HTTP call — the historical fail-safe applies: the rule counts as not
-satisfied, the field as hidden, its required validation is skipped and submitted values are
-kept. In practice: *a required field shown only by a provider rule is enforced for browsers
-that declare, and optional for clients that do not.* Use a field source when required-ness
-must hold against any client.
+satisfied, and the field as hidden unless another rule matches in `any` mode. A hidden
+field's required validation is skipped and its submitted values are kept. In practice:
+*a required field shown only by a provider rule is enforced for browsers that declare, and
+optional for clients that do not.* Use a field source when required-ness must hold against
+any client.
 
 ### Coherence check: values for provably hidden fields are rejected
 

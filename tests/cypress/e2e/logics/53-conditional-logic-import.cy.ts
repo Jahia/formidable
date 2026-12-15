@@ -1,3 +1,4 @@
+import {getNodeByPath} from '@jahia/cypress';
 import {
 	findConditionalLogicNode,
 	getConditionalLogicNode,
@@ -42,8 +43,26 @@ describe('Form logic - 53 Conditional logic import', () => {
 				expect(storedRule.sourceNodeId).not.to.equal(legacySourceNodeId);
 				expect(logicChild?.property?.refNode?.path).to.equal(rolePath);
 			});
+			getNodeByPath(targetPath, ['logicsMatch']).then(response => {
+				const logicsMatch = response?.data?.jcr?.nodeByPath?.properties?.find((property: {name: string}) => property.name === 'logicsMatch');
+				expect(logicsMatch?.value, 'the logicsMatch of the imported element').to.equal('any');
+			});
 
 			assertContentIntegrityClean({startNode: formPath});
+		});
+	});
+
+	it('exports an element with its logicsMatch', () => {
+		importConditionalLogicForm(`${Date.now()}-export`).then(({targetPath}) => {
+			cy.request({
+				url: `/cms/export/default${targetPath}.xml?exportformat=xml&live=false`,
+				auth: {user: 'root', pass: Cypress.env('SUPER_USER_PASSWORD'), sendImmediately: true}
+			}).then(response => {
+				const exported = new DOMParser().parseFromString(response.body, 'application/xml');
+				const element = exported.documentElement;
+				expect(element.localName).to.equal(targetPath.split('/').pop());
+				expect(element.getAttribute('logicsMatch'), 'the logicsMatch of the exported element').to.equal('any');
+			});
 		});
 	});
 

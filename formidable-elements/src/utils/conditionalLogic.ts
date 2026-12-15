@@ -62,13 +62,7 @@ export interface ConditionalLogicRule {
 
 const VALUE_KINDS: ConditionalLogicValueKind[] = ['choice', 'date', 'number', 'boolean', 'text'];
 
-/**
- * Which operators each rule kind can actually evaluate here. Declared as a Record over
- * the operator union, so adding an operator to the union without deciding whether the
- * field evaluator implements it fails the type-check instead of silently falling through
- * to `default` — where an unevaluable rule hides its target field and skips the field's
- * required validation server-side.
- */
+/** A Record over the operator union, so a new operator fails the type-check until the evaluator decides on it. */
 const FIELD_OPERATOR_IMPLEMENTED: Record<ConditionalLogicOperator, boolean> = {
 	in: true,
 	notIn: true,
@@ -131,8 +125,9 @@ const SOURCE_REASON_PREFIX = 'source:';
 
 const warnUnresolvedRule = (reason: string) => {
 	console.warn(
-		`[formidable] Conditional logic rule cannot be evaluated (${reason}): its target `
-		+ 'field stays hidden. Check the stored rule, and that the module providing its source is installed.'
+		`[formidable] Conditional logic rule cannot be evaluated (${reason}): the rule fails, so its target `
+		+ 'field stays hidden unless another rule matches in "any" mode. Check the stored rule, and that the '
+		+ 'module providing its source is installed.'
 	);
 };
 
@@ -190,12 +185,7 @@ export const parseConditionalLogicRule = (rawValue: string): ConditionalLogicRul
 			return null;
 		}
 
-		// A non-field rule keeps its provider config whatever the provider: its key is the one
-		// string key that is no shared rule key, as the server reads it. Read from the provider
-		// instead, a rule parsed before its module's script registered would lose its reference.
-		// A rule that is not usable here — unknown provider, missing reference — is kept rather
-		// than dropped: the evaluator fails it closed and reports it, so the field stays hidden
-		// everywhere instead of client-visible but server-hidden.
+		// Read from the rule, not the provider, whose script may register after the parse.
 		if (isNonFieldRule(parsed)) {
 			return {
 				...providerConfigOf(parsed),
@@ -536,17 +526,23 @@ export const buildLogicStateHeader = (form: HTMLFormElement): string | null => {
 	return hasAny ? toBase64(JSON.stringify(declaration)) : null;
 };
 
-const evaluateRule = (rule: ConditionalLogicRule, sourceWrapper: HTMLElement): boolean => {
+const IGNORED = 'ignored';
+type RuleVerdict = boolean | typeof IGNORED;
+
+const combineRuleVerdicts = (verdicts: RuleVerdict[], anyMatch: boolean): boolean => {
+	const counted = verdicts.filter((verdict): verdict is boolean => verdict !== IGNORED);
+	if (counted.length === 0) return true;
+	return anyMatch ? counted.some(Boolean) : counted.every(Boolean);
+};
+
+const evaluateRule = (rule: ConditionalLogicRule, sourceWrapper: HTMLElement): RuleVerdict => {
 	if (ruleReferencesToday(rule)) {
 		rule = withTodayResolved(rule);
 
-		// A 'between' interval emptied by the submission day (its fixed bound now
-		// past "today", or not yet reached) matches nothing by construction: the
-		// rule is ignored — counts as satisfied — rather than hiding its field
-		// forever. The rule editor warns about it. Mirrors the server evaluator.
+		// An interval emptied by the day matches nothing, so the rule is ignored, as on the server.
 		const [from, to] = rule.values ?? [];
 		if (rule.operator === 'between' && from && to && compareDate(from, to) > 0) {
-			return true;
+			return IGNORED;
 		}
 	}
 
@@ -713,11 +709,9 @@ export const applyConditionalLogicVisibility = (form: HTMLFormElement) => {
 			delete wrapper.dataset.fmdbLogicUnresolved;
 		}
 
-		const visible = rules.every(rule => {
+		const verdicts = rules.map((rule): RuleVerdict => {
 			if (isNonFieldRule(rule)) {
 				const provider = getLogicProvider(rule.sourceType);
-				// Unknown provider or missing reference: unevaluable (reported above), so
-				// the field stays hidden — the same verdict the server reaches.
 				if (!provider || providerRuleRef(rule) === null) {
 					return false;
 				}
@@ -730,13 +724,12 @@ export const applyConditionalLogicVisibility = (form: HTMLFormElement) => {
 				: wrappersByName.get(rule.sourceFieldName ?? '');
 
 			if (!sourceWrapper) return false;
-			// A secret is never an operand: the server holds the rule a broken source and hides its target.
-			// The server render leaves the rule unbound, so the stored id or the name may still find the field.
+			// A secret is never an operand; the unbound rule may still find its field by the stored id or the name.
 			if (sourceWrapper.matches(SENSITIVE_SELECTOR)) return false;
 			if (sourceWrapper.closest('[data-fmdb-logic-hidden="true"]')) return false;
 			return evaluateRule(rule, sourceWrapper);
 		});
 
-		setWrapperVisibility(wrapper, visible);
+		setWrapperVisibility(wrapper, combineRuleVerdicts(verdicts, wrapper.dataset.fmdbLogicsMatch === 'any'));
 	}
 };
