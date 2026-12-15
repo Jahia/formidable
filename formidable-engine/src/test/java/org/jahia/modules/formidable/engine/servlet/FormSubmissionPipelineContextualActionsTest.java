@@ -32,6 +32,8 @@ import org.jahia.services.content.JCRTemplate;
 import org.jahia.services.content.decorator.JCRSiteNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.jahia.modules.formidable.engine.CoreMessagesExtension;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -66,6 +68,7 @@ import static org.mockito.Mockito.when;
  * Step 9a and the dispatch of step 12 for the actions that answer the browser: the split of the sensitive values, what
  * each kind of action receives, and what a contextual action's result becomes.
  */
+@ExtendWith(CoreMessagesExtension.class)
 class FormSubmissionPipelineContextualActionsTest {
 
     private static final String FORM_ID = "8f7e2a10-0000-4000-8000-000000000001";

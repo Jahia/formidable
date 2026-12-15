@@ -24,6 +24,8 @@ import org.jahia.services.content.JCRPropertyWrapper;
 import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.content.JCRTemplate;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.jahia.modules.formidable.engine.CoreMessagesExtension;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -54,6 +56,7 @@ import static org.mockito.Mockito.when;
  * Step 11b of the pipeline, on its own: the blocking field actions run again server-side, on the fields the visitor
  * answered and the logic shows, and a refusal is FMDB-015 with the messages the response carries.
  */
+@ExtendWith(CoreMessagesExtension.class)
 class FormSubmissionPipelineFieldActionsTest {
 
     private static final String TYPE = "myco:crmLookupAction";

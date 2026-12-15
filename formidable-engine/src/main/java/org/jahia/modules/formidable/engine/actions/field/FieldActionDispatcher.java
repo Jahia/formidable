@@ -10,6 +10,7 @@ import org.jahia.modules.formidable.engine.actions.field.ResolvedFieldAction.Tri
 import org.jahia.services.content.JCRCallback;
 import org.jahia.services.content.JCRNodeWrapper;
 import org.jahia.services.content.JCRTemplate;
+import org.jahia.utils.i18n.Messages;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,9 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.MissingResourceException;
 import java.util.Optional;
-import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -267,22 +266,19 @@ public final class FieldActionDispatcher {
     /**
      * A text of the engine's own bundle in the visitor's locale, for the rare message the engine writes rather than
      * the contributor — the pipeline's "too many values for one field" among them. Public because that caller lives
-     * in the submission package, and the bundle, its name and its no-fallback rule belong here with the other one.
+     * in the submission package, and the bundle and its name belong here with the other one.
+     *
+     * <p>Read through core's {@link Messages}, the lookup a form action uses for its own texts: the platform decides
+     * whether a missing translation falls back to the server's locale ({@code considerDefaultJVMLocale}, off by
+     * default), so an English visitor on a French server reads the base bundle.</p>
      *
      * @param key      the bundle key
      * @param locale   the visitor's locale; English when null
      * @param fallback what to show when no bundle answers — every message must reach the visitor in some language
      */
     public static String bundleText(String key, Locale locale, String fallback) {
-        try {
-            // no fallback to the server's own locale: an English visitor on a French server reads the base bundle, not the French one
-            ResourceBundle bundle = ResourceBundle.getBundle(BUNDLE, locale == null ? Locale.ENGLISH : locale,
-                    FieldActionDispatcher.class.getClassLoader(), ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
-            String text = bundle.containsKey(key) ? bundle.getString(key) : null;
-            return text == null || text.isBlank() ? fallback : text;
-        } catch (MissingResourceException e) {
-            return fallback;
-        }
+        String text = Messages.get(BUNDLE, key, locale == null ? Locale.ENGLISH : locale, fallback);
+        return text == null || text.isBlank() ? fallback : text;
     }
 
 }
