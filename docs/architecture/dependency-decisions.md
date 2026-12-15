@@ -81,7 +81,7 @@ This project uses two distinct dependency strategies in its Java modules:
 ### Provided libraries
 
 - `org.jahia.modules:formidable-engine` — `provided`, for the exported `api` package only (`FormResultsStore`, `CaptchaSetup`,
-  `ChoiceOptionsSources`, `VisitorProfileSchema`, the `Fmdb*` names); imported as `org.jahia.modules.formidable.engine.api;version="[0.6,1)"`,
+  `ChoiceOptionsSources`, `VisitorProfileSchema`, the `Fmdb*` names); imported as `org.jahia.modules.formidable.engine.api;version="[0.6,2)"`,
   the engine the import was split out of. `EngineBoundaryTest` reads the module's sources and refuses any other engine package:
   the whole engine jar is on the compile classpath, only the api resolves at runtime.
 - `commons-fileupload` (the multipart upload of the export), `org.quartz-scheduler:quartz` (the dry run and the import are jobs
@@ -106,7 +106,7 @@ This project uses two distinct dependency strategies in its Java modules:
   `jexperience-ceiling` profile swaps in 4.2.1, the newest 4.x published, from Nexus' internal group behind
   the same credentials (see the ranges below).
 - `org.jahia.modules:formidable-engine` — `provided`, for the exported `api` package only (`ChoiceOptionsResolver`,
-  `VisitorProfileSchema`, the `Fmdb*` names); imported as `org.jahia.modules.formidable.engine.api;version="[0.6,1)"`.
+  `VisitorProfileSchema`, the `Fmdb*` names); imported as `org.jahia.modules.formidable.engine.api;version="[0.6,2)"`.
   The floor is the first engine that holds every API type the module needs at runtime: `VisitorProfileSchema`
   came with 0.6, so a 0.5 engine, whose package the engine exports at its bundle version, must not satisfy the
   range. Constants of the `Fmdb*` classes never raise it: the compiler inlines them.
