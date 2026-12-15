@@ -12,7 +12,7 @@ import {useFormidableSite} from '../support/useFormidableSite';
 /**
  * Content that is not a field (fmdbmix:formContent, the rich text) carries conditional display
  * rules like a field: fmdbmix:formContent extends fmdbmix:formLogicElement. It is a target only,
- * never a source, because it has no value.
+ * never a source, because it is no fmdbmix:formElement nor fmdbmix:formStep.
  */
 describe('Form logic - 516 Conditional display of form content', () => {
 	useFormidableSite();
@@ -26,7 +26,7 @@ describe('Form logic - 516 Conditional display of form content', () => {
 
 			logicField.addRule();
 			logicField.openSourceDropdown(0);
-			// 'intro' is a rich text before the target: no value kind, so no source. 'nickname' stands after it.
+			// 'intro' is a rich text before the target, so form content and no source. 'nickname' stands after it.
 			logicField.menuShouldHaveItems(['role']);
 			logicField.menuShouldNotHaveItems(['intro', 'admin-help', 'nickname']);
 			logicField.selectMenuItem('role');
