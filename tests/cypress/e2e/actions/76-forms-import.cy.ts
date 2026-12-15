@@ -380,7 +380,7 @@ describe('Actions - 76 Importing the forms and results of Jahia Forms', () => {
 		chooseForAll('create');
 		cy.get('[data-sel-role="import-report-form"][data-sel-outcome="created"]').should('have.length', SAMPLE.forms.length);
 		cy.get('[data-sel-role="import-choice"][data-sel-value="create"]').should('have.length', SAMPLE.forms.length);
-		reportForm('contact-us').find('[data-sel-role="import-report-outcome"]').should('contain', 'Imported from Jahia Forms');
+		reportForm('contact-us').find('[data-sel-role="import-report-outcome"]').should('contain', 'in the Forms of the Formidable accordion');
 		// the notes of a created form are folded under its toggle: the redirect to the site's home page is carried over
 		reportForm('contact-us').find('[data-sel-role="import-report-notes"]').should('not.exist');
 		reportForm('contact-us').find('[data-sel-role="import-report-toggle"]').click();
