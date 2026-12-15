@@ -26,7 +26,7 @@ stands, never completed: it ships whole with the import, a module of its own (`f
 | Theme | PID and file (`karaf/etc/<PID>.cfg`) | Settings | Read by |
 |---|---|---|---|
 | CAPTCHA | `org.jahia.modules.formidable.captcha` | `captchaSiteKey`, `captchaSecretKey`, `captchaScriptUrl`, `captchaWidgetVar`, `captchaTokenField`, `captchaVerifyUrl`, `captchaHttpConnectTimeoutSeconds`, `captchaHttpRequestTimeoutSeconds` | the widget in the page, the verification at submission — [CAPTCHA server-side validation](captcha-server-side-validation.md) |
-| Uploads | `org.jahia.modules.formidable.uploads` | `uploadMaxFileSizeBytes`, `uploadMaxRequestSizeBytes`, `uploadMaxFileCount`, `uploadAllowedTypes` | the multipart parser, the early size guard, the e-mail action's attachment bound, the file field and its `accept` choicelist — [Allowed file types](#allowed-file-types) |
+| Uploads | `org.jahia.modules.formidable.uploads` | `uploadMaxFileSizeBytes`, `uploadMaxRequestSizeBytes`, `uploadMaxFileCount`, `uploadMaxPartCount`, `uploadAllowedTypes`, `uploadsRequireQuarantine` | the multipart parser, the early size guard, the e-mail action's attachment bound, the file field and its `accept` choicelist — [Allowed file types](#allowed-file-types); the dispatch of the uploads to the actions — [A mandatory quarantine](#a-mandatory-quarantine) |
 | Choice options | `org.jahia.modules.formidable.choiceOptions` | `optionsSourcesCacheTtlSeconds`, `optionsQueryMaxResults`; the sources, one file each (below) | the options sources a choice field may pick — [Choice field options sources](../architecture/choice-field-options-sources.md#declaring-sources-administrator) |
 | Form actions | `org.jahia.modules.formidable.formActions` | `enableDevForwardTargets`, `forwardHttpConnectTimeoutSeconds`, `forwardHttpRequestTimeoutSeconds`; the forward targets, one file each (below) | the forward action and its target picker |
 | Field actions | `org.jahia.modules.formidable.fieldActions` | `enableDevFieldActionEndpoints`, `fieldActionHttpConnectTimeoutSeconds`, `fieldActionHttpRequestTimeoutSeconds`, `fieldActionVerdictCacheTtlSeconds`, `fieldActionRateLimitPerMinute`, `fieldActionMaxValueLength`, `fieldActionMaxValuesPerField` | the calls of the field actions (and whether a development endpoint may be called) and the pre-check endpoint; the service a check calls is in its own module's configuration — [Field actions: services and limits](field-actions.md) |
@@ -46,6 +46,102 @@ and so on), with what was accepted; a refused entry — a target without HTTPS, 
 logged with its id and the reason, never a credential. A zero or negative
 timeout or bound is refused and the default applies, with a warning naming the setting.
 
+## Upload limits
+
+Four settings of `org.jahia.modules.formidable.uploads` bound a submission. They apply to every form and every
+file field of the platform, and the server enforces them. The browser also checks the file size and the file count
+of each field at selection, as [the limits of a file field](#upload-limits-of-a-file-field) state.
+
+| Setting | Default | What it bounds | Refusal |
+|---|---|---|---|
+| `uploadMaxFileSizeBytes` | `10485760` (10 MB) | The size of one part of the request, a file or a text value. | HTTP 413, `FMDB-019` |
+| `uploadMaxRequestSizeBytes` | `52428800` (50 MB) | The size of the whole request body. | HTTP 413, `FMDB-003` |
+| `uploadMaxFileCount` | `10` | The number of files in the request, all file fields together. | HTTP 400, `FMDB-021` |
+| `uploadMaxPartCount` | `1000` | The number of parts in the request: one per value of a field, one per file, declared or not. | HTTP 413, `FMDB-022` |
+
+A form sends one part per value: one for a text field, one for each option checked in a choice field, one for
+each file. The engine sets no limit on the fields of a form, so the default leaves room for a form of several
+hundred fields, with choice fields of many options and the files of `uploadMaxFileCount`. Inside the request size,
+a client can otherwise send hundreds of thousands of tiny parts, each one stored and validated. Raise the setting
+for a form that sends more parts.
+
+A value of zero or less is refused, and the default applies with a warning that names the setting. The start
+log prints the size limits in bytes and the counts as numbers:
+`UploadsConfigService configured: uploadMaxFileSizeBytes=10485760, uploadMaxRequestSizeBytes=52428800, uploadMaxFileCount=10, uploadMaxPartCount=1000, …`.
+
+The server checks the limits in this order:
+
+1. Before it reads the body, the server compares the `Content-Length` header with `uploadMaxRequestSizeBytes`. A
+   request over the limit gets `FMDB-003`, even when no form has its identifier. A missing or malformed form
+   identifier still gets `FMDB-002` first.
+2. While it reads the body, the server counts the bytes again, so a chunked request with no `Content-Length` gets
+   `FMDB-003` when it passes the limit.
+3. The server counts every part at its header, before it reads it, whatever its field. The part after
+   `uploadMaxPartCount` is refused with `FMDB-022`.
+4. The server counts the files of the declared file fields as they arrive. A file is a file part with a name: a
+   file field left empty sends a part with no name and no content, which does not count. The file after the
+   limit is refused with `FMDB-021` before the server reads its content. A part with no name but with content
+   counts too, at its first byte.
+5. The server stops a part that passes `uploadMaxFileSizeBytes` while it reads it, with `FMDB-019`. A part can also
+   declare its own size in a `Content-Length` header. The server then refuses it before it reads the part, even
+   when the form does not declare its field.
+
+The answer of each refusal names what the browser needs to explain it, in an `upload` object:
+[Formidable Error Codes](error-codes.md). The server log has one warning per refusal. The warning names the limit,
+and the field when the form declares it. It never names a file or a value.
+
+### Upload limits of a file field
+
+An editor can lower two limits on each file field, in the **Constraints** group of the **Field settings** section
+of the field:
+
+| Setting | Property | What it bounds | Empty |
+|---|---|---|---|
+| **Maximum file size (MB)** | `maxFileSizeMb` (double) | The size of one file of the field, in MB with decimals. One MB is 1,048,576 bytes, as in `uploadMaxFileSizeBytes`. | `uploadMaxFileSizeBytes` applies. |
+| **Maximum number of files** | `maxFiles` (long) | The number of files of the field. It applies when **Multiple files** is on. A field whose **Multiple files** is off takes one file, whatever this value. | `uploadMaxFileCount` applies. |
+
+A field limit can only lower a server limit:
+
+- **On save**, when the editor sets or changes a limit, the editor refuses a size under one byte, a number of files
+  under one, and a value above the server limit. The message names the current server limit, in MB or in files. The
+  tooltip of each setting names the server setting, because the editor cannot show the current value there.
+- **At each submission**, the server takes the lower of the field value and the server limit. A value saved before
+  an administrator lowered the server limit is therefore lowered too, and the field keeps working. The editor can
+  still save the other settings of the field: the save checks only a limit that it sets or changes. An import and a
+  publication do not run the save check. A copy does: the pasted field sets its limits again, so the paste of a
+  field whose limit is above the server limit is refused until an editor lowers that limit on the source field.
+
+The engine computes these effective limits in one place (`FileFieldLimits`). The server checks them while it reads
+the request, and the field's view gives them to the browser as `maxFileSizeBytes` and `maxFiles`, next to the
+accepted types. A page already rendered keeps the limits it was rendered with until the site's cache is flushed,
+and the server still checks each file against the current limits. With the default server limits, an empty field
+takes files of up to 10 MB. It takes up to 10 files when **Multiple files** is on, and one file otherwise.
+
+The order of the checks extends two steps of the list above:
+
+- Step 4 also counts the files per field. Once the request is within `uploadMaxFileCount`, a field that carries more
+  files than its effective limit gets `FMDB-020`, before the server reads the file after the limit. The request
+  limit comes first: a field whose effective count is `uploadMaxFileCount` is never refused with `FMDB-020`.
+- Step 5 stops a file at the effective limit of its field, with `FMDB-019`, and so does the refusal of a part that
+  declares its size. The `maxBytes` of the answer is that limit. The server holds a file in memory, so it also
+  stops a file at 2,147,483,638 bytes, about 2 GiB, whatever `uploadMaxFileSizeBytes` says.
+
+What the visitor sees:
+
+- **At selection**, the browser checks the type, the size of each file and the number of files of the field. It
+  does not keep a file that breaks one of them, and keeps the other files. Under the field, one line names each
+  problem: the refused extensions, each file too large with the limit in KB or MB in the number format of the
+  page's language, or the number of files the field takes. The editor can replace the size line and the count line
+  with the field's own messages, under **Validation messages**. When no file
+  is left, the field shows its error, and the form cannot be sent until the visitor chooses other files. On a field
+  that is not required, closing the file picker without a file lifts the error too.
+- **When the server refuses**, the form shows a message of its own for each refusal: under the field for a file
+  too large, too many files in the field or a type the field refuses, and above the form for the limits of the whole
+  request. [What the visitor reads](../architecture/form-submission-flow.md#what-the-visitor-reads) lists them.
+- **After a change of a server limit**, a page already rendered keeps the former limits in the browser until the
+  site's cache is flushed, as it does for the allowed types. The server checks the new limits at once, and the
+  visitor reads the server's message instead of the browser's.
+
 ## Allowed file types
 
 `uploadAllowedTypes` lists the file types a file field may accept, comma-separated. Each entry is an
@@ -54,17 +150,49 @@ An extension stands for the MIME type Apache Tika gives it, and a MIME alias sta
 `audio/vnd.wave`, the type Tika detects a WAV file as): the engine resolves every entry once, when it reads the
 file, and logs what it resolved (`uploadAllowedTypes: read as [pdf = application/pdf, …]`); an entry that is
 neither a MIME type nor an extension Tika knows is ignored, with a warning. From then on everything compares MIME
-types, including the check of every uploaded file, whose type Tika detects from its content and name: `txt`
-allows `text/plain`, the type Tika gives any plain-text file whatever its extension (`.cnd`, `.pom`).
+types: `txt` allows `text/plain`.
 
-What that detection proves depends on the format. For a format Tika recognises by its content — PDF, the image
-formats, the video and audio containers, XML documents, plain text — the content decides and a name cannot pass
-one off as another. For a format built on a container, the engine (which embeds `tika-core` alone, with no
-container detector) checks the **family** by content — a zip, an OLE2 compound file — and takes the **kind** from
-the name: any zip named `.docx`, `.xlsx` or `.odt` is read as that document, a jar named `.zip` as a zip, an
-old binary file named `.doc` or `.xls` as that document. Listing `docx` therefore lets through any zip a visitor
+The server accepts an uploaded file only when its content and its last extension both match the types of the
+field. A refused file gets HTTP 400 and `FMDB-010`. A field whose types hold `*/*` skips the check, and its file is
+stored with the type that Tika reads from the content and the name together. The check has these steps:
+
+1. The name must end with an extension of one of the types, or with an extension whose type a wildcard of the
+   field allows (`photo.png` on `image/*`). The extensions are Tika's list, the same list the browser receives,
+   and the case does not count. Only the end of the name counts: `test.pdf.exe` fails on a PDF field, whatever
+   its content.
+2. Tika detects the type from the content alone, with no name as a hint. A name therefore never overrides a
+   content that Tika knows.
+3. A content with no known signature (Tika answers `application/octet-stream`) is refused: random bytes named
+   `test.exe.pdf` fail on a PDF field. The one exception is an extension that names a type with neither a
+   signature nor a family (below).
+4. The content passes when its type is one of the types of the field, or the family of the type that the
+   extension names (below).
+
+The engine embeds `tika-core` alone, with no container detector. For a format built on a container, the engine
+checks the **family** by content and takes the **kind** from the extension. The family is any type that Tika's
+registry declares a parent of the kind, so the rule holds for every kind of the registry, not only the formats
+below. The families of the default list:
+
+| Family detected from the content | Kinds the extension can name |
+|---|---|
+| OOXML container (`application/x-tika-ooxml`) | `docx`, `xlsx` |
+| Zip archive (`application/zip`) | `odt`, `ods`, and the OOXML kinds `docx`, `xlsx` |
+| OLE2 compound file (`application/x-tika-msoffice`) | `doc`, `xls` |
+| Matroska (`application/x-matroska`) | `mkv`, `webm` |
+| QuickTime (`video/quicktime`) | `mp4` of the `isom` brand |
+| Plain text (`text/plain`) | `csv`, and every other text type and XML type of the registry: Markdown, JSON, HTML, SVG… |
+
+Plain text is the family of every text type, so on a field that lists `html` or `svg`, plain text named `.html`
+or `.svg` passes and is stored with that type. List such a type only where a visitor may send it.
+
+Any zip named `.docx` is therefore read as a Word document, and listing `docx` lets through any zip that a visitor
 names `.docx`. Checking the kind by content would need Tika's container detectors (`tika-parsers`), a heavier
-dependency the module does not take.
+dependency the module does not take. The file is stored with the MIME type of the kind.
+
+Plain text and CSV have no magic signature, but they are not accepted on their extension alone. Tika recognises
+text by its bytes, so random bytes named `.txt` or `.csv` are refused. Only a type with no signature and no family
+in Tika's registry falls back on its extension alone, with any content. No type of the default list is such a
+type. An example is OneNote (`application/onenote`, `.onetmp`).
 
 An extension shared by several types stands for one of them only — `ogg` is read as `audio/vorbis`, an Ogg video
 is `ogv` (`video/ogg`). Give the MIME type when the extension is ambiguous. Tika's registry of the version the
@@ -74,11 +202,12 @@ module embeds says which type each extension stands for:
 holds no ambiguous extension.
 
 For audio and video, Tika detects what is inside the container, which the file's name does not say: an Ogg video
-named `.ogv` is detected as `video/theora`, an Opus track named `.oga` as `audio/opus`. Tika's registry declares
+is detected as `video/theora`, an Opus track as `audio/opus`. Tika's registry declares
 these kinds of `video/ogg` and `audio/ogg`, so an audio or video file is also accepted when its detected type is a
 kind of the type its name stands for, and that type is listed as such — `ogv` or `video/ogg`, not only
-`video/*`. Every other type is matched exactly: elsewhere the registry's "kind of" means "readable as" — an XHTML
-page, detected by its content, is a kind of `application/xml` — and listing `xml` must not let it through.
+`video/*`. Otherwise the detected type must be the type of the field, or the family of the kind that the
+extension names, never a kind of the type of the field: an XHTML page, detected by its content, is a kind of
+`application/xml`, and listing `xml` must not let it through.
 
 The list is the whole of what a file field may accept:
 
@@ -101,6 +230,8 @@ The list is the whole of what a file field may accept:
   and a field with types keeps its own. Any file includes HTML pages and SVG images: the results screens never
   open them as a page, but a file's own address opened in a browser displays it on the Jahia origin — list the types
   your forms need rather than `*/*` when you can;
+- `image/*` accepts SVG images too, and an SVG image can carry a script, displayed on the Jahia origin in the same
+  way. To accept photos, list `jpg`, `png`, `gif` and `webp` rather than `image/*`;
 - an empty list accepts no file at all: every file field refuses every file, and the engine says so when it reads
   the file, giving `*/*` as the way to accept any file.
 
@@ -118,6 +249,62 @@ registry (`application/*`, `audio/*`, `chemical/*`, `image/*`, `message/*`, `mod
 only — `application/*` takes a PDF as well as an archive or an executable —: to let contributors restrict a field
 to PDFs or to Word documents, list those types next to `*/*` (`*/*,pdf,docx`), and the setting offers them too. An administrator cannot give a type of their own a translated label; a developer adds
 the key `fmdb_inputFile.accept.<mime/type>` to the module's resource bundle.
+
+## A mandatory quarantine
+
+A form can hold its uploads in quarantine until checks qualify them: the contributor turns on the option **Hold
+uploads in quarantine** of the form ([The hold of the
+uploads](../architecture/form-submission-flow.md#the-hold-of-the-uploads)). `uploadsRequireQuarantine` makes that
+quarantine mandatory for every form of the platform.
+
+| `uploadsRequireQuarantine` | A form with the option on | A form with the option off |
+|---|---|---|
+| `false`, the default | The form holds its files, and its actions after release receive them. | Every action receives the files. |
+| `true` | The form holds its files, and its actions after release receive them. | No action receives the files. |
+
+With `true`, a form with the option off still accepts a submission. The storage action stores the values with no
+file, and an e-mail or a forward action sends the values with no file. The visitor is not told. The engine logs
+one warning for each such submission that carries an upload, and the warning names the form.
+
+The server applies a change at once. Set `true` only when a module that holds the uploads is deployed, and the
+option is on for every form that takes a file.
+
+A form with the option on needs a module that holds the uploads. Without one, the form refuses each submission
+that carries a file, with [FMDB-018](error-codes.md). The form refuses it the same way in one other case.
+The module `formidable-quarantine` is installed, but the site of the form does not have it, and no other hold
+ranks below it. Enable the module on the site.
+
+## The attachment limit of the e-mail action
+
+The action **Email Form Content** attaches the uploaded files when its option **Attach uploaded files** is on. Its
+setting **Max attachment size (MB)** limits the size of one attached file, and the default is 10 MB. The action
+uses the lower of this setting and `uploadMaxFileSizeBytes`, so the setting cannot raise the server file limit.
+
+The action leaves out a file over that limit, and still sends the e-mail with the other files:
+
+- The body of the e-mail gets one line for each file that the action left out. The line names the file and says
+  that the file was not attached because of its size. The line gives no link to the file.
+- The line is in the language of the submission, in English, French, German or Spanish. Another language gets the
+  English line.
+- The engine logs one warning for each such file. The warning gives the field, the size of the file, the limit
+  in bytes and the path of the action. The warning never gives the content of the file. It reads:
+  `File of field '<field>' left out of the e-mail of <action path>: <size> bytes, over the attachment limit of <limit> bytes.`
+
+## The files of the quarantine module
+
+The module `formidable-quarantine` ships four configuration files of its own. The files exist once that module is
+installed. Jahia copies each file to `karaf/etc/` the first time the module starts, and never overwrites your copy.
+The module reads each file as it stands: a setting that the file does not contain takes its default.
+
+| PID and file (`karaf/etc/<PID>.cfg`) | Settings |
+|---|---|
+| `org.jahia.modules.formidable.quarantine.run` | `periodSeconds`, `backoffInitialSeconds`, `backoffFactor`, `backoffCapSeconds`, `maxAttempts`, `lockLeaseSeconds`, `checkTimeoutSeconds`, `allowInProcessFirst` |
+| `org.jahia.modules.formidable.quarantine.retention` | `retentionDays`, `periodSeconds` |
+| `org.jahia.modules.formidable.quarantine.digest` | `serverUrl`, `maxEntries` |
+| `org.jahia.modules.formidable.quarantine.files` | `fileAccess` |
+
+[The configuration files](quarantine.md#the-configuration-files) of the quarantine page give the default and the
+meaning of each setting.
 
 ## The lists: one file per entry
 

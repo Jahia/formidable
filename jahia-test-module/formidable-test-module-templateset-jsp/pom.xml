@@ -94,6 +94,16 @@
                     <instructions>
                         <Jahia-Module-Type>templatesSet</Jahia-Module-Type>
                         <Jahia-Depends>default</Jahia-Depends>
+                        <!-- The JSPs and the theme tag file use the template and jcr taglibs; jahia-maven-plugin does not map their URIs. -->
+                        <Import-Package>
+                            org.jahia.services.content,
+                            org.jahia.taglibs;version="[8.2,9)",
+                            org.jahia.taglibs.jcr;version="[8.2,9)",
+                            org.jahia.taglibs.jcr.node;version="[8.2,9)",
+                            org.jahia.taglibs.template.include;version="[8.2,9)",
+                            ${jahia.plugin.projectPackageImport},
+                            *
+                        </Import-Package>
                     </instructions>
                 </configuration>
             </plugin>

@@ -7,6 +7,9 @@ import {validateInputs} from './useCustomFormValidation';
 // The hook's effect is not exercised here; React is mocked so the module loads without react-dom.
 vi.mock('react', () => ({useEffect: () => undefined}));
 
+const FILE_INPUT = 'input[type="file"]';
+const FIELD_ERROR = '.fmdb-validation-error';
+
 const formOf = (html: string): HTMLFormElement => {
 	document.body.innerHTML = `<form>${html}</form>`;
 	return document.querySelector('form')!;
@@ -26,7 +29,7 @@ describe('validateInputs and an error another client drew', () => {
 
 		expect(validateInputs(form)).toBe(false);
 
-		expect(form.querySelector('.fmdb-validation-error')!.innerHTML).toBe('See <a href="/policy">the policy</a>');
+		expect(form.querySelector(FIELD_ERROR)!.innerHTML).toBe('See <a href="/policy">the policy</a>');
 		expect(document.activeElement).toBe(input);
 	});
 
@@ -38,7 +41,7 @@ describe('validateInputs and an error another client drew', () => {
 
 		expect(validateInputs(form)).toBe(false);
 
-		expect(form.querySelector('.fmdb-validation-error')!.innerHTML).toBe('Please fill in your email');
+		expect(form.querySelector(FIELD_ERROR)!.innerHTML).toBe('Please fill in your email');
 	});
 
 	it('draws the custom validity text when nothing was drawn yet', () => {
@@ -47,6 +50,57 @@ describe('validateInputs and an error another client drew', () => {
 
 		expect(validateInputs(form)).toBe(false);
 
-		expect(form.querySelector('.fmdb-validation-error')!.textContent).toBe('Not this one');
+		expect(form.querySelector(FIELD_ERROR)!.textContent).toBe('Not this one');
+	});
+});
+
+describe('validateInputs and a file field that kept no file', () => {
+	it('blocks the submission, keeps the field\'s own message and focuses the field', () => {
+		const form = formOf('<div class="fmdb-form-group"><input type="file" name="document"/></div><input name="other" value="x"/>');
+		const input = form.querySelector<HTMLInputElement>(FILE_INPUT)!;
+		const message = 'The file "<b>big</b>.pdf" is too large. The maximum size is 2 MB.';
+		input.setCustomValidity(message);
+		showFieldError(input, message, {live: false});
+
+		expect(validateInputs(form)).toBe(false);
+
+		const error = form.querySelector(FIELD_ERROR)!;
+		expect(error.textContent).toBe(message);
+		expect(error.querySelector('b')).toBeNull();
+		expect(error.getAttribute('role')).toBeNull();
+		expect(input.getAttribute('aria-invalid')).toBe('true');
+		expect(document.activeElement).toBe(input);
+	});
+
+	it('keeps the field\'s own message on a required field, which is empty too', () => {
+		const form = formOf('<div class="fmdb-form-group"><input type="file" name="document" required data-fmdb-msg-value-missing="Please select a file"/></div>');
+		const input = form.querySelector<HTMLInputElement>(FILE_INPUT)!;
+		const message = 'The file "big.pdf" is too large. The maximum size is 2 MB.';
+		input.setCustomValidity(message);
+		showFieldError(input, message, {live: false});
+
+		expect(validateInputs(form)).toBe(false);
+
+		expect(input.validity.valueMissing).toBe(true);
+		expect(form.querySelector(FIELD_ERROR)!.textContent).toBe(message);
+	});
+
+	it('says the field is required once its own message is lifted', () => {
+		const form = formOf('<div class="fmdb-form-group"><input type="file" name="document" required data-fmdb-msg-value-missing="Please select a file"/></div>');
+
+		expect(validateInputs(form)).toBe(false);
+
+		expect(form.querySelector(FIELD_ERROR)!.textContent).toBe('Please select a file');
+	});
+
+	it('lets the submission through once the field lifted its validity', () => {
+		const form = formOf('<div class="fmdb-form-group"><input type="file" name="document"/></div>');
+		const input = form.querySelector<HTMLInputElement>(FILE_INPUT)!;
+		input.setCustomValidity('too large');
+		showFieldError(input, 'too large', {live: false});
+		input.setCustomValidity('');
+
+		expect(validateInputs(form)).toBe(true);
+		expect(form.querySelector(FIELD_ERROR)).toBeNull();
 	});
 });

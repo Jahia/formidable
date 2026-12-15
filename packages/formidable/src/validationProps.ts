@@ -16,7 +16,17 @@ export interface RangeValidationMessageProps extends BaseValidationMessageProps 
 	msgBadInput?: string;
 }
 
-type AnyValidationMessageProps = BaseValidationMessageProps | TextValidationMessageProps | RangeValidationMessageProps;
+/** The messages of a file field's upload limits. Each may hold `{{name}}` and `{{limit}}`, or `{{count}}`. */
+export interface FileValidationMessageProps extends BaseValidationMessageProps {
+	msgFileTooLarge?: string;
+	msgTooManyFiles?: string;
+}
+
+type AnyValidationMessageProps =
+	| BaseValidationMessageProps
+	| TextValidationMessageProps
+	| RangeValidationMessageProps
+	| FileValidationMessageProps;
 
 export const validationDataAttributes = (props: AnyValidationMessageProps): Record<string, string | undefined> => {
 	const attrs: Record<string, string | undefined> = {};
@@ -29,5 +39,7 @@ export const validationDataAttributes = (props: AnyValidationMessageProps): Reco
 	if ('msgRangeOverflow' in props) attrs['data-fmdb-msg-range-overflow'] = (props as RangeValidationMessageProps).msgRangeOverflow || undefined;
 	if ('msgStepMismatch' in props) attrs['data-fmdb-msg-step-mismatch'] = (props as RangeValidationMessageProps).msgStepMismatch || undefined;
 	if ('msgBadInput' in props) attrs['data-fmdb-msg-bad-input'] = (props as RangeValidationMessageProps).msgBadInput || undefined;
+	if ('msgFileTooLarge' in props) attrs['data-fmdb-msg-file-too-large'] = (props as FileValidationMessageProps).msgFileTooLarge || undefined;
+	if ('msgTooManyFiles' in props) attrs['data-fmdb-msg-too-many-files'] = (props as FileValidationMessageProps).msgTooManyFiles || undefined;
 	return attrs;
 };

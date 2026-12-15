@@ -10,10 +10,14 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AllowedTypesTest {
@@ -176,6 +180,85 @@ class AllowedTypesTest {
         String logged = captured.toString(StandardCharsets.UTF_8);
         assertTrue(logged.contains("accepts 'no such thing', which is not a file type"), logged);
         assertTrue(logged.contains("accepts 'application/zip', which the uploads configuration does not allow"), logged);
+    }
+
+    @Test
+    void anUploadNeedsAnExtensionOfTheFieldsTypesWhateverItsContent() {
+        // Verifies the name half of the check: the last extension must be one of the field's types, compared without
+        // case; a wildcard allows the type of the last extension; a name with no extension stands for nothing.
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 0x0D, 'I', 'H', 'D', 'R'};
+
+        assertEquals(AllowedTypes.Verdict.accepted("image/png"), AllowedTypes.checkUpload(png, "photo.PNG", Set.of("image/png")));
+        assertEquals(AllowedTypes.Verdict.accepted("image/png"), AllowedTypes.checkUpload(png, "photo.png", Set.of("image/*")));
+        assertEquals(AllowedTypes.Refusal.EXTENSION, AllowedTypes.checkUpload(png, "photo.bin", Set.of("image/*")).refusal());
+        assertEquals(AllowedTypes.Refusal.EXTENSION, AllowedTypes.checkUpload(png, "photo", Set.of("image/png")).refusal());
+        assertEquals(AllowedTypes.Refusal.EXTENSION, AllowedTypes.checkUpload(png, "photo.png.", Set.of("image/png")).refusal());
+        assertEquals(AllowedTypes.Refusal.NO_TYPE, AllowedTypes.checkUpload(png, "photo.png", Set.of()).refusal());
+        assertEquals(Set.of("image/png"), AllowedTypes.kindsOfName("archive.tar.PNG", Set.of("image/png", "application/pdf")));
+    }
+
+    @Test
+    void theFamilyRuleHoldsForEveryKindOfTheRegistry() throws Exception {
+        // Verifies what the configuration guide states: plain text passes as any text type its extension names, and a
+        // plain zip as an OpenDocument file.
+        byte[] text = "hello".getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream zipped = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(zipped)) {
+            zip.putNextEntry(new ZipEntry("a.txt"));
+            zip.write(text);
+            zip.closeEntry();
+        }
+        String odt = "application/vnd.oasis.opendocument.text";
+
+        assertEquals(AllowedTypes.Verdict.accepted("text/html"), AllowedTypes.checkUpload(text, "page.html", Set.of("text/html")));
+        assertEquals(AllowedTypes.Verdict.accepted(odt), AllowedTypes.checkUpload(zipped.toByteArray(), "report.odt", Set.of(odt)));
+    }
+
+    @Test
+    void aVerdictIsEitherATypeOrARefusal() {
+        assertThrows(IllegalArgumentException.class, () -> new AllowedTypes.Verdict(null, null));
+        assertThrows(IllegalArgumentException.class, () -> new AllowedTypes.Verdict("text/plain", AllowedTypes.Refusal.CONTENT));
+    }
+
+    @Test
+    void anyFileStillLetsEveryUploadThrough() {
+        // Verifies */* is untouched by the check: any content under any name, stored as Tika reads it with the name.
+        byte[] random = new byte[512];
+        new Random(7).nextBytes(random);
+
+        assertEquals(AllowedTypes.Verdict.accepted("application/x-dosexec"),
+                AllowedTypes.checkUpload(random, "tool.exe", Set.of("*/*")));
+    }
+
+    @Test
+    void onlyATypeWithNeitherSignatureNorFamilyFallsBackOnItsExtension() {
+        // Verifies the list of types whose extension alone decides: none of the default list. Plain text has Tika's
+        // text detector, CSV, Markdown and JSON have plain text for family, docx the OOXML container, webm Matroska,
+        // ogv Ogg. A type Tika knows by its extensions only, such as OneNote, takes any content.
+        for (String type : List.of("text/plain", "text/csv", "text/markdown", "application/json", "application/pdf",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "video/webm", "video/ogg")) {
+            assertFalse(AllowedTypes.hasNoSignature(type), type);
+        }
+        assertTrue(AllowedTypes.hasNoSignature("application/onenote"));
+        byte[] random = new byte[512];
+        new Random(7).nextBytes(random);
+        assertEquals(AllowedTypes.Verdict.accepted("application/onenote"),
+                AllowedTypes.checkUpload(random, "notes.onetmp", Set.of("application/onenote")));
+        assertEquals(AllowedTypes.Refusal.UNKNOWN_CONTENT,
+                AllowedTypes.checkUpload(random, "notes.txt", Set.of("text/plain")).refusal());
+    }
+
+    @Test
+    void aContentTheFieldDoesNotAcceptIsRefusedWhateverItsName() {
+        // Verifies the content half: Tika reads the content with no name as a hint, so text named .pdf, or an HTML page
+        // named .txt, is refused; a PDF named .txt passes a field that takes both, stored as what it is.
+        byte[] html = "<!DOCTYPE html><html><body>hi</body></html>".getBytes(StandardCharsets.UTF_8);
+        byte[] pdf = "%PDF-1.4\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
+
+        assertEquals(AllowedTypes.Refusal.CONTENT, AllowedTypes.checkUpload(html, "page.txt", Set.of("text/plain")).refusal());
+        assertEquals(AllowedTypes.Refusal.CONTENT, AllowedTypes.checkUpload(html, "page.pdf", Set.of("application/pdf")).refusal());
+        assertEquals(AllowedTypes.Verdict.accepted("application/pdf"),
+                AllowedTypes.checkUpload(pdf, "notes.txt", Set.of("text/plain", "application/pdf")));
     }
 
     @Test
