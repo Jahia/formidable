@@ -1,7 +1,7 @@
 import { jahiaComponent, Render } from "@jahia/javascript-modules-library";
 
 /**
- * Page Builder view of a form opened from its content folder. jContent renders such a form through
+ * Page Builder view of a form opened from the Forms of the Formidable accordion. jContent renders such a form through
  * the generic content template of the default module, an otherwise empty page, where the form would
  * span the whole frame. This view puts the form in a readable column and includes the default view
  * inline. The inclusion is what keeps the Page Builder to the one box the platform already draws

@@ -212,7 +212,7 @@ yarn format
 - Test suites: `tests/cypress/e2e/{fields,validation,security,actions,integrity,logics}/`
 - Page objects: `tests/cypress/page-object/` (Form.ts, Fieldset.ts, per-element wrappers in `elements/`)
 - Typed JCR node factories per element type: `tests/cypress/support/fixtures/` (`tests/cypress/fixtures/` holds raw files, groovy scripts and XML imports)
-- Tests create JCR content via `addNode()`, navigate into the jContent preview iframe, assert against `fmdb-` CSS selectors
+- Tests create JCR content via `addNode()`, open the live page with `visitLiveForm` or the active frame of the Page Builder, assert against `fmdb-` CSS selectors
 - Disabled specs use `.cy.ts.disabled` extension
 - Scenario documents: `tests/scenarios/` (coverage summaries + regression scenarios)
 

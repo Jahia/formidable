@@ -27,7 +27,7 @@ test — CI never runs it). The forms sit in the forms folder
 `/sites/FormidableSite4Tests/formidable/forms` (Forms, in the Formidable accordion of jContent),
 each on a page of its own under `/sites/FormidableSite4Tests/home` (`<form name>-page.html`), and
 every one of them comes in two looks, told apart by the prefix of its name and title. The nodes are created in title
-order (CSS before Plain, Complete form first), which is the order jContent shows them in:
+order (CSS before Plain, Complete form first), and jContent sorts the Forms list by last modification. The two looks:
 
 | Look | Prefix | What it shows |
 |---|---|---|
@@ -86,8 +86,8 @@ deployed on the target instance.
 
 `yarn playground:maintenance` adds a form with no repository-writing
 action (`maintenance-free`, the contrast case for the read-only maintenance mode) to the
-same folder, which it creates and publishes if the main script has not run yet. Only the
-folder is its own: it needs a site `yarn playground` has already built, and its form renders
+same folder, which the import of `formidable-engine` puts on the site. It needs a site
+`yarn playground` has already built, and its form renders
 live once that script has published the site's home in the page language.
 
 ### With the Forms import

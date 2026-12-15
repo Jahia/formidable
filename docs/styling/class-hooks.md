@@ -38,7 +38,7 @@ client, under the same names. Where each one sits in the rendered tree is drawn 
 | `fmdb-spinner` | The submission overlay |
 | `fmdb-form-fields` | The field list — in edit mode only, where the authoring spacing below pads it |
 | `fmdb-form-reference-empty` | A form reference with no form selected — in edit mode only |
-| `fmdb-visual-edit` | The column around a form in the Page Builder frame of a form opened from its content folder (see [below](#the-page-builder-frame-of-a-standalone-form)); the form inside keeps its edit-mode hooks |
+| `fmdb-visual-edit` | The column around a form in the Page Builder frame of a form opened from the Forms of the Formidable accordion (see [below](#the-page-builder-frame-of-a-standalone-form)); the form inside keeps its edit-mode hooks |
 
 Every element wrapper also exposes `data-fmdb-node-name`, `data-fmdb-node-id` and
 `data-fmdb-node-type`, for rules that target one field by name:
@@ -98,7 +98,7 @@ form. The spacing that comes with it is set by variables, in
 
 ### The Page Builder frame of a standalone form
 
-A form opened in the Page Builder from its content folder has no page of its own: jContent renders
+A form opened in the Page Builder from the Forms of the Formidable accordion has no page of its own: jContent renders
 it as the main resource of the content template of the `default` module, an otherwise empty page.
 In that frame the form's `hidden.visualEdit` view wraps the form in `div.fmdb-visual-edit`, a
 centred column, and includes the form's default view in it, so the form inside carries
@@ -108,7 +108,7 @@ form, so the frame adds no title. The width and the spacing of the column are
 
 The column needs three things:
 
-- a jContent that opens a form from its content folder in the Page Builder: 3.9.1 or later
+- a jContent that opens a form from the Forms of the Formidable accordion in the Page Builder: 3.9.1 or later
   ([Jahia/jcontent#2766](https://github.com/Jahia/jcontent/pull/2766));
 - default 8.11.0 or later, which picks the `hidden.visualEdit` view in the edit frame
   ([Jahia/default#164](https://github.com/Jahia/default/pull/164)). With an older default the frame

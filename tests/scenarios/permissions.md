@@ -11,9 +11,12 @@ Reference: `.harness/spec-formidable-permissions.md`
 All tests share this baseline:
 
 1. Create a user `test-reader` and add them to the `users` group (standard site reader)
-2. Create a form with at least one field, publish it
-3. Submit the form so `formResults` and at least one submission exist in live
-4. Do NOT assign `fmdb-results-reader` to `test-reader` on the form
+2. Grant `test-reader` the `editor` role on the site: the role opens jContent and holds
+   `formidableResultsAccess`, which shows Results in the Formidable accordion. It grants nothing
+   on stored results
+3. Create a form with at least one field, publish it
+4. Submit the form so `formResults` and at least one submission exist in live
+5. Do NOT assign `fmdb-results-reader` to `test-reader` on the form
 
 ---
 

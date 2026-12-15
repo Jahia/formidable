@@ -188,7 +188,7 @@ const LIST_TITLES = {
 };
 
 /**
- * Creates and publishes one form in the playground folder, in the given look, with its page under
+ * Creates and publishes one form in the forms folder of the site, in the given look, with its page under
  * home — both titled in both site languages (the actions get localized default titles at creation,
  * so an en-only publication would leave their fr translation unpublished). formProperties adds what
  * a given form wants on top (the buttons it shows, for one), and actions what it runs after the save.

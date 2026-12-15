@@ -10,8 +10,8 @@ open points are listed at the end.
 ## Goal and iterations
 
 A site that collected submissions with Jahia Forms moves to Formidable without losing them. The import
-reads the export of the site's `formFactory` node, recreates each Forms form as a Formidable form in a
-content folder of the site, and writes the submissions of that form as the results of the new form. The
+reads the export of the site's `formFactory` node, recreates each Forms form as a Formidable form in the
+forms folder of the site (`formidable/forms`), and writes the submissions of that form as the results of the new form. The
 work ships in two iterations.
 
 ```mermaid
