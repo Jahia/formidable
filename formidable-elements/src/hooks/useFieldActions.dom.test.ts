@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import '~/utils/testSupport/cssEscape';
+import {anchorFieldMessages} from '~/utils/fieldActionMessages';
 import {showFieldError} from '~/utils/validationUtils';
 import {useCustomFormValidation} from './useCustomFormValidation';
 import {useFieldActions} from './useFieldActions';
@@ -540,6 +541,36 @@ describe('useFieldActions', () => {
 		expect(input.validity.valid).toBe(true);
 		expect(form.querySelector('.fmdb-validation-error')).toBeNull();
 		expect(form.querySelector('.fmdb-validation-warning')!.textContent).toBe('careful');
+	});
+
+	it('lifts what a form action anchored on a field that has no field action, as the visitor types or resets', () => {
+		// Such a field has the node wrapper only, without the field-action marker.
+		const plainField = (name: string) => `
+			<div data-fmdb-node-name="${name}">
+				<div class="fmdb-form-group"><input type="text" name="${name}"/></div>
+			</div>`;
+		const {form, setRefusedControls} = formWith(plainField('vatNumber') + plainField('company'));
+		const [vatNumber, company] = Array.from(form.querySelectorAll('input'));
+		anchorFieldMessages(form, [
+			{level: 'error', html: 'This VAT number is not valid', field: 'vatNumber'},
+			{level: 'error', html: 'Unknown company', field: 'company'},
+		]);
+		expect(lastRefused(setRefusedControls)).toEqual(['vatNumber', 'company']);
+
+		vatNumber.value = 'FR123';
+		vatNumber.dispatchEvent(bubbling('input'));
+
+		expect(vatNumber.validity.valid).toBe(true);
+		expect(wrapperOf(form, 'vatNumber').querySelector('.fmdb-validation-error')).toBeNull();
+		expect(lastRefused(setRefusedControls)).toEqual(['company']);
+		expect(wrapperOf(form, 'company').querySelector('.fmdb-validation-error')).not.toBeNull();
+
+		form.dispatchEvent(bubbling('reset'));
+
+		expect(company.validity.valid).toBe(true);
+		expect(wrapperOf(form, 'company').querySelector('.fmdb-validation-error')).toBeNull();
+		expect(company.classList.contains('fmdb-invalid')).toBe(false);
+		expect(lastRefused(setRefusedControls)).toEqual([]);
 	});
 
 	it('keeps a constraint error while typing: only its own validity is lifted', () => {

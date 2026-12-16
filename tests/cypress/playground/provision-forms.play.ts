@@ -38,6 +38,10 @@
  *   - redirect    one field and two redirect actions after the save: the first sends the visitor to the
  *                 site's home page instead of the submission message, the second, to an external address, is
  *                 the one the actions zone warns about, since only the first usable redirect is followed
+ *   - refusal-text    a username, and the samples' refusing action before the save: every submission is
+ *                     refused with a text above the form only
+ *   - refusal-fields  a VAT number and a phone, and the same action: a number that does not start with FR is
+ *                     refused with the text and messages under the two fields, and an FR number goes through
  * And one page per look holding two forms, <look>-two-forms-page: the simple form (referenced)
  * next to the newsletter one — the case a page with one form never shows (two results sets,
  * two mappings, one tracking script).
@@ -102,6 +106,7 @@ import {
 	getPasswordPolicyFieldActionNode,
 	getRadioNode,
 	getRedirectActionNode,
+	getRefusingActionNode,
 	getSelectNode,
 	getSensitiveConsumerActionNode,
 	getSourcedChoiceFieldNode,
@@ -193,10 +198,11 @@ const LIST_TITLES = {
  * Creates and publishes one form in the playground folder, in the given look, with its page under
  * home — both titled in both site languages (the actions get localized default titles at creation,
  * so an en-only publication would leave their fr translation unpublished). formProperties adds what
- * a given form wants on top (the buttons it shows, for one), and actions what it runs after the save.
+ * a given form wants on top (the buttons it shows, for one), actions what it runs after the save, and
+ * actionsBeforeSave what it runs before it, such as an action that may refuse the submission.
  */
 const provisionForm = (look: Look, base: string, title: string, frTitle: string, fields: JahiaNode[], formProperties: NodeProperty[] = [],
-	actions: JahiaNode[] = []) =>
+	actions: JahiaNode[] = [], actionsBeforeSave: JahiaNode[] = []) =>
 	createPublishedLiveFormPage(
 		nameOf(look, base),
 		titleOf(look, title),
@@ -205,13 +211,20 @@ const provisionForm = (look: Look, base: string, title: string, frTitle: string,
 		undefined,
 		{
 			parentPath: PLAYGROUND_FORMS_PATH,
-			actions: [saveToJcrAction(), ...actions],
+			actions: [...actionsBeforeSave, saveToJcrAction(), ...actions],
 			...LIST_TITLES,
 			properties: [{name: 'jcr:title', value: frTitleOf(look, frTitle), language: 'fr'}, ...cssOf(look), ...formProperties],
 			pageProperties: [{name: 'jcr:title', value: frTitleOf(look, frTitle), language: 'fr'}],
 			publishLanguages: ['en', 'fr']
 		}
 	);
+
+/** A form that runs the samples' refusing action before the save, so that a refused attempt leaves no result. */
+const provisionRefusalForm = (look: Look, base: string, title: string, frTitle: string, fields: JahiaNode[]) => {
+	const refusing = withFrench(getRefusingActionNode(), [{name: 'jcr:title', value: 'Refuser la soumission'}]);
+	provisionForm(look, base, title, frTitle, fields, [], [], [refusing])
+		.then(({livePath}) => cy.log(`${look.label} ${title}: /en/sites/${FORMIDABLE_TEST_SITE.key}/${livePath}`));
+};
 
 // Adds French values on top of the fixture's English ones. Touching the French
 // locale of a choice field makes its French options mandatory (i18n property):
@@ -960,6 +973,30 @@ describe('Playground - provision manual-testing forms', () => {
 					provisionForm(look, 'redirect', title, frTitle, [fullNameField()], [], redirects)
 						.then(({livePath}) => cy.log(`${look.label} redirect form: /en/sites/${FORMIDABLE_TEST_SITE.key}/${livePath}`));
 				});
+			}
+		},
+		{
+			title: 'Refused sign-in',
+			frTitle: 'Connexion refusée',
+			provision: (look, {title, frTitle}) => {
+				// The samples' refusing action on a form without a VAT number field: every submission is refused with a
+				// text above the form only (429), as a sign-in that names no field.
+				provisionRefusalForm(look, 'refusal-text', title, frTitle, [
+					withFrench(getInputTextNode({name: 'username', title: 'Username'}), [{name: 'jcr:title', value: 'Nom d\'utilisateur'}])
+				]);
+			}
+		},
+		{
+			title: 'Refused submission',
+			frTitle: 'Soumission refusée',
+			provision: (look, {title, frTitle}) => {
+				// The samples' refusing action on a form with a VAT number: one that does not start with FR, an empty one
+				// included, is refused with the text above the form, an error under the VAT number and a warning under the
+				// phone (422); an FR number goes through.
+				provisionRefusalForm(look, 'refusal-fields', title, frTitle, [
+					withFrench(getInputTextNode({name: 'vatNumber', title: 'VAT number'}), [{name: 'jcr:title', value: 'Numéro de TVA'}]),
+					withFrench(getInputTextNode({name: 'phone', title: 'Phone'}), [{name: 'jcr:title', value: 'Téléphone'}])
+				]);
 			}
 		},
 		{

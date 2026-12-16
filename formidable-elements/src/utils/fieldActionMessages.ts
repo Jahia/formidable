@@ -149,8 +149,9 @@ export const showFieldMessages = (controls: FieldControls, messages: FieldMessag
 /**
  * Anchors the messages of a refused submission on their fields, as the pre-check anchors its own.
  * Returns the anchor of the first field that got an error — for the focus — or null when no message
- * found its field in the form, in which case the caller falls back on the form's own error message: a
- * refusal the visitor cannot see is worse than a generic one.
+ * found its field in the form, in which case the caller shows a message above the form: a form action's
+ * own text (FMDB-018), or else the form's error message — a refusal the visitor cannot see is worse
+ * than a generic one.
  */
 export const anchorFieldMessages = (form: HTMLFormElement, messages: FieldMessage[]): FormControl | null => {
 	const byField = new Map<string, FieldMessage[]>();

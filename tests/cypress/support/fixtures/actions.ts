@@ -67,6 +67,17 @@ export function getSensitiveNonConsumerActionNode(name: string = 'sensitiveNonCo
 	return {name, primaryNodeType: 'fmdbsample:sensitiveNonConsumerAction', properties: []};
 }
 
+/**
+ * The test module's contextual action that refuses and tells the visitor why (fmdbsample:refusingAction,
+ * formidable-test-module-samples-java), its texts read through core's Messages in the submission's locale. On a form
+ * without a `vatNumber` field it refuses at 429 with the text above the form only; on a form with one it accepts a
+ * value starting with `FR` and refuses any other at 422, with an error under `vatNumber`, a warning under `phone` and
+ * an error under `ghost`, a field no form declares.
+ */
+export function getRefusingActionNode(name: string = 'refusing'): JahiaNode {
+	return {name, primaryNodeType: 'fmdbsample:refusingAction', properties: []};
+}
+
 /** The response headers of the two sample actions, lower-cased as Cypress exposes them. Counts, yes or no, and names only. */
 export const SENSITIVE_CONSUMER_HEADERS = {
 	sensitiveFields: 'x-fmdb-sample-sensitive-fields',

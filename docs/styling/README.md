@@ -52,6 +52,7 @@ div.fmdb-spinner                                        while a submission is in
 div.fmdb-message.fmdb-message-{success|error|maintenance}
 │                                                       after a submission (client) or under read-only maintenance (server)
 └─ div.fmdb-message-content
+   ├─ span.fmdb-message-code                            the code before a form action's refusal text (FMDB-018)
    ├─ small.fmdb-message-details.fmdb-message-error-details   error code and actions' progress, under an error
    └─ button.fmdb-btn.fmdb-btn-secondary.fmdb-new-form-btn
 form.fmdb-form [data-fmdb-edit-mode="true"]             the form; a div [data-fmdb-cm-view="true"] in inspection previews;
@@ -92,7 +93,7 @@ form.fmdb-form [data-fmdb-edit-mode="true"]             the form; a div [data-fm
 │  │        │  ┆ the extended inputs: their own fmdbext-* structure inside the group
 │  │        ├─ div.fmdb-form-help
 │  │        ├─ div.fmdb-validation-error                injected by the client under an invalid control
-│  │        └─ div.fmdb-validation-warning              injected by the client under a field a field action warns about
+│  │        └─ div.fmdb-validation-warning              injected by the client under a field that a field action or a form action's refusal warns about
 │  │     └─ aside.fmdb-authoring-actions.fmdb-authoring-field-actions   edit mode only: the field actions zone, inside the field's wrapper
 │  └─ div [data-fmdb-node-*] …                          an element placed directly in the form: same wrapper, no fmdb-form-element
 ├─ div.fmdb-authoring-hidden-field.fmdb-authoring-sign-in   edit mode only: a form for signed-in visitors only

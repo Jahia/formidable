@@ -41,6 +41,8 @@ order (CSS before Plain, Complete form first), which is the order jContent's tre
 | `steps` | Three-step form with navigation, a fieldset inside step 2 and conditional logic driven by the delivery method |
 | `complete` | Every built-in field type, in three blocks: the visitor profile fields first (mapped and prefilled when jExperience is there), the other field types, and the choice fields completing the options matrix below; plus an optional `password` (`fmdbext:password`), see below |
 | `languages` | Choice field whose French labels are only half translated, to try the site's *Replace untranslated content with the default language content* setting both ways |
+| `refusal-text` | A username, with the refusing action of formidable-test-module-samples-java before the save ([A refusal that tells the visitor why](../docs/architecture/form-submission-flow.md#a-refusal-that-tells-the-visitor-why)): every submission is refused with a text above the form only (429), as a sign-in that names no field |
+| `refusal-fields` | A VAT number and a phone, with the same action. An empty number or `BE0123456789`: the text above the form, an error under the VAT number and a warning under the phone (422). `FR40303265045`: the submission goes through. A refused attempt leaves no result. Each 422 logs a WARN about a field `ghost`: expected, since the sample also names a field the form does not have, to show that the engine drops it. |
 | `<look>-two-forms-page` | A page holding the simple form (referenced) next to the newsletter one: two results sets, two mappings, one tracking script |
 
 The complete form covers every options mode of a choice field, single and multiple:

@@ -216,6 +216,10 @@ yarn format
 - Tests create JCR content via `addNode()`, navigate into the jContent preview iframe, assert against `fmdb-` CSS selectors
 - Disabled specs use `.cy.ts.disabled` extension
 - Scenario documents: `tests/scenarios/` (coverage summaries + regression scenarios)
+- **A feature a visitor or an author can try lands in the playground too**, in the same pull request: a form, a field
+  or an action in `tests/cypress/playground/provision-forms.play.ts` (both looks come from the same entry), and its row
+  in the playground table of `tests/README.md`, with the values to type. A Cypress spec proves the feature; the
+  playground is where a reviewer or QA tries it by hand.
 
 ## Skill Map
 

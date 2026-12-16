@@ -571,3 +571,110 @@ describe('useFormSubmission: what an action answers', () => {
 		expect(assign).not.toHaveBeenCalled();
 	});
 });
+
+describe('useFormSubmission: a form action that refuses and says why', () => {
+	const FIELDS = '<div class="fmdb-form-group"><input name="vat" value="FR00"/></div>'
+		+ '<div class="fmdb-form-group"><input name="phone" value="0600"/></div>'
+		+ '<div class="fmdb-form-group"><input type="password" name="password" value="typed"/></div>';
+	const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+	const refusal = (userMessage: string | undefined, messages: object[] = []) =>
+		JSON.stringify({success: false, errorCode: 'FMDB-018', userMessage, messages, actionsCompleted: 1, actionsTotal: 2});
+
+	beforeEach(() => {
+		vi.useRealTimers();
+		vi.stubGlobal('XMLHttpRequest', FakeXhr);
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		requests.length = 0;
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+		document.body.replaceChildren();
+	});
+
+	it('shows the action\'s text after the code, with no label and no progress, and keeps the form for the next attempt', async () => {
+		const {form, done, setMessage, setMessageType, onRefused} = submitForm(FIELDS);
+		await settled();
+		requests[0].answer(429, refusal('Too many attempts &amp; more.'));
+		await done;
+
+		expect(setMessage).toHaveBeenLastCalledWith('<span class="fmdb-message-code">FMDB-018</span>: Too many attempts &amp; more.');
+		expect(setMessageType).toHaveBeenLastCalledWith('error');
+		expect(onRefused).not.toHaveBeenCalled();
+		expect(form.querySelector('.fmdb-validation-error')).toBeNull();
+		expect(form.querySelector<HTMLInputElement>('input[name="password"]')!.value).toBe('');
+		expect(form.querySelector<HTMLInputElement>('input[name="vat"]')!.value).toBe('FR00');
+	});
+
+	it('anchors the field messages and still shows the text above the form', async () => {
+		const {form, done, setMessage, onRefused} = submitForm(FIELDS);
+		await settled();
+		requests[0].answer(422, refusal('Check the fields below.', [
+			{level: 'error', field: 'vat', html: 'Invalid VAT number'},
+			{level: 'warning', field: 'phone', html: 'Use the international format'},
+		]));
+		await done;
+
+		const vat = form.querySelector<HTMLInputElement>('input[name="vat"]')!;
+		const phone = form.querySelector<HTMLInputElement>('input[name="phone"]')!;
+		expect(vat.validity.customError).toBe(true);
+		expect(onRefused).toHaveBeenCalledExactlyOnceWith(vat);
+		// a warning advises and blocks nothing
+		expect(phone.validity.customError).toBe(false);
+		expect(form.querySelector('.fmdb-validation-warning')!.textContent).toBe('Use the international format');
+		expect(setMessage).toHaveBeenLastCalledWith('<span class="fmdb-message-code">FMDB-018</span>: Check the fields below.');
+	});
+
+	it('shows the text above the form when a field message finds no field', async () => {
+		const {form, done, setMessage, onRefused} = submitForm(FIELDS);
+		await settled();
+		requests[0].answer(422, refusal('Check your details.', [{level: 'error', field: 'company', html: 'Unknown'}]));
+		await done;
+
+		expect(onRefused).not.toHaveBeenCalled();
+		expect(form.querySelector('.fmdb-validation-error')).toBeNull();
+		expect(setMessage).toHaveBeenLastCalledWith('<span class="fmdb-message-code">FMDB-018</span>: Check your details.');
+	});
+
+	it('lifts the field messages of a refusal when the next attempt leaves, so a warning never outlives its answer', async () => {
+		const {handleSubmit} = hookOn(FIELDS);
+		const form = document.querySelector('form')!;
+		const first = handleSubmit(eventOn(form));
+		await settled();
+		requests[0].answer(422, refusal('Check the fields below.', [{level: 'warning', field: 'phone', html: 'Use the international format'}]));
+		await first;
+		expect(form.querySelector('.fmdb-validation-warning')).not.toBeNull();
+
+		const second = handleSubmit(eventOn(form));
+		await settled();
+		expect(form.querySelector('.fmdb-validation-warning')).toBeNull();
+		requests[1].answer(422, refusal('Check your details.', [{level: 'warning', field: 'vat', html: 'Check the country prefix'}]));
+		await second;
+
+		expect(form.querySelectorAll('.fmdb-validation-warning')).toHaveLength(1);
+		expect(form.querySelector('.fmdb-validation-warning')!.textContent).toBe('Check the country prefix');
+	});
+
+	it('falls back on the form\'s own error message when the refusal carries no text', async () => {
+		const {done, setMessage} = submitForm(FIELDS);
+		await settled();
+		requests[0].answer(422, refusal(undefined));
+		await done;
+
+		const shown = setMessage.mock.calls.at(-1)?.[0] as string;
+		expect(shown).toContain('An error occurred while submitting the form.');
+		expect(shown).toContain('Code: FMDB-018');
+	});
+
+	it('keeps the generic message and its code for an opaque failure', async () => {
+		const {done, setMessage} = submitForm(FIELDS);
+		await settled();
+		requests[0].answer(422, JSON.stringify({success: false, errorCode: 'FMDB-008', userMessage: 'ignored'}));
+		await done;
+
+		const shown = setMessage.mock.calls.at(-1)?.[0] as string;
+		expect(shown).toContain('Code: FMDB-008');
+		expect(shown).not.toContain('ignored');
+	});
+});
