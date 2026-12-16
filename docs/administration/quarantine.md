@@ -66,8 +66,9 @@ check that applies to a file, and the result of the list decides the submission:
 - The list is empty: every held submission of the form goes to review with the reason `NO_CHECK`.
 - The list names a check type that no deployed module serves: the submission goes to review with the reason
   `QUALIFIER_MISSING`. The run never skips a check.
-- An in-process check comes before a remote check for a file: the submission goes to review with the reason
-  `IN_PROCESS_FIRST`. The setting `allowInProcessFirst=true` lifts this refusal.
+- An in-process check would read a file before a remote check passed it: the submission goes to review with the
+  reason `IN_PROCESS_FIRST`. This is true when the in-process check comes before a remote check, and also when no
+  remote check applies to the file. The setting `allowInProcessFirst=true` lifts this refusal.
 
 [The reasons of a review](#the-reasons-of-a-review) lists every reason that sends a submission to review.
 
@@ -104,8 +105,15 @@ common settings:
 - `onUnavailable`: `retry`, the default, tries the check again until `maxAttempts`. `reject` rejects the submission.
 
 An in-process check reads the bytes inside the server, and a remote check sends the bytes to another service. By
-default, the run refuses a list in which an in-process check comes before a remote check. The submission then goes
-to review with the reason `IN_PROCESS_FIRST`. The setting `allowInProcessFirst=true` lifts this refusal.
+default, the run refuses an in-process check that would read a file before a remote check passed it. The run reads
+only the checks that apply to the file, and a check that reads the metadata alone does not count. So the run refuses
+two cases:
+
+- An in-process check comes before the first remote check that applies to the file.
+- An in-process check applies to the file, and no remote check applies to it.
+
+The submission then goes to review with the reason `IN_PROCESS_FIRST`. The setting `allowInProcessFirst=true` lifts
+this refusal.
 
 #### Rules for the developer of a check
 
@@ -178,7 +186,7 @@ its default.
 | | `maxAttempts` | `10` | The number of attempts after which the submission goes to review with the reason `ATTEMPTS_EXHAUSTED`. |
 | | `lockLeaseSeconds` | `600` | How long the lock of the run of a site stays taken after a server stopped without a release. |
 | | `checkTimeoutSeconds` | `120` | How long the run waits for one call of a check. A longer call is a retryable failure, `check.timeout`. At most half of `lockLeaseSeconds`. |
-| | `allowInProcessFirst` | `false` | `true` lets a check that reads the bytes inside the server come before a remote check. |
+| | `allowInProcessFirst` | `false` | `true` lets an in-process check read a file that no remote check passed first. The check can then come before a remote check, or apply to a file with no remote check. |
 | `org.jahia.modules.formidable.quarantine.retention` | `retentionDays` | `30` | The number of days that the module keeps a completed or rejected submission after its last change. |
 | | `periodSeconds` | `86400` | The period of the scheduled purge, in seconds. `0` turns the scheduled purge off. |
 | `org.jahia.modules.formidable.quarantine.digest` | `serverUrl` | empty | The scheme, the host and the port of the link in the [review digest](#the-review-digest). |
@@ -376,7 +384,7 @@ the [review digest](#the-review-digest) show this code.
 | `NO_CHECK` | The **Quarantine checks** list of the form is empty. |
 | `NO_FILE` | The held submission holds no file. |
 | `QUALIFIER_MISSING` | The list names a check type that no deployed module serves. The list does not run. |
-| `IN_PROCESS_FIRST` | An in-process check comes before a remote check for a file, and `allowInProcessFirst` is `false`. The list does not run. |
+| `IN_PROCESS_FIRST` | An in-process check would read a file before a remote check passed it. The check comes before the first remote check that applies to the file, or no remote check applies to the file. `allowInProcessFirst` is `false`, and the list does not run. |
 | `FILE_WITHHELD` | No check of the list applies to a file. |
 | `INCONCLUSIVE` | A check answered **Inconclusive**, and its setting `onInconclusive` is `review`. With `reject`, the module rejects the submission. |
 | `UNAVAILABLE` | A check answered a failure that the run may not retry, and its setting `onUnavailable` is `retry`. With `reject`, the module rejects the submission. |
