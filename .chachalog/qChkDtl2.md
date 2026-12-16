@@ -4,4 +4,4 @@ formidable: minor
 ---
 
 Added the text a quarantine check gives with its verdict to the submission detail of the manager screen.
-Before, the module dropped it. The text shows as plain text, cut to 500 characters, and outcomes recorded earlier have none.
+Check authors: from check API 1.1.0 this text is stored, shown to every manager of the site and kept after release, so put only the check's own result in it, never a submitted value or file name.

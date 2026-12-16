@@ -18,6 +18,10 @@ class OutcomeCodecTest {
 
     private static final String SHA256 = "f7c11b5f5115eb9d0f4f8619af8870daf212b37948739f8534e4088a078e7ffd";
     private static final Instant AT = Instant.parse("2026-12-16T10:00:00Z");
+    private static final String BELL = Character.toString(0x07);
+    private static final String RIGHT_TO_LEFT_OVERRIDE = Character.toString(0x202E);
+    private static final String LEFT_TO_RIGHT_ISOLATE = Character.toString(0x2066);
+    private static final String GRINNING_FACE = Character.toString(0x1F600);
 
     private static OutcomeRecord encode(Outcome outcome) {
         return OutcomeCodec.encode("item0", "remoteCheck", SHA256, new RecordedOutcome(outcome, null, 0), AT);
@@ -56,15 +60,14 @@ class OutcomeCodecTest {
                 encode(Outcome.fail("scan.malware", longer)).detail());
 
         // a character outside the BMP across the cap is dropped whole, so the text stays valid
-        String emoji = "😀";
-        String across = "a".repeat(OutcomeRecord.DETAIL_MAX_LENGTH - 1) + emoji;
+        String across = "a".repeat(OutcomeRecord.DETAIL_MAX_LENGTH - 1) + GRINNING_FACE;
         assertEquals("a".repeat(OutcomeRecord.DETAIL_MAX_LENGTH - 1),
                 encode(Outcome.fail("scan.malware", across)).detail());
     }
 
     @Test
     void controlAndBidiCharactersBecomeOneSpace() {
-        assertEquals("malware family X found",
-                encode(Outcome.fail("scan.malware", "malware\r\n family‮ X\u0007⁦found\n")).detail());
+        String detail = "malware\r\n family" + RIGHT_TO_LEFT_OVERRIDE + " X" + BELL + LEFT_TO_RIGHT_ISOLATE + "found\n";
+        assertEquals("malware family X found", encode(Outcome.fail("scan.malware", detail)).detail());
     }
 }

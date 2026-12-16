@@ -90,11 +90,13 @@ A check module provides both, and nothing else:
   submission, to say why a check has no outcome. The file it passes has its bytes closed, as in the run, and its
   bytes may be gone. A failure of `appliesTo` there changes nothing but the status that the detail shows.
 - A check gives one of three answers:
-  - a verdict, `PASS`, `FAIL` or `INCONCLUSIVE`, with a reason code and an optional short text, its `detail`. The
-    run stores the detail with the last outcome of the check, and the manager screen shows it as plain text. The
-    store keeps at most 500 characters (`OutcomeRecord.detailOf`), with each run of white space, control or bidi
-    characters made one space, and keeps no blank detail. The detail stays as long as the held submission, after its
-    release too, so it holds the check's own result only, never a submitted value or a part of the file;
+  - a verdict, `PASS`, `FAIL` or `INCONCLUSIVE`, with a reason code and an optional short text, its `detail`. From
+    version 1.1.0 of the check API, the run stores the detail with the last outcome of the check, and the manager
+    screen shows it as plain text to every manager of the site. The store keeps at most 500 characters
+    (`OutcomeRecord.detailOf`), with each run of white space, control or bidi characters made one space, and keeps
+    no blank detail. The detail stays after the release, until the retention purges the held submission. So a check
+    puts its own result only in it, such as the name of a malware family, and never a submitted value, a file name
+    or a part of the file;
   - a ticket that the run polls later;
   - a failure, retryable or not, when the check could not answer. Its setting `onUnavailable` then decides.
 - The run calls `submit` and `poll` on a thread of a small pool, and waits for each call up to `checkTimeoutSeconds`,

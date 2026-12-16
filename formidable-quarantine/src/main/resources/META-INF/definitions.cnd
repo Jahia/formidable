@@ -98,6 +98,8 @@
 // SHA-256 of the bytes the outcome was given for: an outcome given for other bytes never counts. No byte here.
 // outcome is PASS, FAIL or INCONCLUSIVE (an answer), PENDING (a ticket to poll) or FAILED (the check could not
 // answer; retryable says whether a later attempt may). attempts counts the retryable failures since the last answer.
+// detail is the check's own short text with its answer, at most 500 characters and no submitted data; it stays after
+// the release, until the purge deletes the held submission.
 [fmdbq:outcome] > jnt:content
  - outcome (string) mandatory < 'PASS', 'FAIL', 'INCONCLUSIVE', 'PENDING', 'FAILED'
  - reason (string) indexed=no

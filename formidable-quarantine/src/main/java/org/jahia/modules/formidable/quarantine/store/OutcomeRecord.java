@@ -64,7 +64,7 @@ public record OutcomeRecord(String itemName, String checkName, String sha256, St
         boolean space = false;
         for (int index = 0; index < detail.length() && kept.length() <= DETAIL_MAX_LENGTH; index++) {
             char c = detail.charAt(index);
-            if (Character.isWhitespace(c) || Character.isISOControl(c) || isBidiControl(c)) {
+            if (Character.isWhitespace(c) || Character.isISOControl(c) || BidiControls.isBidiControl(c)) {
                 space = !kept.isEmpty();
                 continue;
             }
@@ -80,10 +80,5 @@ public record OutcomeRecord(String itemName, String checkName, String sha256, St
         }
         String text = kept.toString().strip();
         return text.isEmpty() ? null : text;
-    }
-
-    private static boolean isBidiControl(char c) {
-        return c == '؜' || c == '‎' || c == '‏' || (c >= '‪' && c <= '‮')
-                || (c >= '⁦' && c <= '⁩');
     }
 }

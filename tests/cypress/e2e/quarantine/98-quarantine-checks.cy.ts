@@ -171,6 +171,8 @@ describe('Quarantine - 98 The run of the checks releases, rejects or withholds a
 				expect(held.state, 'state').to.eq('rejected');
 				expect(held.checks.map(check => [check.check, check.outcome, check.reason]), 'outcome and reason')
 					.to.deep.equal([['remoteCheck', 'FAIL', 'stub.marker']]);
+				// the stub check gives the name of its verdict as its detail
+				expect(held.checks[0].detail, 'detail the check gave').to.eq('FAIL');
 				expect(held.decision?.reason, 'decision').to.eq('CHECK_FAILED');
 				expect(held.decision?.check, 'check of the decision').to.eq('remoteCheck');
 				expect(held.valuesPresent, 'values of the held submission').to.eq(false);
