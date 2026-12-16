@@ -46,7 +46,7 @@ default.server.tsx        ← jahiaComponent() for fmdb:form, reads JCR props
 | `src/components/Form/default.server.tsx` | Computes `submitActionUrl`, `captcha`, `stepLabels`; passes everything to the Island |
 | `src/components/Form/Form.client.tsx` | XHR submission (Jahia's CSRFGuard integrates with XMLHttpRequest, not fetch), multi-step, CAPTCHA guard |
 | `src/hooks/useFieldActions.ts` | The field actions asked about a field's value as the visitor leaves it, and settled before the submission; the refused controls the buttons read, re-read after the logic pass (`docs/architecture/field-actions.md`) |
-| `src/utils/fieldActionMessages.ts` | The engine's `messages` array shown under the fields: the pre-check's answer and a refused submission (`FMDB-015`) alike; announces every write and lift of a refusal (`formidable:fieldActionValidity`) and lists the refusals on screen |
+| `src/utils/fieldActionMessages.ts` | The engine's `messages` array shown under the fields: the pre-check's answer and a refused submission (`FMDB-015`, `FMDB-018`) alike; announces every write and lift of a refusal (`formidable:fieldActionValidity`) and lists the refusals on screen |
 | `src/components/FormContainer/LogicAwareRender.tsx` | The element wrapper: node name/id/type, the conditional-logic state, the field-actions marker `data-fmdb-field-action`, and the field's actions zone in edit mode — attached to the field's Page Builder module by a parse-time script, since jContent would otherwise count it among the fields |
 | `src/components/FieldActionList/hidden.authoring.server.tsx`, `src/components/FieldAction/hidden.authoring.server.tsx` | The zone under a field while authoring and its cards; the chrome is `src/design/AuthoringActionsZone.tsx` and `AuthoringActionCard.tsx`, shared with the form's zone (`ActionList/`, `FormAction/`): one card, one hint, no badge |
 | `src/components/Form/Captcha.client.tsx` | Renders the captcha widget via the provider's native API |
@@ -200,7 +200,8 @@ authoritative walkthrough). The pipeline resolves the form, validates everything
 (whitelist, types, constraints, logic coherence), THEN runs the form's `actions`
 children in order: for each action node, the OSGi `FormAction` service whose
 `getNodeType()` matches the node's primary type executes. On `FormActionException` the
-response carries the exception's HTTP status and an opaque `errorCode`; on success,
+response carries the exception's HTTP status and an opaque `errorCode` (`FMDB-008`), or, for
+`FormActionException.refusal(...)`, `FMDB-018` with the action's text for the visitor; on success,
 `{"success": true}` plus whatever the `SubmissionResponseEnricher` services add to the body
 (see `docs/extension/how-to-enrich-the-submission-response.md`).
 
@@ -244,7 +245,8 @@ org.jahia.modules.formidable.engine
 │   │                                      FieldAction#consumesSensitiveValues(): the opt-in to run on a sensitive field
 │   ├── ProviderFieldAction.java, EmailVerificationFieldAction.java, EmailAddress.java
 │   │                                    ← the shape of an action behind a provider, its email specialisation, the address parsing — the samples' checks are one method each
-│   ├── FormActionException.java         ← exception carrying an httpStatus
+│   ├── FormActionException.java         ← exception carrying an httpStatus; refusal(): what the visitor reads (FMDB-018)
+│   ├── VisitorFieldMessage.java         ← a refusal's message under one field: error() blocks, warning() advises
 │   ├── SubmittedFile.java               ← a validated uploaded file
 │   ├── ChoiceOptionsResolver.java       ← how many choices a choice field offers
 │   ├── ChoiceOptionsSources.java        ← whether the configuration declares an options source under a key
@@ -307,6 +309,9 @@ the validated uploaded files.
 ```java
 FormActionException.badRequest("message");    // HTTP 400
 FormActionException.serverError("message");   // HTTP 500
+FormActionException.refusal(429, "log message", "text for the visitor");                 // FMDB-018
+FormActionException.refusal(422, "log message", "text for the visitor",
+        List.of(VisitorFieldMessage.error("vatNumber", "text under the field")));         // FMDB-018, anchored
 ```
 
 ### Built-in actions

@@ -1,7 +1,9 @@
 package org.jahia.modules.formidable.engine.servlet;
 
+import org.jahia.modules.formidable.engine.actions.field.FieldActionMessage;
 import org.jahia.modules.formidable.engine.api.AcceptedSubmission;
 import org.jahia.modules.formidable.engine.api.FormAction;
+import org.jahia.modules.formidable.engine.api.FormActionException;
 import org.jahia.modules.formidable.engine.api.FormActionResult;
 import org.jahia.modules.formidable.engine.config.captcha.CaptchaConfigService;
 import org.jahia.modules.formidable.engine.config.fieldactions.FieldActionsConfigService;
@@ -14,6 +16,10 @@ import org.mockito.ArgumentCaptor;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
@@ -136,7 +142,78 @@ class FormSubmitServletBrowserInstructionTest {
     }
 
     @Test
+    void aRefusalCarriesTheVisitorsTextAndTheFieldMessagesButNoRedirect() throws Exception {
+        // Verifies FMDB-018: the action's status, the code, its text escaped in userMessage, the anchored messages and
+        // the progress; the redirect an earlier action asked for is not sent, the visitor stays on the form.
+        SubmissionException refusal = new SubmissionException("CRM rejected the record", 1, 2, null, 429,
+                "Trop de <tentatives> & d'erreurs",
+                List.of(new FieldActionMessage(FieldActionMessage.Level.ERROR, "TVA invalide", "vat", null, "t:crm")));
+
+        Answer answer = post(servlet(refusal, new FormActionResult("/sites/mysite/account.html", null, null)));
+
+        assertEquals(429, answer.status());
+        assertFalse(answer.body().getBoolean("success"));
+        assertEquals("FMDB-018", answer.body().getString("errorCode"));
+        assertEquals("Trop de &lt;tentatives&gt; &amp; d'erreurs", answer.body().getString("userMessage"));
+        assertEquals("vat", answer.body().getJSONArray("messages").getJSONObject(0).getString("field"));
+        assertFalse(answer.body().getJSONArray("messages").getJSONObject(0).has("actionType"));
+        assertEquals(1, answer.body().getInt("actionsCompleted"));
+        assertFalse(answer.body().has("redirect"));
+    }
+
+    @Test
     void theReservedKeysIncludeTheTwoNewOnes() {
         assertTrue(FormSubmitServlet.RESERVED_KEYS.containsAll(java.util.Set.of("redirect", "userMessage")));
+    }
+
+    /** What the servlet logs while it answers the rejection: the test backend writes to System.err. */
+    private static String logOf(SubmissionException rejection) throws Exception {
+        PrintStream previous = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+        try {
+            post(servlet(rejection, null));
+        } finally {
+            System.setErr(previous);
+        }
+        return captured.toString(StandardCharsets.UTF_8);
+    }
+
+    private static SubmissionException failedAction(ErrorCode code, FormActionException failure) {
+        String internalMessage = "Action 't:crm' failed (0/1 actions completed): " + failure.getMessage();
+        return code == ErrorCode.FMDB_018
+                ? new SubmissionException(internalMessage, 0, 1, failure, failure.getHttpStatus(),
+                        failure.getVisitorMessage(), List.of())
+                : new SubmissionException(code, internalMessage, 0, 1, failure, failure.getHttpStatus());
+    }
+
+    @Test
+    void theCauseAnActionHandsOverReachesTheLogWhateverTheStatus() throws Exception {
+        // Verifies a refusal at 422 keeps the cause its action handed over for diagnosis, as refusal(..., cause) promises.
+        String log = logOf(failedAction(ErrorCode.FMDB_018,
+                FormActionException.refusal(422, "CRM rejected the record", "Vérifiez vos données", new IOException("crm timeout"))));
+
+        assertTrue(log.contains("Rejected [FMDB-018]"), log);
+        assertTrue(log.contains("java.io.IOException: crm timeout"), log);
+    }
+
+    @Test
+    void anOpaqueActionFailureWithAWrappedCauseKeepsItsStackToo() throws Exception {
+        // Verifies the same rule for an opaque failure (FMDB-008) under 500: a cause with a cause of its own is logged.
+        String log = logOf(failedAction(ErrorCode.FMDB_008,
+                new FormActionException("CRM unreachable", 422, new IllegalStateException("pool", new IOException("crm down")))));
+
+        assertTrue(log.contains("Rejected [FMDB-008]"), log);
+        assertTrue(log.contains("java.io.IOException: crm down"), log);
+    }
+
+    @Test
+    void anActionFailureWithoutACauseLogsOneLine() throws Exception {
+        // Verifies the stack stays out of the log of an expected refusal: a 4xx failure without a cause is one line.
+        String log = logOf(failedAction(ErrorCode.FMDB_018,
+                FormActionException.refusal(401, "Sign-in refused", "Adresse ou mot de passe incorrect")));
+
+        assertTrue(log.contains("Rejected [FMDB-018]"), log);
+        assertFalse(log.contains("\tat "), log);
     }
 }

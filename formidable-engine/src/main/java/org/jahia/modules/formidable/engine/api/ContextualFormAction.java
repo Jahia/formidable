@@ -19,7 +19,9 @@ import java.util.Map;
  * <p>Threading: a singleton shared by every submission. Keep no per-request or per-user state in fields; the
  * context is the request.</p>
  *
- * <p>How it fails: throw {@link FormActionException}, as a plain action does: the browser learns {@code FMDB-008}.</p>
+ * <p>How it fails: throw {@link FormActionException}, as a plain action does: the browser learns {@code FMDB-008}. To
+ * tell the visitor why, throw {@link FormActionException#refusal}: the browser learns {@code FMDB-018} and shows the
+ * action's text.</p>
  */
 public interface ContextualFormAction extends FormAction {
 

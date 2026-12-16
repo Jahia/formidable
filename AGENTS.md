@@ -106,7 +106,8 @@ The `<Island>` is the SSR-to-client hydration boundary. **Props must be serialis
 
 The public API — custom actions, the submission response, the names of the content model — lives in `formidable-engine/src/main/java/org/jahia/modules/formidable/engine/api/`:
 - `FormAction.java` — strategy interface (`getNodeType()` + `execute()`)
-- `FormActionException.java` — exception with HTTP status (`badRequest()`, `serverError()`)
+- `FormActionException.java` — exception with HTTP status (`badRequest()`, `serverError()`), and `refusal()`, which tells the visitor why (`FMDB-018`)
+- `VisitorFieldMessage.java` — a message of a refusal under one field (`error()`, `warning()`)
 - `SubmittedFile.java` — file upload abstraction
 - `FieldAction.java` + `FieldActionRequest.java` + `FieldActionResult.java` — one field's value judged server-side, at the pre-check and at submission (`getNodeType()` + `execute()`); `consumesSensitiveValues()` (default `false`) is the opt-in to run on a sensitive field
 - `FieldActionTypes.java` — the field-action types a site offers, and `consumesSensitiveValues(type)` (a default method, `false`): whether the Java action registered for a type runs on a sensitive field, which the views ask

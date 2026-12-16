@@ -5,3 +5,4 @@ Each record states one decision of architecture, in the [MADR 4.0.0](https://git
 | ADR | Decision | Status |
 |---|---|---|
 | [0001](0001-extension-modules-register-logic-sources.md) | Extension modules register their conditional-logic sources | proposed |
+| [0002](0002-form-action-refusal-carries-a-form-message-and-optional-field-messages.md) | A form action's refusal carries a form-level message and optional field messages | proposed |

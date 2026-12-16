@@ -61,6 +61,8 @@ public class FormSubmitServlet extends HttpServlet {
     static final String SUBMIT_API = "formidable-submit";
 
     private static final Logger log = LoggerFactory.getLogger(FormSubmitServlet.class);
+    private static final String USER_MESSAGE = "userMessage";
+    private static final String REJECTED = "[FormSubmitServlet] Rejected [{}]: {}";
 
     private final AtomicReference<UploadsConfigService> uploadsConfig = new AtomicReference<>();
     private final AtomicReference<CaptchaConfigService> captchaConfig = new AtomicReference<>();
@@ -75,7 +77,7 @@ public class FormSubmitServlet extends HttpServlet {
 
     /** The body keys the servlet writes itself; an enricher that names one is ignored for that key. */
     static final Set<String> RESERVED_KEYS = Set.of("success", "errorCode", "actionsCompleted", "actionsTotal", "messages",
-            "redirect", "userMessage");
+            "redirect", USER_MESSAGE);
 
     @Reference
     public void setUploadsConfig(UploadsConfigService service) {
@@ -197,7 +199,7 @@ public class FormSubmitServlet extends HttpServlet {
     }
 
     /**
-     * What the contextual actions asked of the browser, as the two reserved keys: {@code redirect} (a path or an http(s)
+     * What the contextual actions asked of an accepted submission's browser, as the two reserved keys: {@code redirect} (a path or an http(s)
      * URL, of either kind, already validated by the pipeline) and {@code userMessage} (HTML-escaped here, the action's
      * text being plain). Written after the enrichers, whose entries can never take these keys.
      */
@@ -207,7 +209,7 @@ public class FormSubmitServlet extends HttpServlet {
         }
         instruction.redirect().ifPresent(target -> entries.put("redirect", target));
         if (instruction.message() != null && !instruction.message().isBlank()) {
-            entries.put("userMessage", FieldEscaper.html(instruction.message()));
+            entries.put(USER_MESSAGE, FieldEscaper.html(instruction.message()));
         }
     }
 
@@ -290,14 +292,28 @@ public class FormSubmitServlet extends HttpServlet {
         String message = e.getMessage();
         if (e.httpStatus() >= HttpServletResponse.SC_INTERNAL_SERVER_ERROR && e.getCause() != null) {
             if (log.isErrorEnabled()) {
-                log.error("[FormSubmitServlet] Rejected [{}]: {}", errorCode, message, e);
+                log.error(REJECTED, errorCode, message, e);
             }
             return;
         }
 
         if (log.isWarnEnabled()) {
-            log.warn("[FormSubmitServlet] Rejected [{}]: {}", errorCode, message);
+            if (handedOverCause(e)) {
+                log.warn(REJECTED, errorCode, message, e);
+            } else {
+                log.warn(REJECTED, errorCode, message);
+            }
         }
+    }
+
+    /**
+     * True when the failure of an action carries a cause that has a cause of its own: the one an action handed to its
+     * {@link FormActionException} for diagnosis, or the one a repository failure wraps. The log keeps its stack. An
+     * action failure with none, such as a refusal of a wrong password, stays one line.
+     */
+    private static boolean handedOverCause(SubmissionException e) {
+        boolean actionFailure = e.errorCode == ErrorCode.FMDB_008 || e.errorCode == ErrorCode.FMDB_018;
+        return actionFailure && e.getCause() != null && e.getCause().getCause() != null;
     }
 
     private static void sendJsonSafely(HttpServletResponse resp, int status, String errorCode, SubmissionException ex) {
@@ -329,7 +345,11 @@ public class FormSubmitServlet extends HttpServlet {
             body.put("actionsCompleted", ex.actionsCompleted);
             body.put("actionsTotal", ex.actionsTotal);
         }
-        // a field action's refusal names the field and carries the contributor's words: the browser anchors them
+        // a form action's refusal tells the visitor why, above the form (FMDB-018): plain text, escaped here
+        if (ex != null && ex.visitorMessage() != null) {
+            body.put(USER_MESSAGE, FieldEscaper.html(ex.visitorMessage()));
+        }
+        // a refusal that names fields (a field action's, or a form action's) carries the words the browser anchors on them
         if (ex != null && !ex.messages().isEmpty()) {
             JSONArray messages = new JSONArray();
             ex.messages().forEach(message -> messages.put(message.toJson()));
