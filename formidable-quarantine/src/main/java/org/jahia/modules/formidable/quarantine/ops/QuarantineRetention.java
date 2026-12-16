@@ -1,6 +1,7 @@
 package org.jahia.modules.formidable.quarantine.ops;
 
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
+import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.QuarantineSites;
@@ -43,6 +44,8 @@ public class QuarantineRetention {
     static final int DEFAULT_RETENTION_DAYS = 30;
     /** The scheduled purge runs once a day. */
     static final long DEFAULT_PERIOD_SECONDS = 86_400;
+    /** How far the clock of the server that took a submission in may run ahead of the server that finished it. */
+    static final Duration CLOCK_MARGIN = Duration.ofDays(1);
 
     /** Whose limit a pass applied. */
     public enum Limit {
@@ -72,6 +75,7 @@ public class QuarantineRetention {
     private volatile int retentionDays = DEFAULT_RETENTION_DAYS;
     private QuarantineStore store;
     private CheckStore checkStore;
+    private HeldQueries queries;
     private QuarantineSites sites;
 
     public QuarantineRetention() {
@@ -90,6 +94,12 @@ public class QuarantineRetention {
     @Reference
     public void setCheckStore(CheckStore checkStore) {
         this.checkStore = checkStore;
+    }
+
+    /** The query of the finished submissions, so that a purge reads no submission that it cannot purge. */
+    @Reference
+    public void setQueries(HeldQueries queries) {
+        this.queries = queries;
     }
 
     @Reference
@@ -150,21 +160,22 @@ public class QuarantineRetention {
      *                      the site ({@link #retentionDaysOf})
      */
     public synchronized Report purge(String siteKey, Integer olderThanDays) throws QuarantineStoreException {
+        long started = System.nanoTime();
         LimitOfSite applied = olderThanDays != null ? new LimitOfSite(olderThanDays, Limit.CALL) : limitOf(siteKey);
         int days = applied.days();
         Instant limit = clock.instant().minus(Duration.ofDays(days));
         List<String> purged = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         for (String form : checkStore.forms(siteKey)) {
-            for (HeldRecord held : store.list(siteKey, form)) {
+            for (HeldRecord held : queries.finished(siteKey, form, limit.plus(CLOCK_MARGIN))) {
                 if (isExpired(held, limit)) {
                     purgeOne(held.path(), purged, failed);
                 }
             }
         }
         if (log.isInfoEnabled()) {
-            log.info("Retention of the quarantine of site {}: {} finished held submissions purged, older than {} days",
-                    siteKey, purged.size(), days);
+            log.info("Retention of the quarantine of site {}: {} finished held submissions purged, older than {} days,"
+                    + " in {} ms", siteKey, purged.size(), days, Duration.ofNanos(System.nanoTime() - started).toMillis());
         }
         return new Report(days, applied.limit(), purged, failed);
     }

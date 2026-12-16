@@ -79,7 +79,8 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     public static final class Held {
         public final String path;
         public final String formId;
-        public final Instant createdAt;
+        /** The time of intake; a test of the retention moves it back with the last change. */
+        public Instant createdAt;
         public String state = HeldStates.HELD;
         public Instant changedAt;
         public int attempts;
@@ -216,6 +217,7 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
 
     @Override
     public List<HeldRecord> list(String siteKey, String formId) throws QuarantineStoreException {
+        listCalls++;
         if (formId.equals(unlistable)) {
             throw new QuarantineStoreException("the held submissions of the form cannot be listed");
         }
@@ -269,6 +271,8 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
 
     /** The form whose held submissions cannot be listed, as a repository that fails mid-pass. */
     public String unlistable;
+    /** The number of calls of {@link #list}, the walk of every record of a form. */
+    public int listCalls;
 
     /** The time setState writes as the last change. */
     public Instant changedAt = Instant.parse("2026-11-19T12:00:00Z");
@@ -444,6 +448,17 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     @Override
     public long count(String siteKey, String formId, Set<String> states) {
         return matching(siteKey, formId, states).size();
+    }
+
+    /**
+     * The finished submissions as the query of {@code JcrHeldQueries} selects them, whose own test covers the
+     * statement: of the form, in state {@code completed} or {@code rejected}, taken in before {@code createdBefore},
+     * oldest first.
+     */
+    @Override
+    public List<HeldRecord> finished(String siteKey, String formId, Instant createdBefore) {
+        return matching(siteKey, formId, Set.of(HeldStates.COMPLETED, HeldStates.REJECTED)).stream()
+                .filter(one -> one.createdAt().isBefore(createdBefore)).toList();
     }
 
     /** The folders of the forms that a test made: the forms of its held submissions, and {@link #emptyForms}. */

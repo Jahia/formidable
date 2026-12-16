@@ -1,11 +1,13 @@
 package org.jahia.modules.formidable.quarantine.store;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
 /**
  * The held submissions of a site, read by a query of the repository rather than by a walk of the tree: a page of
- * them, and their number. The GraphQL API reads them after the permission check on the site. A held
+ * them, and their number. The GraphQL API reads them after the permission check on the site, and the retention
+ * reads the submissions it may purge with {@link #finished}. A held
  * submission counts for a site when it lies below the quarantine root of the site. A page holds only those that also
  * name that site, as an opening by identifier requires.
  */
@@ -38,4 +40,14 @@ public interface HeldQueries {
      * @param siteKey the key of the site, which the caller checked
      */
     List<String> formIds(String siteKey) throws QuarantineStoreException;
+
+    /**
+     * The held submissions of a form in a final state, {@code completed} or {@code rejected}, taken in before
+     * {@code createdBefore}, oldest first: the only ones that the retention may purge. The retention then checks the
+     * time of the last change of each, which the search index leaves out.
+     *
+     * @param siteKey the key of the site
+     * @param formId  the identifier of a form of the site
+     */
+    List<HeldRecord> finished(String siteKey, String formId, Instant createdBefore) throws QuarantineStoreException;
 }

@@ -3,6 +3,7 @@ package org.jahia.modules.formidable.quarantine.ops;
 import org.jahia.modules.formidable.quarantine.run.InMemoryQuarantine;
 import org.jahia.modules.formidable.quarantine.run.InMemoryQuarantine.Held;
 import org.jahia.modules.formidable.quarantine.state.HeldState;
+import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.QuarantineSites;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +14,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -62,6 +64,7 @@ class QuarantineRetentionTest {
         retention = new QuarantineRetention(Clock.fixed(NOW, ZoneOffset.UTC));
         retention.setStore(stores);
         retention.setCheckStore(stores);
+        retention.setQueries(stores);
         retention.setSites(sites);
         retention.configure(config(30));
     }
@@ -89,7 +92,65 @@ class QuarantineRetentionTest {
         Held held = stores.hold(FORM, "VERDICT:FAIL\nA note " + stores.held.size());
         held.state = state.value();
         held.changedAt = NOW.minus(Duration.ofDays(daysAgo));
+        held.createdAt = held.changedAt.minus(Duration.ofHours(1));
         return held;
+    }
+
+    /** A submission of the form in that state, taken in and last changed at those times. */
+    private Held held(String state, Instant createdAt, Instant changedAt) {
+        Held held = stores.hold(FORM, "VERDICT:FAIL\nA note " + stores.held.size());
+        held.state = state;
+        held.createdAt = createdAt;
+        held.changedAt = changedAt;
+        return held;
+    }
+
+    @Test
+    void aPurgeReadsTheFinishedSubmissionsByAQueryAndNeverWalksEveryRecordOfTheForm() throws Exception {
+        for (int i = 0; i < 100; i++) {
+            held(i % 2 == 0 ? HeldState.COMPLETED : HeldState.HELD, 1);
+        }
+        Held expired = held(HeldState.REJECTED, 31);
+
+        assertEquals(List.of(expired.path), retention.purge(InMemoryQuarantine.SITE, null).purged());
+        assertEquals(0, stores.listCalls, "the purge walked every record of the form");
+    }
+
+    /**
+     * Every state, taken in and last changed around the limit: the purge removes exactly the submissions that a walk of
+     * every record with the same rule removes, a last change a little before the intake included, as a server whose
+     * clock is behind the one that took the submission in writes it.
+     */
+    @Test
+    void thePurgedSubmissionsAreTheOnesThatTheRuleOfTheRetentionSelectsAroundTheLimit() throws Exception {
+        Instant limit = NOW.minus(Duration.ofDays(30));
+        List<Duration> around = List.of(Duration.ofDays(-2), Duration.ofSeconds(-1), Duration.ZERO,
+                Duration.ofSeconds(1), Duration.ofDays(2));
+        List<Duration> changedAfterIntake = List.of(Duration.ofMinutes(-5), Duration.ZERO, Duration.ofSeconds(1),
+                Duration.ofDays(3));
+        List<Held> all = new ArrayList<>();
+        for (String state : HeldStates.ALL) {
+            for (Duration created : around) {
+                for (Duration changed : changedAfterIntake) {
+                    Instant createdAt = limit.plus(created);
+                    all.add(held(state, createdAt, createdAt.plus(changed)));
+                }
+            }
+        }
+        Set<String> expected = new HashSet<>();
+        for (Held one : all) {
+            boolean finished = HeldStates.COMPLETED.equals(one.state) || HeldStates.REJECTED.equals(one.state);
+            if (finished && one.changedAt.isBefore(limit)) {
+                expected.add(one.path);
+            }
+        }
+
+        QuarantineRetention.Report report = retention.purge(InMemoryQuarantine.SITE, null);
+
+        assertEquals(expected, new HashSet<>(report.purged()));
+        assertEquals(expected.size(), report.purged().size());
+        assertTrue(expected.size() > 4, "the matrix purges something on each side of the margin");
+        assertTrue(report.failed().isEmpty());
     }
 
     @Test

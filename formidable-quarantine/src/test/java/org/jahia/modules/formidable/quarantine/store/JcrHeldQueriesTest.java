@@ -2,8 +2,11 @@ package org.jahia.modules.formidable.quarantine.store;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,11 +26,13 @@ class JcrHeldQueriesTest {
     private static final String FORM = "6a1f0c3e-0000-4000-8000-000000000001";
 
     /** A runner that records each statement with its values, and answers a total. */
-    private static final class RecordingRunner implements JcrHeldQueries.Runner {
+    private static class RecordingRunner implements JcrHeldQueries.Runner {
         long total = 3;
         final List<String> statements = new ArrayList<>();
         final List<Map<String, String>> values = new ArrayList<>();
         final List<int[]> pages = new ArrayList<>();
+        /** The time bound to each statement of {@code records}, or null. */
+        final List<Instant> times = new ArrayList<>();
         /** What the repository answers for a page: below the root of the site, whatever site each record names. */
         List<HeldRecord> found = List.of();
 
@@ -50,6 +55,14 @@ class JcrHeldQueriesTest {
         public List<String> formIds(String statement) {
             statements.add(statement);
             return List.of(FORM);
+        }
+
+        @Override
+        public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now) {
+            statements.add(statement);
+            values.add(new LinkedHashMap<>(bound));
+            times.add(now);
+            return found;
         }
     }
 
@@ -161,5 +174,63 @@ class JcrHeldQueriesTest {
         assertEquals(3, new JcrHeldQueries(runner).count("siteA", null, Set.of("held")));
 
         assertEquals(Map.of("state0", "held"), runner.values.get(0));
+    }
+
+    private static final Instant LIMIT = Instant.parse("2026-10-20T12:00:00Z");
+    private static final String FINISHED = "SELECT * FROM [" + QuarantineTree.HELD_TYPE + "] AS held"
+            + " WHERE ISDESCENDANTNODE(held, '/sites/siteA/formidable-quarantine')"
+            + " AND held.[" + QuarantineTree.FORM_ID + "] = $form"
+            + " AND (held.[" + QuarantineTree.STATE + "] = $state0 OR held.[" + QuarantineTree.STATE + "] = $state1)"
+            + " AND held.[" + QuarantineTree.CREATED_AT + "] < $now"
+            + " ORDER BY held.[" + QuarantineTree.CREATED_AT + "] ASC";
+
+    @Test
+    void theFinishedQueryBindsTheFormTheTwoFinalStatesAndTheTimeOfIntake() throws Exception {
+        RecordingRunner runner = new RecordingRunner();
+
+        new JcrHeldQueries(runner).finished("siteA", FORM, LIMIT);
+
+        assertEquals(List.of(FINISHED), runner.statements);
+        assertEquals(List.of(Map.of("form", FORM, "state0", HeldStates.COMPLETED, "state1", HeldStates.REJECTED)),
+                runner.values);
+        assertEquals(List.of(LIMIT), runner.times);
+    }
+
+    /**
+     * A repository that answers the finished query, whose statement the test above pins, over every state and times
+     * of intake around the limit: it keeps the two final states taken in before the time, of the form, oldest first.
+     */
+    @Test
+    void theFinishedQuerySelectsTheFinalStatesOfTheFormTakenInBeforeTheTime() throws Exception {
+        List<HeldRecord> stored = new ArrayList<>();
+        int index = 0;
+        for (String form : List.of(FORM, "6a1f0c3e-0000-4000-8000-000000000002")) {
+            for (String state : HeldStates.ALL) {
+                for (Duration shift : List.of(Duration.ofDays(-2), Duration.ofSeconds(-1), Duration.ZERO,
+                        Duration.ofSeconds(1))) {
+                    stored.add(new HeldRecord("/sites/siteA/formidable-quarantine/" + form + "/held-" + index++, form,
+                            "siteA", state, LIMIT.plus(shift), 0, null, 0, List.of(), List.of(), true, List.of(),
+                            null));
+                }
+            }
+        }
+        JcrHeldQueries queries = new JcrHeldQueries(new RecordingRunner() {
+            @Override
+            public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now) {
+                assertEquals(FINISHED, statement);
+                Set<String> states = Set.of(bound.get("state0"), bound.get("state1"));
+                return stored.stream().filter(held -> bound.get("form").equals(held.formId()))
+                        .filter(held -> states.contains(held.state()))
+                        .filter(held -> held.createdAt().isBefore(now))
+                        .sorted(Comparator.comparing(HeldRecord::createdAt)).toList();
+            }
+        });
+
+        List<HeldRecord> expected = stored.stream().filter(held -> FORM.equals(held.formId()))
+                .filter(held -> Arrays.asList(HeldStates.COMPLETED, HeldStates.REJECTED).contains(held.state()))
+                .filter(held -> held.createdAt().isBefore(LIMIT))
+                .sorted(Comparator.comparing(HeldRecord::createdAt)).toList();
+        assertEquals(expected, queries.finished("siteA", FORM, LIMIT));
+        assertEquals(4, expected.size(), "two states, each taken in two days and one second before the limit");
     }
 }

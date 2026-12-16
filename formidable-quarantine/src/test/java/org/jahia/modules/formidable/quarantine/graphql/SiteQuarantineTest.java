@@ -775,6 +775,11 @@ class SiteQuarantineTest {
                     public List<String> formIds(String siteKey) {
                         throw new NullPointerException(VALUE_MESSAGE);
                     }
+
+                    @Override
+                    public List<HeldRecord> finished(String siteKey, String formId, Instant createdBefore) {
+                        throw new NullPointerException(VALUE_MESSAGE);
+                    }
                 }, this::operate, this::purge, managers, (siteKey, formId) -> facts), log);
 
         assertEquals(SiteQuarantine.READ_FAILED,
@@ -812,6 +817,7 @@ class SiteQuarantineTest {
         QuarantineRetention retention = new QuarantineRetention();
         retention.setStore(stores);
         retention.setCheckStore(stores);
+        retention.setQueries(stores);
         retention.setSites(new QuarantineSites() {
             @Override
             public List<String> withTree() {

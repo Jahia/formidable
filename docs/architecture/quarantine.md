@@ -336,6 +336,13 @@ tree does not grow without bound.
   `periodSeconds`, once a day by default. A period of 0 turns the scheduled purge off. The first call comes after
   one period, and never later than one hour after the module starts.
 - Each call purges each site that has a quarantine tree, with the limit of the site.
+- A purge reads only the submissions it may delete, form by form. The time of the last change is not in the search
+  index, so a query selects the `completed` and `rejected` submissions taken in before the limit plus one day. The
+  purge then deletes those whose last change is older than the limit. A submission changes only after its intake,
+  so its last change is not earlier than its intake, unless the server that changed it has a clock behind the
+  server that took it in. The extra day covers that gap. A larger gap only delays the purge of that submission, by
+  the gap less one day: the limit moves forward each day, and the time of intake does not. So a purge does not read the submissions taken in within
+  the limit, which are most of the tree.
 - The limit of the platform is `retentionDays`, 30 days by default. A site can lower it with `retentionDays` of its
   site settings, the mixin `fmdbqmix:quarantineSite`. A value of a site above the limit of the platform is
   ignored, and so is a negative value. A site whose settings cannot be read keeps the limit of the platform, and
