@@ -3,4 +3,5 @@
 formidable: patch
 ---
 
-Fixed the e-mail of the form content, which dropped an attached file when two files had the same attachment name, such as two fields that each send scan.pdf or two names that differ only by accented letters. The second file now gets a numbered name, scan (2).pdf. A file that cannot be attached is now named in the body of the e-mail and logged, instead of being dropped silently
+Fixed the content e-mail of a form, which kept only one of two uploaded files with the same name.
+It also happened with names that differ only by accented letters. The second file is now attached with a numbered name, such as scan (2).pdf.
