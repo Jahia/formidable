@@ -47,9 +47,10 @@ public interface HeldQueries {
      * two states when {@code ignoreSchedule}. Only these are read: a completed or rejected submission that the
      * retention keeps costs the pass nothing.
      *
-     * @param siteKey the key of the site
+     * @param siteKey the key of the site, one that {@link HeldIds#isSiteKey} accepts
      * @param formId  the identifier of a form of the site, or {@code null} for every form
+     * @param limit   the most submissions to return: the oldest ones
      */
-    List<HeldRecord> due(String siteKey, String formId, Instant now, boolean ignoreSchedule)
+    List<HeldRecord> due(String siteKey, String formId, Instant now, boolean ignoreSchedule, int limit)
             throws QuarantineStoreException;
 }

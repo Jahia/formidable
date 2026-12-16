@@ -2,6 +2,7 @@ package org.jahia.modules.formidable.quarantine.store;
 
 import org.junit.jupiter.api.Test;
 
+import javax.jcr.RepositoryException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,6 +40,8 @@ class JcrHeldQueriesTest {
         final List<int[]> pages = new ArrayList<>();
         /** The time bound to each statement of {@code records}, or null. */
         final List<Instant> times = new ArrayList<>();
+        /** The limit of each statement of {@code records}. */
+        final List<Integer> limits = new ArrayList<>();
         /** What the repository answers for a page: below the root of the site, whatever site each record names. */
         List<HeldRecord> found = List.of();
 
@@ -63,10 +67,12 @@ class JcrHeldQueriesTest {
         }
 
         @Override
-        public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now) {
+        public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int limit)
+                throws RepositoryException {
             statements.add(statement);
             values.add(new LinkedHashMap<>(bound));
             times.add(now);
+            limits.add(limit);
             return found;
         }
     }
@@ -199,8 +205,9 @@ class JcrHeldQueriesTest {
         final List<HeldRecord> stored = new ArrayList<>();
 
         @Override
-        public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now) {
-            super.records(statement, bound, now);
+        public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int limit)
+                throws RepositoryException {
+            super.records(statement, bound, now, limit);
             assertTrue(statement.startsWith(SELECT) && statement.endsWith(OLDEST_FIRST), statement);
             String clauses = statement.substring(SELECT.length(), statement.length() - OLDEST_FIRST.length());
             List<Predicate<HeldRecord>> conditions = new ArrayList<>();
@@ -225,7 +232,7 @@ class JcrHeldQueriesTest {
                 }
             }
             return stored.stream().filter(held -> conditions.stream().allMatch(test -> test.test(held)))
-                    .sorted(Comparator.comparing(HeldRecord::createdAt)).toList();
+                    .sorted(Comparator.comparing(HeldRecord::createdAt)).limit(limit).toList();
         }
     }
 
@@ -260,10 +267,13 @@ class JcrHeldQueriesTest {
                         .filter(held -> takenByAPass(held, formId, ignoreSchedule))
                         .sorted(Comparator.comparing(HeldRecord::createdAt)).toList();
 
-                List<HeldRecord> due = queries.due("siteA", formId, NOW, ignoreSchedule);
+                String asked = "form " + formId + ", schedule ignored " + ignoreSchedule;
 
-                assertEquals(expected, due, "form " + formId + ", schedule ignored " + ignoreSchedule);
-                assertFalse(due.isEmpty());
+                List<HeldRecord> due = queries.due("siteA", formId, NOW, ignoreSchedule, 1000);
+                List<HeldRecord> capped = queries.due("siteA", formId, NOW, ignoreSchedule, 3);
+
+                assertEquals(expected, due, asked);
+                assertEquals(expected.subList(0, 3), capped, "the three oldest, " + asked);
             }
         }
     }
@@ -272,7 +282,7 @@ class JcrHeldQueriesTest {
     void aScheduledPassRunsThreeQueriesThatKeepTheirNotOutOfAnyOrAndBindTheTimeOnce() throws Exception {
         RecordingRunner runner = new RecordingRunner();
 
-        new JcrHeldQueries(runner).due("siteA", FORM, NOW, false);
+        new JcrHeldQueries(runner).due("siteA", FORM, NOW, false, 500);
 
         String states = " AND (held.[state] = $state0 OR held.[state] = $state1)";
         String noAttempt = SELECT + BY_FORM + " AND (held.[state] = $state0)"
@@ -283,16 +293,44 @@ class JcrHeldQueriesTest {
                 Map.of("form", FORM, "state0", HeldStates.CHECKING), Map.of("form", FORM, "state0", HeldStates.HELD)),
                 runner.values);
         assertEquals(Arrays.asList(NOW, null, null), runner.times);
+        assertEquals(List.of(500, 500, 500), runner.limits, "each query reads the cap at most");
     }
 
     @Test
     void aPassThatIgnoresTheScheduleRunsOneQueryOfTheTwoStates() throws Exception {
         RecordingRunner runner = new RecordingRunner();
 
-        new JcrHeldQueries(runner).due("siteA", null, NOW, true);
+        new JcrHeldQueries(runner).due("siteA", null, NOW, true, 500);
 
         assertEquals(List.of(SELECT + " AND (held.[state] = $state0 OR held.[state] = $state1)" + OLDEST_FIRST),
                 runner.statements);
         assertEquals(Arrays.asList((Instant) null), runner.times);
+    }
+
+    @Test
+    void aRecordThatTwoQueriesReturnComesBackOnce() throws Exception {
+        HeldRecord twice = heldOf("siteA");
+        RecordingRunner runner = new RecordingRunner();
+        runner.found = List.of(twice);
+
+        assertEquals(List.of(twice), new JcrHeldQueries(runner).due("siteA", null, NOW, false, 500));
+        assertEquals(3, runner.statements.size(), "the three queries each returned it");
+    }
+
+    @Test
+    void aQueryThatTheRepositoryRefusesIsAnErrorOfTheStoreWithItsCause() {
+        RepositoryException refused = new RepositoryException("the index cannot be read");
+        JcrHeldQueries queries = new JcrHeldQueries(new RecordingRunner() {
+            @Override
+            public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int limit)
+                    throws RepositoryException {
+                throw refused;
+            }
+        });
+
+        QuarantineStoreException failed = assertThrows(QuarantineStoreException.class,
+                () -> queries.due("siteA", null, NOW, false, 500));
+
+        assertSame(refused, failed.getCause());
     }
 }

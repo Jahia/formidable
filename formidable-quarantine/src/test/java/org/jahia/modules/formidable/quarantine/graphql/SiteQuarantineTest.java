@@ -777,7 +777,8 @@ class SiteQuarantineTest {
                     }
 
                     @Override
-                    public List<HeldRecord> due(String siteKey, String formId, Instant now, boolean ignoreSchedule) {
+                    public List<HeldRecord> due(String siteKey, String formId, Instant now, boolean ignoreSchedule,
+                                                int limit) {
                         throw new NullPointerException(VALUE_MESSAGE);
                     }
                 }, this::operate, this::purge, managers, (siteKey, formId) -> facts), log);

@@ -6,17 +6,19 @@ import org.jahia.services.content.JCRNodeWrapper;
 import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.content.JCRTemplate;
 import org.osgi.service.component.annotations.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.jcr.RepositoryException;
 import javax.jcr.ValueFactory;
 import javax.jcr.query.Query;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.GregorianCalendar;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalLong;
-import java.util.TimeZone;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** The {@link QuarantineSites} of the module, read with a system session. */
 @Component(service = QuarantineSites.class, immediate = true)
@@ -27,24 +29,9 @@ public class JcrQuarantineSites implements QuarantineSites {
     static final String RETENTION_DAYS = "retentionDays";
     private static final String SITES = "/sites";
     private static final String DEFAULT_WORKSPACE = "default";
-    /**
-     * A submission that the scheduled run takes: one in state {@code held} or {@code checking} whose next attempt has
-     * come. The path is the one literal: JCR-SQL2 takes no bind variable in ISDESCENDANTNODE, and a JCR name holds no
-     * bracket. The states and the date are bind variables.
-     */
-    static final String DUE_QUERY = "SELECT * FROM [" + QuarantineTree.HELD_TYPE + "] AS held"
-            + " WHERE ISDESCENDANTNODE(held, [%s])"
-            + " AND (held.[" + QuarantineTree.STATE + "] = $held"
-            + " OR held.[" + QuarantineTree.STATE + "] = $checking)"
-            + " AND held.[" + QuarantineTree.NEXT_ATTEMPT + "] <= $now";
-    /**
-     * A submission in the state of {@code $state} with no next attempt, as an intake or a retry of a manager leaves
-     * it. A query of its own, run once for each state: the query engine of Jahia drops the whole OR that holds a NOT.
-     */
-    static final String NO_ATTEMPT_QUERY = "SELECT * FROM [" + QuarantineTree.HELD_TYPE + "] AS held"
-            + " WHERE ISDESCENDANTNODE(held, [%s])"
-            + " AND held.[" + QuarantineTree.STATE + "] = $state"
-            + " AND NOT held.[" + QuarantineTree.NEXT_ATTEMPT + "] IS NOT NULL";
+    private static final Logger log = LoggerFactory.getLogger(JcrQuarantineSites.class);
+    /** The site keys refused once: the scheduled run warns once for each, and not at each call. */
+    private final Set<String> refusedKeys = ConcurrentHashMap.newKeySet();
 
     /** Runs the callback in a system session of the workspace. A unit test overrides it with a mocked session. */
     <T> T inSystemSession(String workspace, JCRCallback<T> callback) throws RepositoryException {
@@ -73,48 +60,49 @@ public class JcrQuarantineSites implements QuarantineSites {
         }
     }
 
+    /**
+     * Runs the queries of the due submissions of the pass ({@link JcrHeldQueries#dueQueries}) for one row at most. A
+     * site key that the queries refuse has no due submission: a warning names it once.
+     */
     @Override
     public boolean anyDue(String siteKey, Instant now) throws QuarantineStoreException {
+        if (!HeldIds.isSiteKey(siteKey)) {
+            if (refusedKeys.add(siteKey)) {
+                log.warn("Site {}: its key is not one that the quarantine queries, its held submissions are not run",
+                        siteKey);
+            }
+            return false;
+        }
         try {
             return inSystemSession(JcrQuarantineStore.LIVE_WORKSPACE, session -> {
-                String root = QuarantineTree.rootPath(siteKey);
-                if (!session.nodeExists(root)) {
+                if (!session.nodeExists(QuarantineTree.rootPath(siteKey))) {
                     return false;
                 }
-                return due(session, String.format(DUE_QUERY, root), now)
-                        || noAttempt(session, String.format(NO_ATTEMPT_QUERY, root), HeldStates.HELD)
-                        || noAttempt(session, String.format(NO_ATTEMPT_QUERY, root), HeldStates.CHECKING);
+                for (JcrHeldQueries.DueQuery due : JcrHeldQueries.dueQueries(siteKey, null, false)) {
+                    if (found(session, due, now)) {
+                        return true;
+                    }
+                }
+                return false;
             });
         } catch (RepositoryException e) {
             throw new QuarantineStoreException("The due submissions of site " + siteKey + " cannot be read", e);
         }
     }
 
-    private boolean due(JCRSessionWrapper session, String statement, Instant now) throws RepositoryException {
-        Query query = createQuery(session, statement);
-        ValueFactory values = session.getValueFactory();
-        query.bindValue("held", values.createValue(HeldStates.HELD));
-        query.bindValue("checking", values.createValue(HeldStates.CHECKING));
-        query.bindValue("now", values.createValue(calendar(now)));
-        return found(query);
-    }
-
-    private boolean noAttempt(JCRSessionWrapper session, String statement, String state) throws RepositoryException {
-        Query query = createQuery(session, statement);
-        query.bindValue("state", session.getValueFactory().createValue(state));
-        return found(query);
-    }
-
     /** Runs the query for one row at most. */
-    private static boolean found(Query query) throws RepositoryException {
+    private boolean found(JCRSessionWrapper session, JcrHeldQueries.DueQuery due, Instant now)
+            throws RepositoryException {
+        Query query = createQuery(session, due.statement());
+        ValueFactory values = session.getValueFactory();
+        for (Map.Entry<String, String> value : due.values().entrySet()) {
+            query.bindValue(value.getKey(), values.createValue(value.getValue()));
+        }
+        if (due.bindsNow()) {
+            query.bindValue(JcrHeldQueries.NOW_VARIABLE, values.createValue(JcrHeldQueries.utc(now)));
+        }
         query.setLimit(1);
         return query.execute().getNodes().hasNext();
-    }
-
-    private static Calendar calendar(Instant at) {
-        GregorianCalendar calendar = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
-        calendar.setTimeInMillis(at.toEpochMilli());
-        return calendar;
     }
 
     /** Creates a JCR-SQL2 query of the session. A unit test overrides it with a mocked query. */

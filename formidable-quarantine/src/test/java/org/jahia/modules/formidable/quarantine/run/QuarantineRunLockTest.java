@@ -11,7 +11,6 @@ import org.jahia.modules.formidable.quarantine.api.Scope;
 import org.jahia.modules.formidable.quarantine.api.Submitted;
 import org.jahia.modules.formidable.quarantine.digest.ReviewDigest;
 import org.jahia.modules.formidable.quarantine.run.InMemoryQuarantine.Held;
-import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,8 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * The run takes the lock of its site in the JVM and the lock of the run in the repository before it reads, checks its
@@ -185,6 +182,11 @@ class QuarantineRunLockTest {
             public long checkTimeoutSeconds() {
                 return 120;
             }
+
+            @Override
+            public int maxSubmissionsPerPass() {
+                return 500;
+            }
         };
     }
 
@@ -255,9 +257,7 @@ class QuarantineRunLockTest {
     @Test
     void theLocksAreReleasedWhenTheTreeCannotBeRead() throws Exception {
         QuarantineRun run = newRun(600, Duration.ZERO);
-        CheckStore unreadable = mock(CheckStore.class);
-        when(unreadable.forms(SITE)).thenThrow(new QuarantineStoreException("the tree cannot be read"));
-        run.setCheckStore(unreadable);
+        stores.dueRefused = true;
 
         assertThrows(QuarantineStoreException.class, () -> run.tryRun(SITE, null, false));
 
@@ -419,11 +419,9 @@ class QuarantineRunLockTest {
     }
 
     @Test
-    void aPassThatFailsOnAStoreErrorSendsTheDigestOfWhatItMovedBeforeTheFailure() {
-        Held moved = stores.hold(FORM, "VERDICT:PASS\nA note");
-        String unreadableForm = "6a1f0c3e-0000-4000-8000-000000000002";
-        stores.hold(unreadableForm, "VERDICT:PASS\nA note");
-        stores.unlistable = unreadableForm;
+    void aPassWhoseQueryFailsMovesNothingSendsAnEmptyDigestAndReleasesItsLock() {
+        Held waiting = stores.hold(FORM, "VERDICT:PASS\nA note");
+        stores.dueRefused = true;
         QuarantineRun run = newRun(600, Duration.ZERO);
         List<RunReport> digests = new ArrayList<>();
         run.setDigest(digests::add);
@@ -432,9 +430,9 @@ class QuarantineRunLockTest {
                 () -> run.tryRun(SITE, null, false));
 
         assertFalse(failed instanceof PassStoppedException, "the pass did not stop on its lease");
-        assertEquals(HeldStates.NEEDS_REVIEW, moved.state);
+        assertEquals(HeldStates.HELD, waiting.state);
         assertEquals(1, digests.size());
-        assertEquals(List.of(moved.path), digests.get(0).processed().stream().map(RunReport.Processed::path).toList());
+        assertTrue(digests.get(0).processed().isEmpty());
         assertEquals("release " + SITE, lock.calls.get(lock.calls.size() - 1));
     }
 

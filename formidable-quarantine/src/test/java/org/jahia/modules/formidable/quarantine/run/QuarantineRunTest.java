@@ -29,6 +29,7 @@ import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.ItemRecord;
 import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
+import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
 import org.jahia.modules.formidable.quarantine.store.Sha256;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -86,6 +87,8 @@ class QuarantineRunTest {
     private DeferredActions actions;
     private final FakeRunLock runLock = new FakeRunLock();
     private QuarantineRun run;
+    /** The cap of a pass that the next {@link #newRun} configures. */
+    private int maxPerPass = QuarantineRun.DEFAULT_MAX_PER_PASS;
     /** The policy of every form, as the run reads it when it concludes. */
     private FormPolicy policy = FormPolicy.DEFAULT;
 
@@ -116,11 +119,11 @@ class QuarantineRunTest {
         created.addQualifier(MarkerQualifier.remote(calls, outage));
         created.addQualifier(MarkerQualifier.inProcess(calls, outage));
         created.setRunLock(runLock);
-        created.configure(config(settings));
+        created.configure(config(settings, maxPerPass));
         return created;
     }
 
-    private static RunConfig config(RunSettings settings) {
+    private static RunConfig config(RunSettings settings, int maxPerPass) {
         return new RunConfig() {
             @Override
             public Class<? extends Annotation> annotationType() {
@@ -165,6 +168,11 @@ class QuarantineRunTest {
             @Override
             public long checkTimeoutSeconds() {
                 return settings.checkTimeout().toSeconds();
+            }
+
+            @Override
+            public int maxSubmissionsPerPass() {
+                return maxPerPass;
             }
         };
     }
@@ -1375,6 +1383,77 @@ class QuarantineRunTest {
 
         assertEquals(List.of(due.path), paths(report));
         assertEquals(0, stores.listCalls, "the pass walked every record of the form");
+    }
+
+    @Test
+    void aPassSelectsTheDueSubmissionsOfTheSiteOnceWhateverItsNumberOfForms() throws Exception {
+        for (String form : List.of(FORM, OTHER_FORM, "6a1f0c3e-0000-4000-8000-000000000003")) {
+            inState(form, HeldStates.HELD, null);
+        }
+
+        assertEquals(3, runNow().processed().size());
+        assertEquals(1, stores.dueCalls, "one selection for the site, not one for each form");
+    }
+
+    @Test
+    void aPassRunsTheSubmissionsFormByFormEachFormInTheOrderOfItsOldestSubmission() throws Exception {
+        lists.put(OTHER_FORM, List.of(remote("remoteCheck")));
+        Held first = inState(FORM, HeldStates.HELD, null);
+        Held other = inState(OTHER_FORM, HeldStates.HELD, null);
+        Held second = inState(FORM, HeldStates.HELD, null);
+
+        assertEquals(List.of(first.path, second.path, other.path), paths(runNow()));
+    }
+
+    @Test
+    void aPassTakesTheOldestDueSubmissionsUpToItsCapAndTheNextPassTakesTheRest() throws Exception {
+        maxPerPass = 2;
+        run = newRun(RunSettings.DEFAULT);
+        List<Held> due = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            due.add(inState(FORM, HeldStates.HELD, null));
+        }
+
+        assertEquals(List.of(due.get(0).path, due.get(1).path), paths(runNow()));
+        assertEquals(List.of(due.get(2).path, due.get(3).path), paths(runNow()));
+        assertEquals(List.of(due.get(4).path), paths(runNow()));
+        assertEquals(List.of(2, 2, 2), stores.dueLimits, "the cap bounds the query, not only the loop");
+    }
+
+    @Test
+    void aNonPositiveCapFallsBackToTheDefault() throws Exception {
+        maxPerPass = 0;
+        run = newRun(RunSettings.DEFAULT);
+        inState(FORM, HeldStates.HELD, null);
+
+        runNow();
+
+        assertEquals(List.of(QuarantineRun.DEFAULT_MAX_PER_PASS), stores.dueLimits);
+    }
+
+    /** A search index that has not seen the last change yet hands the pass a submission that is no longer due. */
+    @Test
+    void aPassSkipsASubmissionThatTheQueryReturnedButThatIsNoLongerDue() throws Exception {
+        Held completed = inState(FORM, HeldStates.COMPLETED, null);
+        Held ahead = inState(FORM, HeldStates.CHECKING, NOW.plusSeconds(60));
+        stores.staleInIndex.addAll(List.of(completed.path, ahead.path));
+        Held due = inState(FORM, HeldStates.HELD, null);
+
+        assertEquals(List.of(due.path), paths(runNow()));
+        assertEquals(HeldStates.COMPLETED, completed.state);
+        assertEquals(HeldStates.CHECKING, ahead.state);
+        assertTrue(ahead.outcomes.isEmpty(), "no check ran on a submission whose next attempt is ahead");
+    }
+
+    /** Jahia accepts a site key of any length; the queries of the quarantine refuse one over 64 characters. */
+    @Test
+    void aSiteKeyThatTheQueriesRefuseFailsTheRunBeforeAnyLockOrRead() {
+        String longKey = "a".repeat(65);
+
+        assertThrows(QuarantineStoreException.class, () -> run.run(longKey, null, false));
+
+        assertTrue(runLock.calls.isEmpty(), "no lock taken");
+        assertEquals(0, stores.dueCalls, "nothing read");
     }
 
     @Test

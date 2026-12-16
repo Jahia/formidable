@@ -159,12 +159,13 @@ class JcrQuarantineSitesTest {
         assertEquals(List.of(), statements);
     }
 
-    private static final String DUE = "SELECT * FROM [fmdbq:heldSubmission] AS held"
-            + " WHERE ISDESCENDANTNODE(held, [/sites/siteA/formidable-quarantine])"
-            + " AND (held.[state] = $held OR held.[state] = $checking) AND held.[nextAttempt] <= $now";
-    private static final String NO_ATTEMPT = "SELECT * FROM [fmdbq:heldSubmission] AS held"
-            + " WHERE ISDESCENDANTNODE(held, [/sites/siteA/formidable-quarantine])"
-            + " AND held.[state] = $state AND NOT held.[nextAttempt] IS NOT NULL";
+    private static final String SELECT = "SELECT * FROM [fmdbq:heldSubmission] AS held"
+            + " WHERE ISDESCENDANTNODE(held, '/sites/siteA/formidable-quarantine')";
+    private static final String ORDER = " ORDER BY held.[createdAt] ASC";
+    private static final String DUE = SELECT + " AND (held.[state] = $state0 OR held.[state] = $state1)"
+            + " AND held.[nextAttempt] <= $now" + ORDER;
+    private static final String NO_ATTEMPT = SELECT + " AND (held.[state] = $state0)"
+            + " AND NOT held.[nextAttempt] IS NOT NULL" + ORDER;
 
     /** The tree of site A exists, and its queries find a row or not, in their order. */
     private void treeWithHits(Boolean... found) throws RepositoryException {
@@ -177,6 +178,17 @@ class JcrQuarantineSitesTest {
     }
 
     @Test
+    void theGateRunsTheDueQueriesOfThePass() throws Exception {
+        treeWithHits(false, false, false);
+
+        sites.anyDue("siteA", NOW);
+
+        List<String> ofThePass = JcrHeldQueries.dueQueries("siteA", null, false).stream()
+                .map(JcrHeldQueries.DueQuery::statement).toList();
+        assertEquals(ofThePass, statements);
+    }
+
+    @Test
     void aHeldOrCheckingSubmissionWhoseNextAttemptHasComeIsFoundByOneBoundedQuery() throws Exception {
         treeWithHits(true);
 
@@ -184,8 +196,8 @@ class JcrQuarantineSitesTest {
 
         assertEquals(List.of(DUE), statements);
         Query due = queries.get(0);
-        verify(due).bindValue("held", heldValue);
-        verify(due).bindValue("checking", checkingValue);
+        verify(due).bindValue("state0", checkingValue);
+        verify(due).bindValue("state1", heldValue);
         verify(due).bindValue("now", nowValue);
         verify(due).setLimit(1);
         ArgumentCaptor<Calendar> now = ArgumentCaptor.forClass(Calendar.class);
@@ -194,27 +206,27 @@ class JcrQuarantineSitesTest {
     }
 
     @Test
-    void aHeldSubmissionWithNoNextAttemptIsFoundByASecondQueryThatKeepsItsNotOutOfAnyOr() throws Exception {
+    void aCheckingSubmissionWithNoNextAttemptIsFoundByASecondQueryThatKeepsItsNotOutOfAnyOr() throws Exception {
         treeWithHits(false, true);
 
         assertTrue(sites.anyDue("siteA", NOW));
 
         assertEquals(List.of(DUE, NO_ATTEMPT), statements);
         Query noAttempt = queries.get(1);
-        verify(noAttempt).bindValue("state", heldValue);
+        verify(noAttempt).bindValue("state0", checkingValue);
         verify(noAttempt, never()).bindValue(eq("now"), any());
         verify(noAttempt).setLimit(1);
     }
 
     @Test
-    void aCheckingSubmissionWithNoNextAttemptIsFoundByAThirdQuery() throws Exception {
+    void aHeldSubmissionWithNoNextAttemptIsFoundByAThirdQuery() throws Exception {
         treeWithHits(false, false, true);
 
         assertTrue(sites.anyDue("siteA", NOW));
 
         assertEquals(List.of(DUE, NO_ATTEMPT, NO_ATTEMPT), statements);
         Query noAttempt = queries.get(2);
-        verify(noAttempt).bindValue("state", checkingValue);
+        verify(noAttempt).bindValue("state0", heldValue);
         verify(noAttempt).setLimit(1);
     }
 
@@ -224,5 +236,18 @@ class JcrQuarantineSitesTest {
 
         assertFalse(sites.anyDue("siteA", NOW));
         assertEquals(List.of(DUE, NO_ATTEMPT, NO_ATTEMPT), statements);
+    }
+
+    /** Jahia accepts a site key of any length, which the queries of the quarantine refuse over 64 characters. */
+    @Test
+    void aSiteKeyThatTheQueriesRefuseHasNoDueSubmissionAndReadsNothing() throws Exception {
+        String longKey = "a".repeat(65);
+
+        assertFalse(sites.anyDue(longKey, NOW));
+        assertFalse(sites.anyDue(longKey, NOW), "a second call, which logs nothing more");
+        assertFalse(sites.anyDue("site.a", NOW));
+
+        assertEquals(List.of(), statements);
+        assertEquals(List.of(), workspaces, "no session opened");
     }
 }

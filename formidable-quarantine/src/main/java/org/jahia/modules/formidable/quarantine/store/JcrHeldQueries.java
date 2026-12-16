@@ -16,6 +16,7 @@ import javax.jcr.query.QueryManager;
 import javax.jcr.query.RowIterator;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Comparator;
 import java.util.GregorianCalendar;
 import java.util.LinkedHashMap;
@@ -59,9 +60,16 @@ public class JcrHeldQueries implements HeldQueries {
         /** The {@code formId} of each node that the statement selects. */
         List<String> formIds(String statement) throws RepositoryException;
 
-        /** Every record that the statement selects, with {@code now} bound as a date when it is not null. */
-        List<HeldRecord> records(String statement, Map<String, String> values, Instant now)
+        /**
+         * The first records that the statement selects, {@code limit} at most, with {@code now} bound as a date when
+         * it is not null.
+         */
+        List<HeldRecord> records(String statement, Map<String, String> values, Instant now, int limit)
                 throws RepositoryException;
+    }
+
+    /** One query of the due submissions: its statement, its values, and whether it compares a date to the time. */
+    record DueQuery(String statement, Map<String, String> values, boolean bindsNow) {
     }
 
     private static final Logger log = LoggerFactory.getLogger(JcrHeldQueries.class);
@@ -111,37 +119,47 @@ public class JcrHeldQueries implements HeldQueries {
     }
 
     /**
-     * Three queries for a scheduled pass, one for a pass that ignores the schedule: a submission whose next attempt
-     * has come, then one with no next attempt for each state, as {@link JcrQuarantineSites#anyDue} looks for one. A
-     * record is kept once, by its path, and the records are sorted by their time of intake.
+     * The queries of the due submissions: three for the schedule, one when it is ignored. The first selects a
+     * submission whose next attempt has come, then one query for each state selects a submission with no next
+     * attempt. Each is oldest first. The scheduled run asks them for one row at most, a pass for its cap.
+     *
+     * @param formId the identifier of the one form, or {@code null} for every form of the site
+     * @throws IllegalArgumentException when the site key could end the literal of a statement
+     */
+    static List<DueQuery> dueQueries(String siteKey, String formId, boolean ignoreSchedule) {
+        boolean byForm = formId != null;
+        if (ignoreSchedule) {
+            return List.of(new DueQuery(statement(siteKey, byForm, TAKEN.size()), values(formId, TAKEN), false));
+        }
+        List<DueQuery> queries = new ArrayList<>();
+        queries.add(new DueQuery(statement(siteKey, byForm, TAKEN.size(), false, ATTEMPT_CAME), values(formId, TAKEN),
+                true));
+        for (String state : TAKEN) {
+            queries.add(new DueQuery(statement(siteKey, byForm, 1, false, NO_ATTEMPT), values(formId, List.of(state)),
+                    false));
+        }
+        return queries;
+    }
+
+    /**
+     * Runs each of {@link #dueQueries} for {@code limit} rows at most, keeps each record once by its path, and keeps
+     * the {@code limit} oldest: the oldest due submissions are among the first rows of each query.
      */
     @Override
-    public List<HeldRecord> due(String siteKey, String formId, Instant now, boolean ignoreSchedule)
+    public List<HeldRecord> due(String siteKey, String formId, Instant now, boolean ignoreSchedule, int limit)
             throws QuarantineStoreException {
-        boolean byForm = formId != null;
+        Map<String, HeldRecord> due = new LinkedHashMap<>();
         try {
-            if (ignoreSchedule) {
-                return runner.records(statement(siteKey, byForm, TAKEN.size()), values(formId, TAKEN), null);
+            for (DueQuery query : dueQueries(siteKey, formId, ignoreSchedule)) {
+                for (HeldRecord held : runner.records(query.statement(), query.values(),
+                        query.bindsNow() ? now : null, limit)) {
+                    due.putIfAbsent(held.path(), held);
+                }
             }
-            Map<String, HeldRecord> due = new LinkedHashMap<>();
-            keep(due, runner.records(statement(siteKey, byForm, TAKEN.size(), false, ATTEMPT_CAME),
-                    values(formId, TAKEN), now));
-            for (String state : TAKEN) {
-                keep(due, runner.records(statement(siteKey, byForm, 1, false, NO_ATTEMPT),
-                        values(formId, List.of(state)), null));
-            }
-            List<HeldRecord> oldestFirst = new ArrayList<>(due.values());
-            oldestFirst.sort(OLDEST_FIRST);
-            return oldestFirst;
         } catch (RepositoryException e) {
             throw new QuarantineStoreException("Could not query the due held submissions of site " + siteKey, e);
         }
-    }
-
-    private static void keep(Map<String, HeldRecord> due, List<HeldRecord> found) {
-        for (HeldRecord held : found) {
-            due.putIfAbsent(held.path(), held);
-        }
+        return due.values().stream().sorted(OLDEST_FIRST).limit(limit).toList();
     }
 
     /** The statement of the folders of the forms: the children of the root of the site. It binds no value. */
@@ -199,6 +217,13 @@ public class JcrHeldQueries implements HeldQueries {
             values.put(STATE_VARIABLE + index, states.get(index));
         }
         return values;
+    }
+
+    /** The time as a JCR date, in UTC. */
+    static Calendar utc(Instant at) {
+        GregorianCalendar calendar = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
+        calendar.setTimeInMillis(at.toEpochMilli());
+        return calendar;
     }
 
     /** The records that name the site, as an opening by identifier requires; any other is logged and left out. */
@@ -283,15 +308,14 @@ public class JcrHeldQueries implements HeldQueries {
         }
 
         @Override
-        public List<HeldRecord> records(String statement, Map<String, String> values, Instant now)
+        public List<HeldRecord> records(String statement, Map<String, String> values, Instant now, int limit)
                 throws RepositoryException {
             return inLiveSystemSession(session -> {
                 Query query = query(session, statement, values);
                 if (now != null) {
-                    GregorianCalendar at = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
-                    at.setTimeInMillis(now.toEpochMilli());
-                    query.bindValue(NOW_VARIABLE, session.getValueFactory().createValue(at));
+                    query.bindValue(NOW_VARIABLE, session.getValueFactory().createValue(utc(now)));
                 }
+                query.setLimit(limit);
                 List<HeldRecord> records = new ArrayList<>();
                 NodeIterator nodes = query.execute().getNodes();
                 while (nodes.hasNext()) {
