@@ -14,8 +14,8 @@ import java.util.Optional;
 public interface RunLock {
 
     /**
-     * Takes the lock of the run of the site for this long, as a new owner. A site with no quarantine tree has nothing
-     * to run, and the lock is granted with nothing written.
+     * Takes the lock of the run of the site for this long, as a new owner. On a site with no quarantine tree yet, the
+     * take creates the root of the tree, so the lease is written like any other.
      *
      * @return the lease, or empty when another owner holds the lock and its lease has not ended, took it at the same
      *         moment, or the service stopped
