@@ -248,10 +248,11 @@ compare-and-set of every state move:
 - **The lock of the run in the repository.** A pass takes the lock of the run of the site before it reads the held
   submissions of the site. The lock keeps one pass at a time on a site across the cluster:
   - The lock is the node `runLock` under the root of the quarantine tree of the site. It stores the owner of the
-    lock and the end of its lease. A take on a site with no tree yet, such as "run now" before the first held
-    submission, creates the root of the tree first, so every lease is written in the repository. When another
-    server creates the root at the same moment, the take reads the root again and its lock node decides; if the
-    root cannot be read yet, the take does not get the lock.
+    lock and the end of its lease. The lock service grants no lease that it did not write: it refuses the lock of a
+    site with no tree, and a lease whose tree went cannot be extended. It refuses a key that is not a site key, and
+    so does "run now".
+  - A pass on a site with no tree, or with no form in its tree, answers an empty report and takes no lock. When an
+    intake creates the tree during that check, that pass ran on nothing, and the next pass takes the lock.
   - The owner is the identifier of the server (`cluster.node.serverId`), a token that each start of the lock
     service draws, and a token of the holder. Each pass is an owner of its own, even in one server.
   - An owner takes the lock when no owner holds it, or when its lease ended. Two owners that take the lock at the
