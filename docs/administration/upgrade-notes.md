@@ -64,6 +64,23 @@ The download of a held file is off by default. The setting `fileAccess` of
 `org.jahia.modules.formidable.quarantine.files` is `none`, so no reviewer downloads a file until a server
 administrator sets `download` ([The file access](quarantine.md#the-file-access)).
 
+### An earlier build of the quarantine module left version histories
+
+This applies only to an instance that ran a build of `formidable-quarantine` from before 0.7.0. The types of its
+tree then extended `jnt:content`, which is versionable. So each node of the tree got a version history in the
+version storage (`jcr:system/jcr:versionStorage`), and a removed node left its history behind. From 0.7.0, no node
+of the tree is versionable, and no step is needed to deploy: the module deploys over the earlier definitions, and
+the nodes written before keep working.
+
+The histories already written stay until an administrator removes them:
+
+1. Let the scheduled purge, or the mutation `purge`, delete the old submissions first. A history whose node still
+   exists is not an orphan, and stays.
+2. Run the orphan purge of the version storage of Jahia: `NodeVersionHistoryHelper.checkOrphaned` with deletion on
+   (`org.jahia.services.history`). It reads the whole version storage of the platform, not only the quarantine, so
+   its time grows with the size of that storage. Run it at a quiet time, after a backup, and plan it with the
+   owner of the platform.
+
 ## 0.6.x → 0.7.0: the upload limits are enforced, and each refusal has its own code
 
 Nothing to migrate. Check the forms that take files.
