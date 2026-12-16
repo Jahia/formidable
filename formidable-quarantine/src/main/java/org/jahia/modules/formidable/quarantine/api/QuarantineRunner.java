@@ -25,7 +25,7 @@ public interface QuarantineRunner {
      *                                          report names the submissions it processed before the stop
      * @throws QuarantineRunException           when the quarantine tree of the site cannot be read, possibly after
      *                                          the pass processed the submissions of earlier forms
-     * @throws IllegalArgumentException         when the key is not a site key: nothing was read
+     * @throws IllegalArgumentException         when the key cannot name a site node: nothing was read
      */
     RunReport runNow(String siteKey, String formId, boolean ignoreSchedule) throws QuarantineRunException;
 

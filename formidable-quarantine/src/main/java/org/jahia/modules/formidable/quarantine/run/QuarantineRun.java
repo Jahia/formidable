@@ -241,7 +241,7 @@ public class QuarantineRun implements QuarantineRunner {
 
     @Override
     public RunReport runNow(String siteKey, String formId, boolean ignoreSchedule) throws QuarantineRunException {
-        if (!HeldIds.isSiteKey(siteKey)) {
+        if (!HeldIds.isNodeName(siteKey)) {
             throw new IllegalArgumentException("Not a site key");
         }
         try {

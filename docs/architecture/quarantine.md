@@ -249,8 +249,8 @@ compare-and-set of every state move:
   submissions of the site. The lock keeps one pass at a time on a site across the cluster:
   - The lock is the node `runLock` under the root of the quarantine tree of the site. It stores the owner of the
     lock and the end of its lease. The lock service grants no lease that it did not write: it refuses the lock of a
-    site with no tree, and a lease whose tree went cannot be extended. It refuses a key that is not a site key, and
-    so does "run now".
+    site with no tree, and a lease whose tree went cannot be extended. It refuses a site key that cannot name a node,
+    and so does "run now": an empty key, `.`, `..`, or a key that holds one of `/ : [ ] | *`.
   - A pass on a site with no tree, or with no form in its tree, answers an empty report and takes no lock. When an
     intake creates the tree during that check, that pass ran on nothing, and the next pass takes the lock.
   - The owner is the identifier of the server (`cluster.node.serverId`), a token that each start of the lock

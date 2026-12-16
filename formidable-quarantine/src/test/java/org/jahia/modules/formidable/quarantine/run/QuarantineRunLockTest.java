@@ -16,6 +16,8 @@ import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.annotation.Annotation;
 import java.time.Clock;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -219,13 +222,24 @@ class QuarantineRunLockTest {
         assertFalse(siteLocks.of(SITE).isLocked());
     }
 
-    @Test
-    void runNowRefusesAKeyThatIsNotASiteKeyBeforeAnyLock() {
+    @ParameterizedTest
+    @ValueSource(strings = {"siteA/home", "../x", "a/b", "."})
+    void runNowRefusesAKeyThatCannotNameASiteNodeBeforeAnyLock(String key) {
         QuarantineRun run = newRun(600, Duration.ZERO);
 
-        assertThrows(IllegalArgumentException.class, () -> run.runNow("siteA/home", null, false));
+        assertThrows(IllegalArgumentException.class, () -> run.runNow(key, null, false));
 
         assertEquals(List.of(), lock.calls);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"site.a", "a-site-key-of-seventy-characters-that-jahia-accepts-0123456789-abcdefg"})
+    void runNowRunsASiteKeyThatJahiaAccepts(String key) {
+        QuarantineRun run = newRun(600, Duration.ZERO);
+
+        RunReport report = assertDoesNotThrow(() -> run.runNow(key, null, false));
+
+        assertTrue(report.processed().isEmpty());
     }
 
     @Test

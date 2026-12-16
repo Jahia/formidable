@@ -6,6 +6,8 @@ import org.jahia.services.content.JCRPropertyWrapper;
 import org.jahia.services.content.JCRSessionWrapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import javax.jcr.InvalidItemStateException;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.TimeZone;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -131,9 +134,10 @@ class JcrRunLockTest {
         verify(session, never()).save();
     }
 
-    @Test
-    void aKeyThatIsNotASiteKeyIsRefusedBeforeAnyRead() throws Exception {
-        assertThrows(IllegalArgumentException.class, () -> lock.take("siteA/home", LEASE));
+    @ParameterizedTest
+    @ValueSource(strings = {"siteA/home", "../x", "a/b", ".", "..", "", "a:b"})
+    void aKeyThatCannotNameASiteNodeIsRefusedBeforeAnyRead(String key) throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> lock.take(key, LEASE));
 
         verify(session, never()).nodeExists(anyString());
         verify(session, never()).save();
@@ -153,6 +157,19 @@ class JcrRunLockTest {
         verify(site, never()).addNode(anyString(), anyString());
         // the take alone saved
         verify(session, times(1)).save();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"site.a", "a-site-key-of-seventy-characters-that-jahia-accepts-0123456789-abcdefg"})
+    void aSiteKeyThatJahiaAcceptsGetsTheLock(String key) throws Exception {
+        String rootPath = QuarantineTree.rootPath(key);
+        when(session.nodeExists(rootPath)).thenReturn(true);
+        when(session.getNode(rootPath)).thenReturn(root);
+
+        Optional<RunLock.Lease> taken = assertDoesNotThrow(() -> lock.take(key, LEASE));
+
+        assertTrue(taken.isPresent());
+        verify(session).save();
     }
 
     @Test

@@ -19,7 +19,7 @@ public interface RunLock {
      *
      * @return the lease, or empty when the site has no quarantine tree, another owner holds the lock and its lease has
      *         not ended, another owner took it at the same moment, or the service stopped
-     * @throws IllegalArgumentException when the key is not a site key
+     * @throws IllegalArgumentException when the key cannot name a site node
      * @throws QuarantineStoreException when the repository cannot be read or written
      */
     Optional<Lease> take(String siteKey, Duration length) throws QuarantineStoreException;

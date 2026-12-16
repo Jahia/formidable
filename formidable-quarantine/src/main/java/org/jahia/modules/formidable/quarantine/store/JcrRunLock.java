@@ -91,7 +91,7 @@ public class JcrRunLock implements RunLock {
 
     @Override
     public Optional<Lease> take(String siteKey, Duration length) throws QuarantineStoreException {
-        if (!HeldIds.isSiteKey(siteKey)) {
+        if (!HeldIds.isNodeName(siteKey)) {
             throw new IllegalArgumentException("Not a site key");
         }
         if (deactivated.get()) {
