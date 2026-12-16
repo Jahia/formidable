@@ -106,7 +106,21 @@ const FileChecks = ({file, name, downloadLabel, language, downloads}: FileChecks
             width: '33%',
             render: ({data}) => (data.verdict ? <VerdictChip verdict={data.verdict}/> : <CheckStatusText status={data.status}/>)
         },
-        {key: 'reasonCode', label: t('quarantine.detail.reason'), render: ({value}) => (value ? <code>{value as string}</code> : '')}
+        {
+            key: 'reasonCode',
+            label: t('quarantine.detail.reason'),
+            render: ({data}) => (
+                <div className="fmdbq-cell-stack">
+                    {data.reasonCode && <code>{data.reasonCode}</code>}
+                    {/* text of a remote check: a React text node, never markup */}
+                    {data.detail && (
+                        <Typography className="fmdbq-secondary" data-sel-role="quarantine-check-detail">
+                            {t('quarantine.detail.checkDetail')} <bdi>{data.detail}</bdi>
+                        </Typography>
+                    )}
+                </div>
+            )
+        }
     ];
     return (
         <div className="fmdbq-block" data-sel-role="quarantine-file">

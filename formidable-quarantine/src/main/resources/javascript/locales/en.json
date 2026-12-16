@@ -125,6 +125,7 @@
 			"checksTable": "{{name}}: checks",
 			"verdict": "Verdict",
 			"reason": "Reason",
+			"checkDetail": "Detail from the check:",
 			"decision": "Decision",
 			"decisionFile": "File",
 			"at": "At",

@@ -41,7 +41,11 @@ public sealed interface Outcome permits Outcome.Pending, Outcome.Result, Outcome
      *
      * @param verdict    the verdict
      * @param reasonCode a short code that names the reason, such as {@code stub.marker}; never a value of the file
-     * @param detail     a short text for the audit, or null
+     * @param detail     a short text of the check's own result, such as the name of a malware family, or null. The
+     *                   module stores it with the last outcome of the check, kept as long as the held submission,
+     *                   and shows it to the managers of the site as plain text. It keeps at most 500 characters,
+     *                   with each run of white space, control or bidi characters made one space, and drops a blank
+     *                   text. It must hold no submitted data: no value of the form, no file content and no file name
      */
     record Result(Verdict verdict, String reasonCode, String detail) implements Outcome {
         public Result {

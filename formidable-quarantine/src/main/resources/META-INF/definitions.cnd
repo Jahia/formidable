@@ -106,6 +106,7 @@
  - ticket (string) indexed=no
  - attempts (long) = 0 autocreated indexed=no
  - sha256 (string) mandatory indexed=no
+ - detail (string) indexed=no
 
 // Why the run stopped a held submission (checks/decision): a reason of the chain such as CHECK_FAILED or
 // FILE_WITHHELD, or INTEGRITY_FAILED, or ACTION_FAILED with the index of the action to resume from. The item, the

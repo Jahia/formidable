@@ -69,6 +69,7 @@ const HELD_DETAIL = gql`
                 type
                 verdict
                 reasonCode
+                detail
             }
         }
         decision {
@@ -172,6 +173,8 @@ export interface CheckOutcome {
     type: string | null;
     verdict: string | null;
     reasonCode: string | null;
+    /** The text the check gave with its verdict, from a remote service: shown as plain text only. */
+    detail: string | null;
 }
 
 export interface HeldFile {

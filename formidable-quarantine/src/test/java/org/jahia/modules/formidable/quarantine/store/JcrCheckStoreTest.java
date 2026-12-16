@@ -92,6 +92,52 @@ class JcrCheckStoreTest {
     }
 
     @Test
+    void theDetailOfAnOutcomeIsWrittenAndAnOutcomeWithNoneRemovesTheOneBefore() throws Exception {
+        JCRNodeWrapper item = mock(JCRNodeWrapper.class);
+        JCRNodeWrapper outcome = mock(JCRNodeWrapper.class);
+        JCRPropertyWrapper detail = mock(JCRPropertyWrapper.class);
+        when(checks.hasNode(ITEM)).thenReturn(true);
+        when(checks.getNode(ITEM)).thenReturn(item);
+        when(item.hasNode("remoteCheck")).thenReturn(true);
+        when(item.getNode("remoteCheck")).thenReturn(outcome);
+
+        store.writeOutcome(HELD_PATH, new OutcomeRecord(ITEM, "remoteCheck", SHA256, OutcomeRecord.FAIL,
+                "scan.malware", false, null, 0, AT, "malware family X"));
+        verify(outcome).setProperty(JcrCheckStore.DETAIL, "malware family X");
+
+        when(outcome.hasProperty(JcrCheckStore.DETAIL)).thenReturn(true);
+        when(outcome.getProperty(JcrCheckStore.DETAIL)).thenReturn(detail);
+        store.writeOutcome(HELD_PATH, new OutcomeRecord(ITEM, "remoteCheck", SHA256, OutcomeRecord.PASS,
+                "scan.clean", false, null, 0, AT));
+        verify(detail).remove();
+    }
+
+    @Test
+    void anOutcomeIsReadWithItsDetailAndAnOutcomeOfAnEarlierBuildWithNone() throws Exception {
+        JCRNodeWrapper earlier = outcome(OutcomeRecord.PASS);
+        when(earlier.getName()).thenReturn("allowedFiles");
+        JCRNodeWrapper detailed = outcome(OutcomeRecord.FAIL);
+        when(detailed.getName()).thenReturn("remoteCheck");
+        when(property(detailed, JcrCheckStore.DETAIL).getString()).thenReturn("malware family X");
+        for (JCRNodeWrapper node : List.of(earlier, detailed)) {
+            when(property(node, QuarantineTree.SHA256).getString()).thenReturn(SHA256);
+        }
+        JCRNodeWrapper item = mock(JCRNodeWrapper.class);
+        when(item.getName()).thenReturn(ITEM);
+        when(item.isNodeType(JcrCheckStore.ITEM_OUTCOMES_TYPE)).thenReturn(true);
+        JCRNodeIteratorWrapper outcomes = children(earlier, detailed);
+        when(item.getNodes()).thenReturn(outcomes);
+        JCRNodeIteratorWrapper items = children(item);
+        when(checks.getNodes()).thenReturn(items);
+
+        List<OutcomeRecord> read = store.outcomes(HELD_PATH);
+
+        assertEquals(List.of(new OutcomeRecord(ITEM, "allowedFiles", SHA256, OutcomeRecord.PASS, null, false, null, 0,
+                null), new OutcomeRecord(ITEM, "remoteCheck", SHA256, OutcomeRecord.FAIL, null, false, null, 0, null,
+                "malware family X")), read);
+    }
+
+    @Test
     void aDecisionReplacesTheOneBefore() throws Exception {
         JCRNodeWrapper before = mock(JCRNodeWrapper.class);
         JCRNodeWrapper after = mock(JCRNodeWrapper.class);
