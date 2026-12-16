@@ -21,7 +21,7 @@ public final class QuarantineTree {
     public static final String VALUES_TYPE = "fmdbq:values";
     public static final String SENSITIVE_VALUES_TYPE = "fmdbq:sensitiveValues";
     public static final String ITEM_TYPE = "fmdbq:item";
-    /** The type of the two containers {@link #CHECKS} and {@link #AUDIT}, which accept any {@code jnt:content}. */
+    /** The type of the two containers {@link #CHECKS} and {@link #AUDIT}, which accept any node type. */
     public static final String RECORDS_TYPE = "fmdbq:records";
 
     /** Under a held submission, the public values. */
