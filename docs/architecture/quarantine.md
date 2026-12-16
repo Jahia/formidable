@@ -143,7 +143,10 @@ the check says so in the Page Builder and in the content editor.
 
 The check API follows semantic versioning. Jahia implements the types marked `@ProviderType`, and a check module
 implements the types marked `@ConsumerType`. ADR 0003 decides that the build compares the exported package with its
-last release. No pom of the repository configures that comparison.
+last release. The comparison needs a released artifact of the module, and the first one is the release 0.7.0. A
+production tag is not a Maven release. No pom of the repository configures the comparison, so a reviewer checks each
+change to `org.jahia.modules.formidable.quarantine.api` by hand. A check module outside the repository compiles
+against this package, and a change that removes or changes a public signature breaks that module at deploy.
 
 ## Ownership of a form
 
