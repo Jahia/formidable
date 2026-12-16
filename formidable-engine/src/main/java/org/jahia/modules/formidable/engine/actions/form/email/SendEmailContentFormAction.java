@@ -26,11 +26,13 @@ import javax.jcr.RepositoryException;
 import javax.mail.util.ByteArrayDataSource;
 import javax.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
@@ -43,7 +45,8 @@ import java.util.stream.Collectors;
  *   - {@code attachFiles}         – whether validated uploaded files should be attached
  *   - {@code maxAttachmentSizeMb} – per-attachment size cap for this email action, never above the server file limit
  *
- * A file over the cap is left out: a WARN line names its field, and the body names the file.
+ * A file over the cap is left out: a WARN line names its field, and the body names the file. So is a file that cannot
+ * be attached. Two files whose attachment names match keep both: the second gets a numbered name.
  *
  * The email subject is derived from the submitted form title.
  */
@@ -57,6 +60,8 @@ public class SendEmailContentFormAction implements FormAction {
     static final String NOT_ATTACHED_KEY = "fmdb_emailContentAction.fileNotAttached";
     static final String NOT_ATTACHED_PLACEHOLDER = "name";
     static final String NOT_ATTACHED_TEXT = "The file \"${name}\" was not attached to this e-mail because of its size.";
+    static final String NOT_READ_KEY = "fmdb_emailContentAction.fileNotRead";
+    static final String NOT_READ_TEXT = "The file \"${name}\" could not be attached to this e-mail.";
 
     private MailService mailService;
     private UploadsConfigService configService;
@@ -115,15 +120,14 @@ public class SendEmailContentFormAction implements FormAction {
         message.setFrom(from);
         message.setSubject(subject.isBlank() ? DEFAULT_SUBJECT : subject);
 
-        List<String> notAttached = List.of();
+        Attachments attachments = Attachments.NONE;
         if (JcrProps.bool(actionNode, "attachFiles", false)) {
-            Attachments attachments = buildAttachments(actionNode, files);
+            attachments = buildAttachments(actionNode, files);
             message.setAttachments(attachments.attached());
-            notAttached = attachments.leftOutNames();
         }
-        Locale locale = notAttached.isEmpty() ? null : submissionLocale(actionNode, session);
-        message.setTextBody(buildTextBody(subject, parameters, notAttachedLines(notAttached, locale, FieldEscaper::plainText)));
-        message.setHtmlBody(buildHtmlBody(subject, parameters, notAttachedLines(notAttached, locale, FieldEscaper::html)));
+        Locale locale = attachments.allAttached() ? null : submissionLocale(actionNode, session);
+        message.setTextBody(buildTextBody(subject, parameters, attachments.notAttachedLines(locale, FieldEscaper::plainText)));
+        message.setHtmlBody(buildHtmlBody(subject, parameters, attachments.notAttachedLines(locale, FieldEscaper::html)));
 
         try {
             // Note: Jahia's MailService.sendMessage() queues the message through a Camel route.
@@ -210,10 +214,15 @@ public class SendEmailContentFormAction implements FormAction {
      * the sentence names the file and gives no link to it.
      */
     static List<String> notAttachedLines(List<String> fileNames, Locale locale, UnaryOperator<String> escaper) {
+        return leftOutLines(fileNames, NOT_ATTACHED_KEY, NOT_ATTACHED_TEXT, locale, escaper);
+    }
+
+    private static List<String> leftOutLines(List<String> fileNames, String key, String fallback, Locale locale,
+            UnaryOperator<String> escaper) {
         if (fileNames.isEmpty()) {
             return List.of();
         }
-        String template = FieldActionDispatcher.bundleText(NOT_ATTACHED_KEY, locale, NOT_ATTACHED_TEXT);
+        String template = FieldActionDispatcher.bundleText(key, locale, fallback);
         return fileNames.stream()
                 .map(name -> escaper.apply(TemplateInterpolator.interpolate(
                         template, Map.of(NOT_ATTACHED_PLACEHOLDER, List.of(FieldEscaper.plainText(name))), FieldEscaper::plainText)))
@@ -241,8 +250,24 @@ public class SendEmailContentFormAction implements FormAction {
         }
     }
 
-    /** The files attached to the e-mail, by name, and the names of those the attachment limit left out. */
-    record Attachments(Map<String, DataHandler> attached, List<String> leftOutNames) {
+    /**
+     * The files attached to the e-mail, by name, the names of those the attachment limit left out, and the names of
+     * those that could not be attached.
+     */
+    record Attachments(Map<String, DataHandler> attached, List<String> leftOutNames, List<String> notReadNames) {
+
+        static final Attachments NONE = new Attachments(Map.of(), List.of(), List.of());
+
+        boolean allAttached() {
+            return leftOutNames.isEmpty() && notReadNames.isEmpty();
+        }
+
+        /** The lines of the body: the files over the limit first, then the files that could not be attached. */
+        List<String> notAttachedLines(Locale locale, UnaryOperator<String> escaper) {
+            List<String> lines = new ArrayList<>(SendEmailContentFormAction.notAttachedLines(leftOutNames, locale, escaper));
+            lines.addAll(leftOutLines(notReadNames, NOT_READ_KEY, NOT_READ_TEXT, locale, escaper));
+            return lines;
+        }
     }
 
     private Attachments buildAttachments(
@@ -252,7 +277,9 @@ public class SendEmailContentFormAction implements FormAction {
         long configuredBytes = readMaxAttachmentSizeBytes(actionNode);
         long effectiveMaxBytes = Math.min(configuredBytes, configService.getUploadMaxFileSizeBytes());
         Map<String, DataHandler> attachments = new LinkedHashMap<>();
+        Set<String> usedNames = new HashSet<>();
         List<String> leftOut = new ArrayList<>();
+        List<String> notRead = new ArrayList<>();
 
         for (SubmittedFile file : files) {
             // size() reads the stored length; data() clones the whole array, so it is
@@ -266,16 +293,40 @@ public class SendEmailContentFormAction implements FormAction {
                 continue;
             }
             try {
-                String attachmentName = ContentDispositionUtils.toRfc6266FilenameFallback(file.originalName());
-                ByteArrayDataSource dataSource = new ByteArrayDataSource(file.data(), file.mimeType());
+                ByteArrayDataSource dataSource = readFile(file);
+                String attachmentName = uniqueName(ContentDispositionUtils.toRfc6266FilenameFallback(file.originalName()), usedNames);
                 dataSource.setName(attachmentName);
                 attachments.put(attachmentName, new DataHandler(dataSource));
             } catch (Exception e) {
-                log.warn("Could not attach file '{}' to form content email: {}", file.originalName(), e.getMessage());
+                if (log.isWarnEnabled()) {
+                    log.warn("File of field '{}' left out of the e-mail of {}: it could not be attached ({}).",
+                            file.fieldName(), actionNode.getPath(), e.getClass().getSimpleName());
+                }
+                notRead.add(file.originalName());
             }
         }
 
-        return new Attachments(attachments, leftOut);
+        return new Attachments(attachments, leftOut, notRead);
+    }
+
+    /** The content of one file, to attach: package-private so a test can make it fail. */
+    ByteArrayDataSource readFile(SubmittedFile file) {
+        return new ByteArrayDataSource(file.data(), file.mimeType());
+    }
+
+    /**
+     * The name, or the first free {@code base (n).ext} from 2 on, compared without case: a mail client saves the
+     * attachments of one e-mail side by side, and two of them with one name would hide one.
+     */
+    static String uniqueName(String name, Set<String> usedNames) {
+        String candidate = name;
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String extension = dot > 0 ? name.substring(dot) : "";
+        for (int n = 2; !usedNames.add(candidate.toLowerCase(Locale.ROOT)); n++) {
+            candidate = base + " (" + n + ")" + extension;
+        }
+        return candidate;
     }
 
     private static String joinValues(List<String> values) {
