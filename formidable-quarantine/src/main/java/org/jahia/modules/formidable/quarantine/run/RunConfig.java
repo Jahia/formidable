@@ -43,7 +43,8 @@ public @interface RunConfig {
             + "At most half of lockLeaseSeconds.")
     long checkTimeoutSeconds() default 120;
 
-    @AttributeDefinition(description = "The most due submissions that one pass over a site takes, the oldest first. "
+    @AttributeDefinition(description = "The most due submissions that one pass over a site takes: first those with "
+            + "no next attempt, oldest first, then those whose next attempt comes first. "
             + "The next pass takes the rest. A value that is not positive falls back to 500.")
     int maxSubmissionsPerPass() default 500;
 }

@@ -163,7 +163,7 @@ class JcrQuarantineSitesTest {
             + " WHERE ISDESCENDANTNODE(held, '/sites/siteA/formidable-quarantine')";
     private static final String ORDER = " ORDER BY held.[createdAt] ASC";
     private static final String DUE = SELECT + " AND (held.[state] = $state0 OR held.[state] = $state1)"
-            + " AND held.[nextAttempt] <= $now" + ORDER;
+            + " AND held.[nextAttempt] <= $now ORDER BY held.[nextAttempt] ASC, held.[createdAt] ASC";
     private static final String NO_ATTEMPT = SELECT + " AND (held.[state] = $state0)"
             + " AND NOT held.[nextAttempt] IS NOT NULL" + ORDER;
 

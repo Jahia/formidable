@@ -212,7 +212,7 @@ describe('Quarantine - 98 The run of the checks releases, rejects or withholds a
 		});
 	});
 
-	it('Q67: a run on schedule takes a checking submission whose next attempt has come', () => {
+	it('Q68: a run on schedule takes a checking submission whose next attempt has come', () => {
 		createPublishedLiveFormPage('quarantine-due-form', 'Quarantine due form', fields(), undefined, undefined, {
 			qualifiers: [getRemoteStubCheckNode()],
 			deferredActions: [getSaveToJcrActionNode()]

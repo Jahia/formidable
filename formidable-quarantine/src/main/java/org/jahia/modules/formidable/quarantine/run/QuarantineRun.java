@@ -70,7 +70,7 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p>A submission is due when its state is {@code held} or {@code checking}, with no next attempt or a next attempt
  * that is not in the future. A run that ignores the schedule takes every submission in one of these two states. A pass
- * reads only these, the oldest ones up to its cap, by the queries of {@link HeldQueries#due}, runs them form by form,
+ * reads only these, the first ones up to its cap, by the queries of {@link HeldQueries#due}, runs them form by form,
  * and checks each again before it runs it.</p>
  *
  * <p>Once a pass released its locks, it hands its report to the {@link ReviewDigest}, a pass that stopped on a lost
@@ -87,7 +87,7 @@ public class QuarantineRun implements QuarantineRunner {
     public static final String PID = "org.jahia.modules.formidable.quarantine.run";
     /** How long the lock of the run of a site stays held after a server stopped without releasing it. */
     static final Duration DEFAULT_LEASE = Duration.ofMinutes(10);
-    /** The most due submissions that one pass takes, oldest first; the next pass takes the rest. */
+    /** The most due submissions that one pass takes, in the order of {@link HeldQueries#due}. */
     static final int DEFAULT_MAX_PER_PASS = 500;
 
     private final CheckList checkList;
@@ -405,10 +405,10 @@ public class QuarantineRun implements QuarantineRunner {
         return new RunReport(siteKey, formId, processed);
     }
 
-    /** The submissions form by form, each form in the order of its oldest submission, each oldest first. */
-    static List<HeldRecord> byForm(List<HeldRecord> oldestFirst) {
+    /** The submissions form by form, each form at the place of its first submission, each in the order given. */
+    static List<HeldRecord> byForm(List<HeldRecord> ordered) {
         Map<String, List<HeldRecord>> forms = new LinkedHashMap<>();
-        for (HeldRecord held : oldestFirst) {
+        for (HeldRecord held : ordered) {
             forms.computeIfAbsent(held.formId(), form -> new ArrayList<>()).add(held);
         }
         return forms.values().stream().flatMap(List::stream).toList();

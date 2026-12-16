@@ -1,7 +1,7 @@
 import org.jahia.services.content.JCRSessionFactory
 
 // Moves, in live, the next attempt of a held submission (__PATH__) one minute into the past, as if its back-off had
-// ended: a run on schedule then takes it (Q67). No spec waits for time.
+// ended: a run on schedule then takes it (Q68). No spec waits for time.
 // cy.executeGroovy only surfaces installed/failed, so a missing held submission throws and the caller sees ".failed".
 def path = "__PATH__"
 def session = JCRSessionFactory.getInstance().getCurrentSystemSession("live", null, null)

@@ -174,7 +174,7 @@ its default.
 | | `maxAttempts` | `10` | The number of attempts after which the submission goes to review with the reason `ATTEMPTS_EXHAUSTED`. |
 | | `lockLeaseSeconds` | `600` | How long the lock of the run of a site stays taken after a server stopped without a release. |
 | | `checkTimeoutSeconds` | `120` | How long the run waits for one call of a check. A longer call is a retryable failure, `check.timeout`. At most half of `lockLeaseSeconds`. |
-| | `maxSubmissionsPerPass` | `500` | The largest number of due submissions that one pass over a site takes, the oldest first. The next pass, one period later, takes the rest. |
+| | `maxSubmissionsPerPass` | `500` | The largest number of due submissions that one pass over a site takes: first the submissions that were never tried, oldest first, then those whose next attempt comes first. The next pass, one period later, takes the rest. |
 | | `allowInProcessFirst` | `false` | `true` lets a check that reads the bytes inside the server come before a remote check. |
 | `org.jahia.modules.formidable.quarantine.retention` | `retentionDays` | `30` | The number of days that the module keeps a completed or rejected submission after its last change. |
 | | `periodSeconds` | `86400` | The period of the scheduled purge, in seconds. `0` turns the scheduled purge off. |

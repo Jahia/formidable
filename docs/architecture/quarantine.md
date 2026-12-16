@@ -218,13 +218,16 @@ sequenceDiagram
 - A submission is due when its state is `held` or `checking`, with no next attempt or a next attempt reached.
 - A pass reads only the due submissions of the site. Three queries of the search index select them, the same
   queries that the scheduled run uses to look for a due submission ([The lock of the run](#the-lock-of-the-run)). A
-  "run now" that ignores the schedule runs one query of the two states. A "run now" of one form adds the form to
-  each query. The pass reads none of the completed or rejected submissions that the retention keeps, so its cost
+  "run now" that ignores the schedule runs the same three queries, with any next attempt in place of one that has
+  come. A "run now" of one form adds the form to each query. The pass reads none of the completed or rejected submissions that the retention keeps, so its cost
   follows the number of due submissions, not the traffic.
-- A pass takes `maxSubmissionsPerPass` due submissions at most, 500 by default: the oldest ones. Each query reads
-  that many rows at most. The next pass, one period later, takes the rest. The pass runs them form by form: first
-  the form of the oldest submission, then the form of the oldest submission left, and so on. Within a form, the
-  oldest first. Before it runs a submission, the pass checks it again by the rule of a due submission, and skips it
+- A pass takes `maxSubmissionsPerPass` due submissions at most, 500 by default. It takes first the submissions with
+  no next attempt, oldest first, then the submissions whose next attempt comes first. Each query reads that many
+  rows at most. A submission that the pass tried and left in `held` or `checking` gets a next attempt in the
+  future, so it comes after the submissions never tried, and the next pass, one period later, takes the rest. This
+  holds for a repeated "run now" that ignores the schedule too. The pass runs its
+  submissions form by form: each form at the place of its first submission in that order, and within a form in
+  that order. Before it runs a submission, the pass checks it again by the rule of a due submission, and skips it
   when the submission is no longer due.
 - A site whose key holds a character other than an ASCII letter, a digit, `-` or `_`, or more than 64
   characters, is never run: the queries cannot name its tree. The scheduled run logs a warning once for that site,

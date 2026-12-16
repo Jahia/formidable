@@ -48,7 +48,15 @@ public class JcrHeldQueries implements HeldQueries {
     static final String ATTEMPT_CAME = " AND held.[" + QuarantineTree.NEXT_ATTEMPT + "] <= $" + NOW_VARIABLE;
     /** No next attempt; never inside an OR: the query engine of Jahia drops the whole OR that holds a NOT. */
     static final String NO_ATTEMPT = " AND NOT held.[" + QuarantineTree.NEXT_ATTEMPT + "] IS NOT NULL";
-    private static final Comparator<HeldRecord> OLDEST_FIRST = Comparator.comparing(HeldRecord::createdAt);
+    /** A next attempt, come or not. */
+    static final String ANY_ATTEMPT = " AND held.[" + QuarantineTree.NEXT_ATTEMPT + "] IS NOT NULL";
+    /** The next attempt that comes first, then the oldest: the order of a pass among the submissions tried. */
+    static final String BY_NEXT_ATTEMPT = " ORDER BY held.[" + QuarantineTree.NEXT_ATTEMPT + "] ASC, held.["
+            + QuarantineTree.CREATED_AT + "] ASC";
+    /** The order of a pass: no next attempt first, oldest first; then the next attempt that comes first. */
+    private static final Comparator<HeldRecord> PASS_ORDER = Comparator
+            .comparing(HeldRecord::nextAttempt, Comparator.nullsFirst(Comparator.<Instant>naturalOrder()))
+            .thenComparing(HeldRecord::createdAt);
 
     /** Runs a statement with its bound values: the seam a unit test replaces. */
     interface Runner {
@@ -119,21 +127,20 @@ public class JcrHeldQueries implements HeldQueries {
     }
 
     /**
-     * The queries of the due submissions: three for the schedule, one when it is ignored. The first selects a
-     * submission whose next attempt has come, then one query for each state selects a submission with no next
-     * attempt. Each is oldest first. The scheduled run asks them for one row at most, a pass for its cap.
+     * The three queries of the due submissions. The first selects a submission whose next attempt has come, or that
+     * has a next attempt at all when the schedule is ignored, in the order of the next attempt. Then one query for
+     * each state selects a submission with no next attempt, oldest first. The scheduled run asks them for one row at
+     * most, a pass for its cap.
      *
      * @param formId the identifier of the one form, or {@code null} for every form of the site
      * @throws IllegalArgumentException when the site key could end the literal of a statement
      */
     static List<DueQuery> dueQueries(String siteKey, String formId, boolean ignoreSchedule) {
         boolean byForm = formId != null;
-        if (ignoreSchedule) {
-            return List.of(new DueQuery(statement(siteKey, byForm, TAKEN.size()), values(formId, TAKEN), false));
-        }
         List<DueQuery> queries = new ArrayList<>();
-        queries.add(new DueQuery(statement(siteKey, byForm, TAKEN.size(), false, ATTEMPT_CAME), values(formId, TAKEN),
-                true));
+        String attempt = ignoreSchedule ? ANY_ATTEMPT : ATTEMPT_CAME;
+        queries.add(new DueQuery(statement(siteKey, byForm, TAKEN.size(), attempt, BY_NEXT_ATTEMPT),
+                values(formId, TAKEN), !ignoreSchedule));
         for (String state : TAKEN) {
             queries.add(new DueQuery(statement(siteKey, byForm, 1, false, NO_ATTEMPT), values(formId, List.of(state)),
                     false));
@@ -143,7 +150,9 @@ public class JcrHeldQueries implements HeldQueries {
 
     /**
      * Runs each of {@link #dueQueries} for {@code limit} rows at most, keeps each record once by its path, and keeps
-     * the {@code limit} oldest: the oldest due submissions are among the first rows of each query.
+     * the {@code limit} first in the order of a pass: they are among the first rows of each query. A submission with
+     * no next attempt comes first, oldest first, then the submission whose next attempt comes first, so that a
+     * repeated pass that ignores the schedule reaches the submissions beyond its cap.
      */
     @Override
     public List<HeldRecord> due(String siteKey, String formId, Instant now, boolean ignoreSchedule, int limit)
@@ -159,7 +168,7 @@ public class JcrHeldQueries implements HeldQueries {
         } catch (RepositoryException e) {
             throw new QuarantineStoreException("Could not query the due held submissions of site " + siteKey, e);
         }
-        return due.values().stream().sorted(OLDEST_FIRST).limit(limit).toList();
+        return due.values().stream().sorted(PASS_ORDER).limit(limit).toList();
     }
 
     /** The statement of the folders of the forms: the children of the root of the site. It binds no value. */
@@ -191,6 +200,12 @@ public class JcrHeldQueries implements HeldQueries {
 
     /** The statement of {@link #statement(String, boolean, int, boolean)}, with one more condition before its order. */
     static String statement(String siteKey, boolean byForm, int states, boolean newestFirst, String condition) {
+        return statement(siteKey, byForm, states, condition,
+                " ORDER BY held.[" + QuarantineTree.CREATED_AT + (newestFirst ? "] DESC" : "] ASC"));
+    }
+
+    /** The statement with one more condition, in the order of {@code orderBy}. */
+    private static String statement(String siteKey, boolean byForm, int states, String condition, String orderBy) {
         String root = checkedRoot(siteKey);
         StringBuilder sql = new StringBuilder("SELECT * FROM [").append(QuarantineTree.HELD_TYPE)
                 .append("] AS held WHERE ISDESCENDANTNODE(held, '").append(root).append("')");
@@ -204,8 +219,7 @@ public class JcrHeldQueries implements HeldQueries {
         if (states > 0) {
             sql.append(')');
         }
-        return sql.append(condition).append(" ORDER BY held.[").append(QuarantineTree.CREATED_AT).append(newestFirst ? "] DESC" : "] ASC")
-                .toString();
+        return sql.append(condition).append(orderBy).toString();
     }
 
     static Map<String, String> values(String formId, List<String> states) {

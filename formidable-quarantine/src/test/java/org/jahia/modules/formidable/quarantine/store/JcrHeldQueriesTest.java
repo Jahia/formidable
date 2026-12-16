@@ -193,6 +193,12 @@ class JcrHeldQueriesTest {
             + " WHERE ISDESCENDANTNODE(held, '/sites/siteA/formidable-quarantine')";
     private static final String BY_FORM = " AND held.[" + QuarantineTree.FORM_ID + "] = $form";
     private static final String OLDEST_FIRST = " ORDER BY held.[" + QuarantineTree.CREATED_AT + "] ASC";
+    private static final String BY_NEXT_ATTEMPT = " ORDER BY held.[" + QuarantineTree.NEXT_ATTEMPT + "] ASC, held.["
+            + QuarantineTree.CREATED_AT + "] ASC";
+    /** The order of a pass: no next attempt first, oldest first, then the next attempt that comes first. */
+    private static final Comparator<HeldRecord> PASS_ORDER = Comparator
+            .comparing(HeldRecord::nextAttempt, Comparator.nullsFirst(Comparator.<Instant>naturalOrder()))
+            .thenComparing(HeldRecord::createdAt);
     private static final Pattern STATES = Pattern.compile("^ AND \\(held\\.\\[" + QuarantineTree.STATE
             + "] = \\$(state\\d)(?: OR held\\.\\[" + QuarantineTree.STATE + "] = \\$(state\\d))?\\)");
 
@@ -208,8 +214,10 @@ class JcrHeldQueriesTest {
         public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int limit)
                 throws RepositoryException {
             super.records(statement, bound, now, limit);
-            assertTrue(statement.startsWith(SELECT) && statement.endsWith(OLDEST_FIRST), statement);
-            String clauses = statement.substring(SELECT.length(), statement.length() - OLDEST_FIRST.length());
+            boolean byNextAttempt = statement.endsWith(BY_NEXT_ATTEMPT);
+            assertTrue(statement.startsWith(SELECT) && (byNextAttempt || statement.endsWith(OLDEST_FIRST)), statement);
+            String clauses = statement.substring(SELECT.length(),
+                    statement.length() - (byNextAttempt ? BY_NEXT_ATTEMPT : OLDEST_FIRST).length());
             List<Predicate<HeldRecord>> conditions = new ArrayList<>();
             if (clauses.startsWith(BY_FORM)) {
                 conditions.add(held -> bound.get("form").equals(held.formId()));
@@ -227,12 +235,17 @@ class JcrHeldQueriesTest {
                 assertNull(now, statement);
                 if (clauses.equals(JcrHeldQueries.NO_ATTEMPT)) {
                     conditions.add(held -> held.nextAttempt() == null);
+                } else if (clauses.equals(JcrHeldQueries.ANY_ATTEMPT)) {
+                    conditions.add(held -> held.nextAttempt() != null);
                 } else {
                     assertEquals("", clauses, "a clause that the index does not answer");
                 }
             }
+            Comparator<HeldRecord> order = byNextAttempt
+                    ? Comparator.comparing(HeldRecord::nextAttempt).thenComparing(HeldRecord::createdAt)
+                    : Comparator.comparing(HeldRecord::createdAt);
             return stored.stream().filter(held -> conditions.stream().allMatch(test -> test.test(held)))
-                    .sorted(Comparator.comparing(HeldRecord::createdAt)).limit(limit).toList();
+                    .sorted(order).limit(limit).toList();
         }
     }
 
@@ -245,7 +258,7 @@ class JcrHeldQueriesTest {
     }
 
     @Test
-    void theDueQueriesSelectExactlyTheSubmissionsThatAPassTakesOnceEachAndOldestFirst() throws Exception {
+    void theDueQueriesSelectExactlyTheSubmissionsThatAPassTakesOnceEachInTheOrderOfAPass() throws Exception {
         IndexRunner runner = new IndexRunner();
         int index = 0;
         for (String form : List.of(FORM, OTHER_FORM)) {
@@ -265,7 +278,7 @@ class JcrHeldQueriesTest {
             for (boolean ignoreSchedule : List.of(false, true)) {
                 List<HeldRecord> expected = runner.stored.stream()
                         .filter(held -> takenByAPass(held, formId, ignoreSchedule))
-                        .sorted(Comparator.comparing(HeldRecord::createdAt)).toList();
+                        .sorted(PASS_ORDER).toList();
 
                 String asked = "form " + formId + ", schedule ignored " + ignoreSchedule;
 
@@ -287,7 +300,7 @@ class JcrHeldQueriesTest {
         String states = " AND (held.[state] = $state0 OR held.[state] = $state1)";
         String noAttempt = SELECT + BY_FORM + " AND (held.[state] = $state0)"
                 + " AND NOT held.[nextAttempt] IS NOT NULL" + OLDEST_FIRST;
-        assertEquals(List.of(SELECT + BY_FORM + states + " AND held.[nextAttempt] <= $now" + OLDEST_FIRST, noAttempt,
+        assertEquals(List.of(SELECT + BY_FORM + states + " AND held.[nextAttempt] <= $now" + BY_NEXT_ATTEMPT, noAttempt,
                 noAttempt), runner.statements);
         assertEquals(List.of(Map.of("form", FORM, "state0", HeldStates.CHECKING, "state1", HeldStates.HELD),
                 Map.of("form", FORM, "state0", HeldStates.CHECKING), Map.of("form", FORM, "state0", HeldStates.HELD)),
@@ -297,14 +310,16 @@ class JcrHeldQueriesTest {
     }
 
     @Test
-    void aPassThatIgnoresTheScheduleRunsOneQueryOfTheTwoStates() throws Exception {
+    void aPassThatIgnoresTheScheduleTakesAnyNextAttemptInTheOrderOfTheNextAttempt() throws Exception {
         RecordingRunner runner = new RecordingRunner();
 
         new JcrHeldQueries(runner).due("siteA", null, NOW, true, 500);
 
-        assertEquals(List.of(SELECT + " AND (held.[state] = $state0 OR held.[state] = $state1)" + OLDEST_FIRST),
-                runner.statements);
-        assertEquals(Arrays.asList((Instant) null), runner.times);
+        String noAttempt = SELECT + " AND (held.[state] = $state0) AND NOT held.[nextAttempt] IS NOT NULL"
+                + OLDEST_FIRST;
+        assertEquals(List.of(SELECT + " AND (held.[state] = $state0 OR held.[state] = $state1)"
+                + " AND held.[nextAttempt] IS NOT NULL" + BY_NEXT_ATTEMPT, noAttempt, noAttempt), runner.statements);
+        assertEquals(Arrays.asList(null, null, null), runner.times, "no time to compare to");
     }
 
     @Test

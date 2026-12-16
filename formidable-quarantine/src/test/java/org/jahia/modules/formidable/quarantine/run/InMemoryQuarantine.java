@@ -459,7 +459,7 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     /**
      * The due submissions as the queries of {@code JcrHeldQueries} select them, whose own test covers the statements:
      * in state {@code held} or {@code checking}, with no next attempt or one not after {@code now} unless the
-     * schedule is ignored, the {@code limit} oldest first.
+     * schedule is ignored; the {@code limit} first with no next attempt, oldest first, then by next attempt.
      */
     @Override
     public List<HeldRecord> due(String siteKey, String formId, Instant now, boolean ignoreSchedule, int limit)
@@ -477,7 +477,8 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
                 due.add(one);
             }
         }
-        return due.stream().limit(limit).toList();
+        return due.stream().sorted(Comparator.comparing(HeldRecord::nextAttempt,
+                Comparator.nullsFirst(Comparator.<Instant>naturalOrder()))).limit(limit).toList();
     }
 
     /** The folders of the forms that a test made: the forms of its held submissions, and {@link #emptyForms}. */

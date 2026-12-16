@@ -1356,7 +1356,7 @@ class QuarantineRunTest {
 
         RunReport report = runNow();
 
-        assertEquals(List.of(held.path, stuck.path, came.path, heldAgain.path), paths(report),
+        assertEquals(List.of(held.path, stuck.path, heldAgain.path, came.path), paths(report),
                 "a checking submission with no next attempt, as a retry of a manager leaves it, is due");
     }
 
@@ -1369,7 +1369,8 @@ class QuarantineRunTest {
         Held heldAhead = inState(OTHER_FORM, HeldStates.HELD, NOW.plusSeconds(60));
         neverDue(OTHER_FORM);
 
-        assertEquals(List.of(ahead.path, held.path, heldAhead.path), paths(runIgnoringSchedule()));
+        assertEquals(List.of(held.path, heldAhead.path, ahead.path), paths(runIgnoringSchedule()),
+                "no next attempt first, then the next attempt that comes first, form by form");
     }
 
     @Test
@@ -1418,6 +1419,21 @@ class QuarantineRunTest {
         assertEquals(List.of(due.get(2).path, due.get(3).path), paths(runNow()));
         assertEquals(List.of(due.get(4).path), paths(runNow()));
         assertEquals(List.of(2, 2, 2), stores.dueLimits, "the cap bounds the query, not only the loop");
+    }
+
+    @Test
+    void aRepeatedRunThatIgnoresTheScheduleReachesTheSubmissionsBeyondItsCap() throws Exception {
+        maxPerPass = 2;
+        run = newRun(RunSettings.DEFAULT);
+        Held first = stores.hold(FORM, "DOWN");
+        Held second = stores.hold(FORM, "DOWN");
+        Held third = stores.hold(FORM, "DOWN");
+
+        assertEquals(List.of(first.path, second.path), paths(runIgnoringSchedule()));
+        assertEquals(HeldStates.CHECKING, first.state, "tried, and still checking");
+
+        assertEquals(List.of(third.path, first.path), paths(runIgnoringSchedule()),
+                "the submission never tried first, then the one whose next attempt comes first");
     }
 
     @Test
