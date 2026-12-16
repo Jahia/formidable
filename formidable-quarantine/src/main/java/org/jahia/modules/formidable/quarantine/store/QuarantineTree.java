@@ -1,5 +1,9 @@
 package org.jahia.modules.formidable.quarantine.store;
 
+import org.jahia.services.content.JCRNodeWrapper;
+import org.jahia.services.content.JCRSessionWrapper;
+
+import javax.jcr.RepositoryException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -92,5 +96,14 @@ public final class QuarantineTree {
     /** The name of the item of the file at this index of the submission. */
     public static String itemName(int index) {
         return ITEM_PREFIX + index;
+    }
+
+    /**
+     * Checks out the node that holds the checked-out state of a node of the tree, before a write under it. No type
+     * of the tree is versionable, so that state is the one of the nearest versionable ancestor, such as the site
+     * node; a write under a checked-in ancestor would fail. Jahia's checkout returns at once when it is checked out.
+     */
+    static void checkOut(JCRSessionWrapper session, JCRNodeWrapper node) throws RepositoryException {
+        session.checkout(node);
     }
 }

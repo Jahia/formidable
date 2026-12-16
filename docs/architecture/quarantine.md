@@ -710,6 +710,12 @@ change deploys over the definitions of the first release: the definitions checke
 supertypes as a trivial change, because `jnt:content` declares no property of its own. A list of supertypes that
 names `nt:base` would be a major change, and the deploy would be cancelled.
 
+A node of the tree has no checked-out state of its own. Jackrabbit reads that state on the nearest ancestor that
+carries one, such as the site node, and refuses a write under a checked-in ancestor. So each write of the store
+(a hold, a change of a held submission, a record of the run, the lock of the run, a purge) first checks out that
+ancestor (`QuarantineTree.checkOut`, Jahia's `JCRSessionWrapper.checkout`, which returns at once when the
+ancestor is checked out).
+
 The nodes written before this change stay as they are:
 
 - Each one keeps `jcr:versionHistory`, `jcr:baseVersion`, `jcr:predecessors` and `jcr:isCheckedOut`, which no
