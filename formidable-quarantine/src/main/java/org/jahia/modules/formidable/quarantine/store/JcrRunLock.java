@@ -106,22 +106,6 @@ public class JcrRunLock implements RunLock {
         return Optional.of(lease);
     }
 
-    @Override
-    public boolean isHeld(String siteKey) throws QuarantineStoreException {
-        try {
-            return inLiveSystemSession(session -> {
-                String lockPath = lockPath(siteKey);
-                if (!session.nodeExists(lockPath)) {
-                    return false;
-                }
-                RunLease current = leaseOf(session.getNode(lockPath));
-                return current.owner() != null && current.until() != null && current.until().isAfter(clock.instant());
-            });
-        } catch (RepositoryException e) {
-            throw new QuarantineStoreException("The lock of the run of site " + siteKey + " cannot be read", e);
-        }
-    }
-
     private static String lockPath(String siteKey) {
         return QuarantineTree.rootPath(siteKey) + "/" + LOCK_NAME;
     }

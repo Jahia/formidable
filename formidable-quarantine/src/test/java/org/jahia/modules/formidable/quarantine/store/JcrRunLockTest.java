@@ -291,16 +291,4 @@ class JcrRunLockTest {
         verify(session, times(2)).save();
     }
 
-    @Test
-    void aLockIsHeldWhileALeaseOfAnyOwnerHasNotEnded() throws Exception {
-        assertFalse(lock.isHeld(SITE));
-
-        existingLease("serverB:act1:pass1", NOW.plusSeconds(1));
-        assertTrue(lock.isHeld(SITE));
-
-        existingLease("serverB:act1:pass1", NOW);
-        assertFalse(lock.isHeld(SITE));
-        verify(session, never()).save();
-    }
-
 }
