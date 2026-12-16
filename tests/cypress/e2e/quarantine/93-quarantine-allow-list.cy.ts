@@ -62,7 +62,8 @@ const holdAndRun = (formName: string, extensions: string[], mimeTypes: string[],
 		return theHeldSubmission(formId);
 	});
 
-const ALONE_WARNING = 'Passes a file only when both its extension and its MIME type are on the lists, and rejects the submission otherwise. '
+const ALONE_WARNING = 'Passes a file only when both its extension and its MIME type are on the lists, and fails it otherwise. '
+	+ 'On a fail, the quarantine policy of the form decides: reject the submission, the default, or delete the files and release the values. '
 	+ 'It reads the name and the type of the file, never its content: an allowed file is not scanned. Put a scanner after this check.';
 
 type EditFormAnswer = {forms: {editForm: {sections: Array<{fieldSets: Array<{name: string; description: string | null}>}>}}};

@@ -133,7 +133,9 @@ The module ships one check, the node type `fmdbq:allowListCheck` and its service
   the MIME type of the file are both on the lists. Case does not matter, and neither do the parameters of the MIME
   type.
 - It answers `FAIL` otherwise, with the reason `allowList.extensionRefused` or `allowList.mimeTypeRefused`. The
-  submission is rejected.
+  `onFail` setting of the quarantine policy of the form then decides, as for a `FAIL` of any check. `reject`, the
+  default, rejects the submission. `releaseValues` deletes the files and releases the values alone, when no action
+  after release ran yet.
 - Both lists are mandatory. A check whose list holds no entry is a mistake of the setup, not a refused file. It
   answers a failure that no retry mends, `allowList.notConfigured`, and the submission goes to review with its data.
 
