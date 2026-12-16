@@ -55,7 +55,9 @@
 			"NO_FILE": "Keine Datei",
 			"INTEGRITY_FAILED": "Integritätsprüfung fehlgeschlagen",
 			"ACTION_FAILED": "Aktion fehlgeschlagen",
-			"FORM_GONE": "Formular gelöscht"
+			"FORM_GONE": "Formular gelöscht",
+			"QUALIFIER_MISSING": "Prüfung nicht installiert",
+			"SCAN_STATUS_TAKEN": "Name des Scanstatus von einem Feld belegt"
 		},
 		"filter": {
 			"state": "Nach Status filtern",
