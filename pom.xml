@@ -77,6 +77,8 @@
         <commons.fileupload.version>1.6.0</commons.fileupload.version>
         <commons.io.version>2.16.1</commons.io.version>
         <commons.text.version>1.10.0</commons.text.version>
+        <!-- The build of jahia-impl ${jahia.server.version}: the node type registry loads it -->
+        <commons.collections.version>3.2.2-jahia</commons.collections.version>
         <junit.jupiter.version>5.10.2</junit.jupiter.version>
         <mockito.version>5.12.0</mockito.version>
         <exec-maven-plugin.version>3.6.3</exec-maven-plugin.version>
@@ -256,6 +258,29 @@
                 <artifactId>mockito-core</artifactId>
                 <version>${mockito.version}</version>
                 <scope>test</scope>
+            </dependency>
+            <!-- Only for the unit tests that place types in the node type registry of the platform, which needs these to
+                 load; the platform provides its own at runtime. jackrabbit.version is the platform's, set by jahia-root.
+                 The version alone: a managed scope or exclusion would also apply where jahia-impl brings them. -->
+            <dependency>
+                <groupId>commons-collections</groupId>
+                <artifactId>commons-collections</artifactId>
+                <version>${commons.collections.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.jackrabbit</groupId>
+                <artifactId>jackrabbit-spi</artifactId>
+                <version>${jackrabbit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.jackrabbit</groupId>
+                <artifactId>jackrabbit-spi-commons</artifactId>
+                <version>${jackrabbit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.jackrabbit</groupId>
+                <artifactId>jackrabbit-core</artifactId>
+                <version>${jackrabbit.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
