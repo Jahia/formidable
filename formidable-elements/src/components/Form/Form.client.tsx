@@ -108,11 +108,15 @@ export default function Form({
 			return;
 		}
 
+		let announcement: ReturnType<typeof setTimeout> | undefined;
 		const announce = () => {
-			setTimeout(() => form.dispatchEvent(new CustomEvent(RESET_EVENT, {bubbles: true, detail: {formId}})), 0);
+			announcement = setTimeout(() => form.dispatchEvent(new CustomEvent(RESET_EVENT, {bubbles: true, detail: {formId}})), 0);
 		};
 		form.addEventListener('reset', announce);
-		return () => form.removeEventListener('reset', announce);
+		return () => {
+			form.removeEventListener('reset', announce);
+			clearTimeout(announcement);
+		};
 	}, [formId]);
 
 	const {
