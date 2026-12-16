@@ -711,10 +711,11 @@ supertypes as a trivial change, because `jnt:content` declares no property of it
 names `nt:base` would be a major change, and the deploy would be cancelled.
 
 A node of the tree has no checked-out state of its own. Jackrabbit reads that state on the nearest ancestor that
-carries one, such as the site node, and refuses a write under a checked-in ancestor. So each write of the store
-(a hold, a change of a held submission, a record of the run, the lock of the run, a purge) first checks out that
-ancestor (`QuarantineTree.checkOut`, Jahia's `JCRSessionWrapper.checkout`, which returns at once when the
-ancestor is checked out).
+carries one, and refuses a write under a checked-in ancestor. On Jahia 8.2.4, the site node in live is not
+versionable, so a new tree has no such ancestor. The checkout is a guard for a tree whose ancestor is versionable:
+each write of the store (a hold, a change of a held submission, a record of the run, the lock of the run, a purge)
+first checks out that ancestor (`QuarantineTree.checkOut`, Jahia's `JCRSessionWrapper.checkout`, which returns at
+once when nothing is checked in).
 
 The nodes written before this change stay as they are:
 

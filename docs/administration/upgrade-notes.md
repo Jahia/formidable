@@ -72,6 +72,18 @@ version storage (`jcr:system/jcr:versionStorage`), and a removed node left its h
 of the tree is versionable, and no step is needed to deploy: the module deploys over the earlier definitions, and
 the nodes written before keep working.
 
+The nodes written before keep four version properties that no longer have a definition: `jcr:baseVersion`,
+`jcr:isCheckedOut`, `jcr:predecessors` and `jcr:versionHistory`. This has two visible effects, both expected and
+harmless:
+
+- The first write or removal of an old node logs one warning for each of these properties:
+  `ItemManager - Fallback to nt:unstructured due to unknown property definition`. Two new outcomes of the run on
+  old submissions log about 16 lines, and a purge of 17 old submissions about 1,100. The warnings change no data,
+  and they stop once the retention has purged the old submissions.
+- On the `values` and `sensitive` nodes of an old submission, `jcr:versionHistory` stays visible as a property,
+  because their residual definition `- * (string)` matches it. The module reads only the fields that the submission
+  names, so the property never reaches a manager or an action.
+
 The histories already written stay until an administrator removes them:
 
 1. Let the scheduled purge, or the mutation `purge`, delete the old submissions first. A history whose node still
