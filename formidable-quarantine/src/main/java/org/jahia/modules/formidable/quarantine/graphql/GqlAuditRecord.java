@@ -58,9 +58,8 @@ public class GqlAuditRecord {
     }
 
     @GraphQLField
-    @GraphQLNonNull
-    @GraphQLDescription("When the operation ended, ISO-8601 in UTC")
+    @GraphQLDescription("When the operation ended, ISO-8601 in UTC; null for a stored record that has no time")
     public String getAt() {
-        return audit.at().toString();
+        return audit.at() == null ? null : audit.at().toString();
     }
 }

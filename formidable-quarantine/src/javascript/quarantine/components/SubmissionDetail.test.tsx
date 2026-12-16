@@ -179,4 +179,15 @@ describe('SubmissionDetail', () => {
         expect(markup).toContain('quarantine.audit.download {&quot;file&quot;:&quot;\u2068cv.pdf\u2069&quot;}');
         expect(markup).toContain('quarantine.audit.downloadRefused {&quot;file&quot;:&quot;\u2068cv.pdf\u2069&quot;}');
     });
+
+    it('says the time of an audit record is unknown when the record has none', () => {
+        const submission: HeldDetail = {...SUBMISSION, audit: [
+            {operation: 'retry', user: 'quarManager', from: 'needsReview', to: 'checking', at: null, item: null, reason: null},
+            {operation: 'run', user: null, from: 'checking', to: 'completed', at: '2026-11-30T10:01:00Z', item: null, reason: null}
+        ]};
+        const markup = render(submission);
+
+        expect(markup).toContain('quarantine.audit.unknownTime');
+        expect(markup).toContain('dateTime="2026-11-30T10:01:00Z"');
+    });
 });

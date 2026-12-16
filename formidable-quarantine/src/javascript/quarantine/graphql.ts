@@ -195,7 +195,7 @@ export interface HeldDetail {
     reason: string | null;
     files: HeldFile[];
     decision: {reason: string; item: string | null; check: string | null; at: string | null} | null;
-    audit: Array<{operation: string; user: string | null; from: string; to: string; at: string; item: string | null; reason: string | null}>;
+    audit: Array<{operation: string; user: string | null; from: string; to: string; at: string | null; item: string | null; reason: string | null}>;
     publicValues: Array<{name: string; values: string[]}> | null;
     sensitiveFields: string[];
     allowedOperations: QuarantineOperation[];

@@ -189,7 +189,7 @@ interface AuditRow {
     user: string | null;
     from: string;
     to: string;
-    at: string;
+    at: string | null;
 }
 
 const Audit = ({submission, language, titleId}: {submission: HeldDetail; language: string; titleId: string}) => {
@@ -219,7 +219,7 @@ const Audit = ({submission, language, titleId}: {submission: HeldDetail; languag
         {key: 'user', label: t('quarantine.detail.audit_user'), render: ({value}) => (value as string | null) ?? t('quarantine.audit.system')},
         {key: 'from', label: t('quarantine.detail.audit_from'), render: ({value}) => <StoredState stored={value as string}/>},
         {key: 'to', label: t('quarantine.detail.audit_to'), render: ({value}) => <StoredState stored={value as string}/>},
-        {key: 'at', label: t('quarantine.detail.audit_at'), render: ({value}) => <time dateTime={value as string}>{formatDate(value as string, language)}</time>}
+        {key: 'at', label: t('quarantine.detail.audit_at'), render: ({value}) => (value ? <time dateTime={value as string}>{formatDate(value as string, language)}</time> : t('quarantine.audit.unknownTime'))}
     ];
     return (
         // a scrolling container: the browser makes it a tab stop when its table overflows, and the table is named by

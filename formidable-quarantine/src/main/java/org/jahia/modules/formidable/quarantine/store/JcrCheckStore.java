@@ -20,6 +20,7 @@ import java.util.GregorianCalendar;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TimeZone;
@@ -225,7 +226,8 @@ public class JcrCheckStore implements CheckStore {
 
     /**
      * A stored record: the item and the reason of a download only, and no reason but {@code INTEGRITY_FAILED}. A node
-     * that holds another one reads without it, and a warning names the node and the property, never the value.
+     * that holds another one reads without it, and a warning names the node and the property, never the value. A node
+     * with no {@code at} reads with no time, with a warning, so that the rest of the audit still reads.
      */
     private static AuditRecord auditRecordOf(JCRNodeWrapper node) throws RepositoryException {
         String operation = string(node, OPERATION);
@@ -240,8 +242,17 @@ public class JcrCheckStore implements CheckStore {
             dropped(node, REASON);
             reason = null;
         }
+        Instant at = instant(node, AT);
+        if (at == null) {
+            missing(node, AT);
+        }
         return new AuditRecord(operation, string(node, USER_NAME), string(node, FROM_STATE), string(node, TO_STATE),
-                instant(node, AT), item, reason);
+                at, item, reason);
+    }
+
+    private static void missing(JCRNodeWrapper node, String property) {
+        String path = node.getPath();
+        log.warn("The audit record {} has no {}: it is read without it", path, property);
     }
 
     private static void dropped(JCRNodeWrapper node, String property) {
@@ -275,7 +286,7 @@ public class JcrCheckStore implements CheckStore {
             setOrRemove(node, USER_NAME, audit.userName());
             node.setProperty(FROM_STATE, audit.fromState());
             node.setProperty(TO_STATE, audit.toState());
-            node.setProperty(AT, calendar(audit.at()));
+            node.setProperty(AT, calendar(Objects.requireNonNull(audit.at(), "at")));
             setOrRemove(node, ITEM_NAME, audit.itemName());
             setOrRemove(node, REASON, audit.reason());
         });

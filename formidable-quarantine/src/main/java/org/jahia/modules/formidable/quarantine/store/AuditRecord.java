@@ -13,7 +13,7 @@ import java.util.Objects;
  * @param userName  the name of the user that asked for the operation, or {@code null} for the run
  * @param fromState the state before the operation
  * @param toState   the state after the operation
- * @param at        when the operation ended
+ * @param at        when the operation ended; {@code null} only for a stored record that lacks it
  * @param itemName  the item a download read, such as {@code item0}; {@code null} for any other operation
  * @param reason    why a download was refused, {@link DecisionRecord#INTEGRITY_FAILED}; {@code null} otherwise
  */
@@ -29,7 +29,6 @@ public record AuditRecord(String operation, String userName, String fromState, S
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(fromState, "fromState");
         Objects.requireNonNull(toState, "toState");
-        Objects.requireNonNull(at, "at");
         if (!DOWNLOAD.equals(operation) && (itemName != null || reason != null)) {
             throw new IllegalArgumentException("Only a download names an item or a reason: " + operation);
         }
