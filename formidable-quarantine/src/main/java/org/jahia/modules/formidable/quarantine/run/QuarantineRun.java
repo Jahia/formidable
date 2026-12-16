@@ -21,6 +21,7 @@ import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.AuditRecord;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.DecisionRecord;
+import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
@@ -66,7 +67,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * move ({@link Transitions}): a submission moved by another run or an operation is skipped.</p>
  *
  * <p>A submission is due when its state is {@code held} or {@code checking}, with no next attempt or a next attempt
- * that is not in the future. A run that ignores the schedule takes every submission in one of these two states.</p>
+ * that is not in the future. A run that ignores the schedule takes every submission in one of these two states. A pass
+ * reads only these, by a query of each form ({@link HeldQueries#due}), and checks each again before it runs it.</p>
  *
  * <p>Once a pass released its locks, it hands its report to the {@link ReviewDigest}, a pass that stopped on a lost
  * lease or failed included: only the server that ran the pass sends its digest.</p>
@@ -91,6 +93,7 @@ public class QuarantineRun implements QuarantineRunner {
     private final AtomicReference<Duration> lease = new AtomicReference<>(DEFAULT_LEASE);
     private QuarantineStore store;
     private CheckStore checkStore;
+    private HeldQueries queries;
     private DeferredActions actions;
     private RunLock runLock;
     private SiteLocks siteLocks = new SiteLocks();
@@ -121,6 +124,12 @@ public class QuarantineRun implements QuarantineRunner {
     @Reference
     public void setCheckStore(CheckStore checkStore) {
         this.checkStore = checkStore;
+    }
+
+    /** The query of the due submissions of a pass, so that a pass reads no record that it does not take. */
+    @Reference
+    public void setQueries(HeldQueries queries) {
+        this.queries = queries;
     }
 
     @Reference
@@ -348,6 +357,7 @@ public class QuarantineRun implements QuarantineRunner {
     /** Runs the pass, adding each submission it processed to {@code processed}, which a caller reads after a failure. */
     private RunReport pass(String siteKey, String formId, boolean ignoreSchedule, LeaseKeeper runLease,
             List<RunReport.Processed> processed) throws QuarantineStoreException {
+        long started = System.nanoTime();
         Instant now = clock.instant();
         RunSettings current = settings.get();
         SubmissionRun submissionRun = new SubmissionRun(store, checkStore, checkList, qualifiers::get, release(),
@@ -355,7 +365,7 @@ public class QuarantineRun implements QuarantineRunner {
         List<String> forms = formId == null ? checkStore.forms(siteKey) : List.of(formId);
         try {
             for (String form : forms) {
-                for (HeldRecord heldRecord : store.list(siteKey, form)) {
+                for (HeldRecord heldRecord : queries.due(siteKey, form, now, ignoreSchedule)) {
                     runLease.keptOrStop();
                     if (isDue(heldRecord, now, ignoreSchedule)) {
                         processed.add(process(submissionRun, heldRecord));
@@ -369,7 +379,10 @@ public class QuarantineRun implements QuarantineRunner {
             }
             throw new PassStoppedException(e.getMessage(), new RunReport(siteKey, formId, processed));
         }
-        log.info("Run of the quarantine of site {}: {} held submissions processed", siteKey, processed.size());
+        if (log.isInfoEnabled()) {
+            log.info("Run of the quarantine of site {}: {} held submissions processed in {} ms", siteKey,
+                    processed.size(), Duration.ofNanos(System.nanoTime() - started).toMillis());
+        }
         return new RunReport(siteKey, formId, processed);
     }
 

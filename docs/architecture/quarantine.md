@@ -216,6 +216,13 @@ sequenceDiagram
 - Each call makes one pass over each site that has a quarantine tree. The scheduler never starts a call while the
   call before runs.
 - A submission is due when its state is `held` or `checking`, with no next attempt or a next attempt reached.
+- A pass reads only the due submissions, form by form, oldest first. Three queries of the search index select them,
+  as they do when the scheduled run looks for a due submission ([The lock of the run](#the-lock-of-the-run)). A
+  "run now" that ignores the schedule runs one query of the two states. The pass reads none of the completed or
+  rejected submissions that the retention keeps, so its cost follows the number of due submissions, not the
+  traffic. Before it runs a submission, it checks the submission again by the same rule.
+- The search index of a server sees a submission that another server of the cluster saved only after a moment. A
+  pass that runs in that moment leaves the submission to the next pass, one period later.
 - A pass that brings no new verdict waits for the back-off. The delay after the first attempt is
   `backoffInitialSeconds`, 60 seconds by default. The delay grows by `backoffFactor`, 2 by default, at each
   attempt, up to `backoffCapSeconds`, one hour by default. When the attempts reach `maxAttempts`, 10 by default, the

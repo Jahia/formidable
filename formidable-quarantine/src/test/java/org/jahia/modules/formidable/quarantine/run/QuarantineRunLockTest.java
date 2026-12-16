@@ -131,6 +131,7 @@ class QuarantineRunLockTest {
         QuarantineRun run = new QuarantineRun(checkList, clock);
         run.setStore(stores);
         run.setCheckStore(stores);
+        run.setQueries(stores);
         run.setActions((submission, from, completed) -> lock.calls.add("actions"));
         run.setRunLock(lock);
         run.setSiteLocks(siteLocks);

@@ -111,6 +111,7 @@ class QuarantineRunTest {
         }, formId -> policy, Clock.fixed(NOW, ZoneOffset.UTC));
         created.setStore(stores);
         created.setCheckStore(stores);
+        created.setQueries(stores);
         created.setActions((submission, from, completed) -> actions.run(submission, from, completed));
         created.addQualifier(MarkerQualifier.remote(calls, outage));
         created.addQualifier(MarkerQualifier.inProcess(calls, outage));
@@ -1310,6 +1311,70 @@ class QuarantineRunTest {
         held.nextAttempt = NOW.plusSeconds(1);
         assertFalse(QuarantineRun.isDue(recordOf(held), NOW, false));
         assertTrue(QuarantineRun.isDue(recordOf(held), NOW, true), "run now ignores the schedule");
+    }
+
+    /** A submission of the form in that state, with that next attempt or none. */
+    private Held inState(String formId, String state, Instant nextAttempt) {
+        Held held = stores.hold(formId, "VERDICT:PASS");
+        held.state = state;
+        held.nextAttempt = nextAttempt;
+        return held;
+    }
+
+    /** One submission of each state that is never due, with a next attempt that has come and with none. */
+    private void neverDue(String formId) {
+        for (String state : List.of(HeldStates.RELEASING, HeldStates.COMPLETED, HeldStates.REJECTED,
+                HeldStates.NEEDS_REVIEW)) {
+            inState(formId, state, NOW.minusSeconds(60));
+            inState(formId, state, null);
+        }
+    }
+
+    private static List<String> paths(RunReport report) {
+        return report.processed().stream().map(RunReport.Processed::path).toList();
+    }
+
+    @Test
+    void aScheduledPassTakesTheDueSubmissionsOfEachFormOldestFirstAndNoOther() throws Exception {
+        lists.put(OTHER_FORM, List.of(remote("remoteCheck")));
+        Held held = inState(FORM, HeldStates.HELD, null);
+        neverDue(FORM);
+        Held stuck = inState(FORM, HeldStates.CHECKING, null);
+        inState(FORM, HeldStates.CHECKING, NOW.plusSeconds(1));
+        inState(OTHER_FORM, HeldStates.HELD, NOW.plusSeconds(60));
+        Held came = inState(OTHER_FORM, HeldStates.CHECKING, NOW);
+        Held heldAgain = inState(OTHER_FORM, HeldStates.HELD, NOW.minusSeconds(60));
+        neverDue(OTHER_FORM);
+
+        RunReport report = runNow();
+
+        assertEquals(List.of(held.path, stuck.path, came.path, heldAgain.path), paths(report),
+                "a checking submission with no next attempt, as a retry of a manager leaves it, is due");
+    }
+
+    @Test
+    void aPassThatIgnoresTheScheduleTakesEveryHeldOrCheckingSubmissionOfEachForm() throws Exception {
+        lists.put(OTHER_FORM, List.of(remote("remoteCheck")));
+        neverDue(FORM);
+        Held ahead = inState(FORM, HeldStates.CHECKING, NOW.plusSeconds(60));
+        Held held = inState(OTHER_FORM, HeldStates.HELD, null);
+        Held heldAhead = inState(OTHER_FORM, HeldStates.HELD, NOW.plusSeconds(60));
+        neverDue(OTHER_FORM);
+
+        assertEquals(List.of(ahead.path, held.path, heldAhead.path), paths(runIgnoringSchedule()));
+    }
+
+    @Test
+    void aPassReadsItsDueSubmissionsByAQueryAndNeverWalksTheRecordsThatTheRetentionKeeps() throws Exception {
+        for (int i = 0; i < 100; i++) {
+            inState(FORM, i % 2 == 0 ? HeldStates.COMPLETED : HeldStates.REJECTED, null);
+        }
+        Held due = inState(FORM, HeldStates.HELD, null);
+
+        RunReport report = runNow();
+
+        assertEquals(List.of(due.path), paths(report));
+        assertEquals(0, stores.listCalls, "the pass walked every record of the form");
     }
 
     @Test

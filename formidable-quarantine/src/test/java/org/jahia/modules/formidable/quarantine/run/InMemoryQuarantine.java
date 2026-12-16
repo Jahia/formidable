@@ -216,6 +216,7 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
 
     @Override
     public List<HeldRecord> list(String siteKey, String formId) throws QuarantineStoreException {
+        listCalls++;
         if (formId.equals(unlistable)) {
             throw new QuarantineStoreException("the held submissions of the form cannot be listed");
         }
@@ -267,8 +268,10 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     /** Runs once, before the next state write: another run or operation that moves the submission first. */
     public Runnable beforeStateWrite;
 
-    /** The form whose held submissions cannot be listed, as a repository that fails mid-pass. */
+    /** The form whose held submissions cannot be listed or queried, as a repository that fails mid-pass. */
     public String unlistable;
+    /** The number of calls of {@link #list}, the walk of every record of a form. */
+    public int listCalls;
 
     /** The time setState writes as the last change. */
     public Instant changedAt = Instant.parse("2026-11-19T12:00:00Z");
@@ -444,6 +447,26 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     @Override
     public long count(String siteKey, String formId, Set<String> states) {
         return matching(siteKey, formId, states).size();
+    }
+
+    /**
+     * The due submissions as the queries of {@code JcrHeldQueries} select them, whose own test covers the statements:
+     * in state {@code held} or {@code checking}, with no next attempt or one not after {@code now} unless the
+     * schedule is ignored, oldest first.
+     */
+    @Override
+    public List<HeldRecord> due(String siteKey, String formId, Instant now, boolean ignoreSchedule)
+            throws QuarantineStoreException {
+        if (formId != null && formId.equals(unlistable)) {
+            throw new QuarantineStoreException("the due held submissions of the form cannot be queried");
+        }
+        List<HeldRecord> due = new ArrayList<>();
+        for (HeldRecord one : matching(siteKey, formId, Set.of(HeldStates.HELD, HeldStates.CHECKING))) {
+            if (ignoreSchedule || one.nextAttempt() == null || !one.nextAttempt().isAfter(now)) {
+                due.add(one);
+            }
+        }
+        return due;
     }
 
     /** The folders of the forms that a test made: the forms of its held submissions, and {@link #emptyForms}. */
