@@ -148,8 +148,7 @@
 			"reject": "Rejet",
 			"download": "Téléchargement de {{file}}",
 			"downloadRefused": "Téléchargement de {{file}} refusé : le fichier a changé depuis la réception",
-			"system": "Système",
-			"unknownTime": "Inconnue"
+			"system": "Système"
 		},
 		"action": {
 			"RETRY": "Réessayer",

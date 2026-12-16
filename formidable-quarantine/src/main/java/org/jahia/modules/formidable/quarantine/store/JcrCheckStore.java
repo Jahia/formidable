@@ -20,7 +20,6 @@ import java.util.GregorianCalendar;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TimeZone;
@@ -51,6 +50,8 @@ public class JcrCheckStore implements CheckStore {
     static final String REASON = "reason";
     static final String RETRYABLE = "retryable";
     static final String AT = "at";
+    /** Set by the repository on every node of a {@code jnt:content} type, through {@code mix:created}. */
+    static final String CREATED = "jcr:created";
     static final String TICKET = "ticket";
     static final String ATTEMPTS = "attempts";
     // the properties of a decision; reason, sha256 and at are shared with the outcome
@@ -227,7 +228,7 @@ public class JcrCheckStore implements CheckStore {
     /**
      * A stored record: the item and the reason of a download only, and no reason but {@code INTEGRITY_FAILED}. A node
      * that holds another one reads without it, and a warning names the node and the property, never the value. A node
-     * with no {@code at} reads with no time, with a warning, so that the rest of the audit still reads.
+     * with no {@code at} reads the time the repository created it, with a warning, so that the rest of the audit reads.
      */
     private static AuditRecord auditRecordOf(JCRNodeWrapper node) throws RepositoryException {
         String operation = string(node, OPERATION);
@@ -244,15 +245,12 @@ public class JcrCheckStore implements CheckStore {
         }
         Instant at = instant(node, AT);
         if (at == null) {
-            missing(node, AT);
+            String path = node.getPath();
+            log.warn("The audit record {} has no {}: it is read with its {}", path, AT, CREATED);
+            at = instant(node, CREATED);
         }
         return new AuditRecord(operation, string(node, USER_NAME), string(node, FROM_STATE), string(node, TO_STATE),
                 at, item, reason);
-    }
-
-    private static void missing(JCRNodeWrapper node, String property) {
-        String path = node.getPath();
-        log.warn("The audit record {} has no {}: it is read without it", path, property);
     }
 
     private static void dropped(JCRNodeWrapper node, String property) {
@@ -286,7 +284,7 @@ public class JcrCheckStore implements CheckStore {
             setOrRemove(node, USER_NAME, audit.userName());
             node.setProperty(FROM_STATE, audit.fromState());
             node.setProperty(TO_STATE, audit.toState());
-            node.setProperty(AT, calendar(Objects.requireNonNull(audit.at(), "at")));
+            node.setProperty(AT, calendar(audit.at()));
             setOrRemove(node, ITEM_NAME, audit.itemName());
             setOrRemove(node, REASON, audit.reason());
         });

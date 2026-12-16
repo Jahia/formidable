@@ -148,8 +148,7 @@
 			"reject": "Reject",
 			"download": "Download of {{file}}",
 			"downloadRefused": "Download of {{file}} refused: the file changed since intake",
-			"system": "System",
-			"unknownTime": "Unknown"
+			"system": "System"
 		},
 		"action": {
 			"RETRY": "Retry",
