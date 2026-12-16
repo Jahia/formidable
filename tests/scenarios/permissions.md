@@ -10,7 +10,7 @@ Reference: `.harness/spec-formidable-permissions.md`
 
 All tests share this baseline:
 
-1. Create a user `test-reader` and add them to the `users` group (standard site reader)
+1. Create a user `test-reader` and add them to the `users` group
 2. Grant `test-reader` the `editor` role on the site: the role opens jContent and holds
    `formidableResultsAccess`, which shows Results in the Formidable accordion. It grants nothing
    on stored results
@@ -20,7 +20,7 @@ All tests share this baseline:
 
 ---
 
-## 1. Site reader without `fmdb-results-reader` — no access
+## 1. Site editor without `fmdb-results-reader` — no access
 
 **Precondition:** common setup, no `fmdb-results-reader` assigned to `test-reader`.
 
@@ -110,7 +110,7 @@ submissions table with data.
 
 ## 3. User with `fmdb-results-reader` — deletion blocked
 
-**Precondition:** same as test 2 (user has `fmdb-results-reader` only).
+**Precondition:** same as test 2 (user has `editor` and `fmdb-results-reader`, and no other right on results).
 
 ### 3.1 GraphQL delete mutation fails
 

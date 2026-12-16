@@ -1,7 +1,8 @@
 // The engine's CND and the constants it exports say the same thing, nothing else in Java spells one
 // of those names out, and every use of a constant is qualified. Usage: node check-nodetype-names.mjs [repoRoot]
 //
-// Three checks, the first two from one reading of formidable-engine/src/main/resources/META-INF/definitions.cnd:
+// Three checks, the first two from one reading of the engine's CND (formidable-engine/src/main/resources/META-INF/definitions.cnd)
+// and of its import (formidable-engine/src/main/import/repository.xml):
 //
 //  1. Parity. Every node type and mixin the engine declares has a constant in FmdbNodeType
 //     or FmdbMixin, and every constant there is declared in that file. A mixin is how

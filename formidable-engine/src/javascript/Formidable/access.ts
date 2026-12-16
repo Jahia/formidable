@@ -35,7 +35,7 @@ interface AccessData {
     };
 }
 
-export interface FormidableAccess {
+interface FormidableAccess {
     loading: boolean;
     /** The access query failed: neither entry is known to be open. */
     error?: ApolloError;

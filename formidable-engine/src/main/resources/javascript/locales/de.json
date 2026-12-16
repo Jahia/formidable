@@ -10,6 +10,14 @@
 		"noAccess": {
 			"title": "Sie können Formidable auf dieser Website nicht öffnen",
 			"message": "Bitten Sie einen Administrator um eine Rolle mit der Berechtigung formidableFormsAccess, für Formulare, oder formidableResultsAccess, für Ergebnisse."
+		},
+		"accessError": {
+			"title": "Formidable konnte Ihren Zugriff nicht prüfen",
+			"message": "Laden Sie die Seite neu. Wenn der Fehler bleibt, geben Sie diese Antwort des Servers an einen Administrator weiter: {{detail}}"
+		},
+		"noContentRoute": {
+			"title": "Die Seite Formulare kann die Formulare nicht anzeigen",
+			"message": "jContent stellt die Seite, die sie auflistet, nicht bereit. Bitten Sie einen Administrator, die Version von jContent zu prüfen."
 		}
 	}
 }

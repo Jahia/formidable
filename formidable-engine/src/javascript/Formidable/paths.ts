@@ -7,7 +7,7 @@
  */
 export const FORMIDABLE_MODE = 'formidable';
 
-export type FormidableSection = 'forms' | 'results';
+type FormidableSection = 'forms' | 'results';
 
 export const sitePath = (site: string) => `/sites/${site}`;
 export const formsPath = (site: string) => `${sitePath(site)}/formidable/forms`;

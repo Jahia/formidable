@@ -119,7 +119,9 @@ describe('Security - 48 Access to the Formidable accordion', () => {
 		});
 		loginAs(EDITOR);
 		JContent.visit(SITE, 'en', FORMS_JCONTENT_PATH);
-		cy.get('[data-sel-role="formidable-access-error"]', {timeout: 60000}).should('be.visible').and('contain', FAILURE);
+		// The answer of the server is the detail of a message that says what failed and what to do.
+		cy.get('[data-sel-role="formidable-access-error"]', {timeout: 60000}).should('be.visible').and('contain', FAILURE)
+			.and($error => expect($error.text().trim(), 'the text of the error').not.to.eq(FAILURE));
 		cy.get('[data-sel-role="formidable-no-access"]').should('not.exist');
 		accordionHeader().should('exist');
 		formsEntry().should('not.exist');

@@ -43,8 +43,7 @@ export const FormResultsApp = ({siteKey}: {siteKey: string}) => {
     const {loading, error, data, refetch: refetchForms} = useQuery(GET_FORM_RESULTS_LIST, {
         variables: {resultsPath: resultsPath(siteKey), workspace: 'LIVE', language},
         fetchPolicy: 'network-only',
-        errorPolicy: 'all',
-        skip: !siteKey
+        errorPolicy: 'all'
     });
 
     const liveForms: FormResultsNode[] = useMemo(() => data?.jcr?.nodeByPath?.children?.nodes ?? [], [data]);
@@ -152,10 +151,6 @@ export const FormResultsApp = ({siteKey}: {siteKey: string}) => {
             setIsRefreshing(false);
         }
     };
-
-    if (!siteKey) {
-        return <Typography>{t('formResults.error.noSite')}</Typography>;
-    }
 
     // The actions other modules add to the toolbar (docs/architecture/save-to-jcr.md, "The toolbar of the Results
     // page"): the import of another form system's forms and results is one. They read the page as props and

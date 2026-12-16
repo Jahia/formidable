@@ -1,5 +1,5 @@
 import gql from 'graphql-tag';
-import {addNode, publishAndWaitJobEnding} from '@jahia/cypress';
+import {addNode, deleteNode, publishAndWaitJobEnding} from '@jahia/cypress';
 import {ContentEditor, JContent} from '@jahia/jcontent-cypress/dist/page-object';
 import {
 	CONTENT_PATH,
@@ -105,6 +105,29 @@ const addFormUnder = (parentPath: string, name: string): Cypress.Chainable<strin
 		expect(response.status, 'the status of the mutation').to.eq(200);
 		const errors = (response.body as {errors?: Array<{message?: string}>}).errors ?? [];
 		return cy.wrap(errors.map(error => error.message ?? ''), {log: false});
+	});
+
+/**
+ * Removes the results of the site in live: its Results page is then empty, whatever ran before. The query names
+ * the site, because the results root is not in live before the first submission.
+ */
+const clearResults = () =>
+	cy.apollo({
+		query: gql`
+			query accordionResults($query: String!) {
+				jcr(workspace: LIVE) {
+					nodesByQuery(query: $query, queryLanguage: SQL2) {
+						nodes {
+							path
+						}
+					}
+				}
+			}
+		`,
+		variables: {query: `SELECT * FROM [fmdb:formResults] AS entry WHERE ISDESCENDANTNODE(entry, '/sites/${SITE}')`}
+	}).then((response: {data?: {jcr?: {nodesByQuery?: {nodes?: Array<{path: string}>}}}}) => {
+		expect(response, 'the query answers with no error').not.to.be.instanceOf(Error);
+		(response?.data?.jcr?.nodesByQuery?.nodes ?? []).forEach(entry => deleteNode(entry.path, 'LIVE'));
 	});
 
 /** The repository refuses the child: one error, which names the constraint of the parent's type. */
@@ -258,9 +281,24 @@ describe('Actions - 91 The Formidable accordion of jContent', () => {
 		// The forms folder does, and it takes nothing else.
 		addFormUnder(FORMS_PATH, 'scripted-form').should('be.empty');
 		creatableTypes(FORMS_PATH).should('deep.equal', ['fmdb:form']);
+		deleteNode(`${FORMS_PATH}/scripted-form`);
+	});
+
+	it('says on the Forms page that jContent provides no content route, when jContent registers none', () => {
+		cy.visit(RESULTS_PAGE);
+		cy.get('[data-sel-role="formidable-forms"]', {timeout: 60000}).should('be.visible');
+		// The route of the accordion reads jContent's registry at each render: the entry loses its route before Forms opens.
+		cy.window().then(win => {
+			const {registry} = (win as unknown as {jahia: {uiExtender: {registry: {get: (type: string, key: string) => {routeComponent?: unknown}}}}}).jahia.uiExtender;
+			delete registry.get('accordionItem', 'renderDefaultContentTrees').routeComponent;
+		});
+		cy.get('[data-sel-role="formidable-forms"]').click();
+		cy.get('[data-sel-role="formidable-no-content-route"]', {timeout: 60000}).should('be.visible');
 	});
 
 	it('shows the first results of a site when Refresh is clicked on the empty Results page', () => {
+		// No form of the site has a result, whatever ran before.
+		clearResults();
 		createPublishedLiveFormPage(
 			REFRESHED_FORM.name,
 			REFRESHED_FORM.title,
@@ -269,9 +307,19 @@ describe('Actions - 91 The Formidable accordion of jContent', () => {
 			undefined,
 			{actions: [getSaveToJcrActionNode()]}
 		).then(info => {
-			// No form of the site has a result yet: the page is empty, and it keeps Refresh.
+			// The page is empty, and it keeps Refresh.
 			cy.visit(RESULTS_PAGE);
 			cy.get('[data-sel-role="form-results-empty"]', {timeout: 60000}).should('be.visible');
+
+			// From here, each read of the list counts. jContent sends its queries in batches, an array of operations.
+			let listReads = 0;
+			cy.intercept('POST', '**/modules/graphql', req => {
+				const operations: Array<{operationName?: string}> = Array.isArray(req.body) ? req.body : [req.body];
+				if (operations.some(operation => operation?.operationName === 'GetFormResultsList')) {
+					listReads += 1;
+					req.alias = 'resultsList';
+				}
+			});
 
 			// A visitor's submission (anonymous: a logged-in submitter is refused by the CSRF guard); the editor logs back in after.
 			cy.logout();
@@ -279,7 +327,11 @@ describe('Actions - 91 The Formidable accordion of jContent', () => {
 				.its('status').should('eq', 200);
 			cy.login();
 
+			// The page read no list since the submission and is still empty: the entry can only come from Refresh.
+			cy.get('[data-sel-role="form-results-empty"]').should('be.visible');
+			cy.then(() => expect(listReads, 'the reads of the list before Refresh').to.eq(0));
 			cy.get('[data-sel-role="refresh-results"]').click();
+			cy.wait('@resultsList');
 			cy.get(`[data-sel-role="form-results-entry"][data-sel-name="${REFRESHED_FORM.name}"]`, {timeout: 60000})
 				.should('contain', REFRESHED_FORM.title);
 		});

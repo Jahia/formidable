@@ -142,9 +142,6 @@
 			"noSubmissions": "No submissions",
 			"selectForm": "Select a form to see form results"
 		},
-		"error": {
-			"noSite": "No site selected."
-		},
 		"table": {
 			"date": "Date",
 			"user": "User",
@@ -237,6 +234,14 @@
 		"noAccess": {
 			"title": "You cannot open Formidable on this site",
 			"message": "Ask an administrator for a role with the permission formidableFormsAccess, for Forms, or formidableResultsAccess, for Results."
+		},
+		"accessError": {
+			"title": "Formidable could not check your access",
+			"message": "Reload the page. If the error stays, give this answer of the server to an administrator: {{detail}}"
+		},
+		"noContentRoute": {
+			"title": "The Forms page cannot show the forms",
+			"message": "jContent does not provide the page that lists them. Ask an administrator to check the version of jContent."
 		}
 	}
 }
