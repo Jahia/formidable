@@ -6,8 +6,6 @@ import org.jahia.services.content.JCRNodeWrapper;
 import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.content.JCRTemplate;
 import org.osgi.service.component.annotations.Component;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.jcr.RepositoryException;
 import javax.jcr.ValueFactory;
@@ -17,8 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** The {@link QuarantineSites} of the module, read with a system session. */
 @Component(service = QuarantineSites.class, immediate = true)
@@ -29,9 +25,6 @@ public class JcrQuarantineSites implements QuarantineSites {
     static final String RETENTION_DAYS = "retentionDays";
     private static final String SITES = "/sites";
     private static final String DEFAULT_WORKSPACE = "default";
-    private static final Logger log = LoggerFactory.getLogger(JcrQuarantineSites.class);
-    /** The site keys refused once: the scheduled run warns once for each, and not at each call. */
-    private final Set<String> refusedKeys = ConcurrentHashMap.newKeySet();
 
     /** Runs the callback in a system session of the workspace. A unit test overrides it with a mocked session. */
     <T> T inSystemSession(String workspace, JCRCallback<T> callback) throws RepositoryException {
@@ -60,19 +53,9 @@ public class JcrQuarantineSites implements QuarantineSites {
         }
     }
 
-    /**
-     * Runs the queries of the due submissions of the pass ({@link JcrHeldQueries#dueQueries}) for one row at most. A
-     * site key that the queries refuse has no due submission: a warning names it once.
-     */
+    /** Runs the queries of the due submissions of the pass ({@link JcrHeldQueries#dueQueries}) for one row at most. */
     @Override
     public boolean anyDue(String siteKey, Instant now) throws QuarantineStoreException {
-        if (!HeldIds.isSiteKey(siteKey)) {
-            if (refusedKeys.add(siteKey)) {
-                log.warn("Site {}: its key is not one that the quarantine queries, its held submissions are not run",
-                        siteKey);
-            }
-            return false;
-        }
         try {
             return inSystemSession(JcrQuarantineStore.LIVE_WORKSPACE, session -> {
                 if (!session.nodeExists(QuarantineTree.rootPath(siteKey))) {

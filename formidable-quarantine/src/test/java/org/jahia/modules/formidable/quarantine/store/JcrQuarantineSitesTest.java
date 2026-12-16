@@ -238,16 +238,18 @@ class JcrQuarantineSitesTest {
         assertEquals(List.of(DUE, NO_ATTEMPT, NO_ATTEMPT), statements);
     }
 
-    /** Jahia accepts a site key of any length, which the queries of the quarantine refuse over 64 characters. */
+    /** Jahia accepts a site key of any length, and the characters that its configuration adds. */
     @Test
-    void aSiteKeyThatTheQueriesRefuseHasNoDueSubmissionAndReadsNothing() throws Exception {
-        String longKey = "a".repeat(65);
+    void aSiteKeyThatJahiaAcceptsIsQueriedWithItsQuotesDoubled() throws Exception {
+        for (String key : List.of("a".repeat(70), "site.a", "o'site")) {
+            statements.clear();
+            when(session.nodeExists("/sites/" + key + "/formidable-quarantine")).thenReturn(true);
+            treeWithHits(true);
 
-        assertFalse(sites.anyDue(longKey, NOW));
-        assertFalse(sites.anyDue(longKey, NOW), "a second call, which logs nothing more");
-        assertFalse(sites.anyDue("site.a", NOW));
+            assertTrue(sites.anyDue(key, NOW), key);
 
-        assertEquals(List.of(), statements);
-        assertEquals(List.of(), workspaces, "no session opened");
+            String root = "/sites/" + key.replace("'", "''") + "/formidable-quarantine";
+            assertEquals(List.of(DUE.replace("/sites/siteA/formidable-quarantine", root)), statements, key);
+        }
     }
 }

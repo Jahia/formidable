@@ -84,7 +84,7 @@ class JcrHeldQueriesTest {
         assertEquals(List.of(FORM), new JcrHeldQueries(runner).formIds("siteA"));
         assertEquals(List.of("SELECT * FROM [" + QuarantineTree.FORM_TYPE + "] AS form"
                 + " WHERE ISCHILDNODE(form, '/sites/siteA/formidable-quarantine')"), runner.statements);
-        assertThrows(IllegalArgumentException.class, () -> JcrHeldQueries.formsStatement("a') OR (1=1"));
+        assertThrows(IllegalArgumentException.class, () -> JcrHeldQueries.formsStatement("a/b"));
     }
 
     @Test
@@ -129,9 +129,29 @@ class JcrHeldQueriesTest {
     }
 
     @Test
-    void aSiteKeyThatCouldEndTheLiteralIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> JcrHeldQueries.statement("a') OR (1=1", false, 0));
-        assertThrows(IllegalArgumentException.class, () -> JcrHeldQueries.statement("a/b", false, 0));
+    void aSiteKeyThatCannotNameANodeIsRefused() {
+        for (String key : Arrays.asList(null, "", ".", "..", "a/b", "a:b", "a[1]", "a|b", "a*")) {
+            assertThrows(IllegalArgumentException.class, () -> JcrHeldQueries.statement(key, false, 0), key);
+        }
+    }
+
+    /** Jahia accepts a site key of any length, and the characters that its configuration adds. */
+    @Test
+    void theDueQueriesOfASiteKeyThatJahiaAcceptsNameItsRootWithTheQuotesDoubled() throws Exception {
+        Map<String, String> roots = Map.of("a".repeat(70), "a".repeat(70), "site.a", "site.a", "o'site", "o''site",
+                "a') OR (1=1", "a'') OR (1=1");
+        for (Map.Entry<String, String> key : roots.entrySet()) {
+            RecordingRunner runner = new RecordingRunner();
+
+            new JcrHeldQueries(runner).due(key.getKey(), null, NOW, false, 500);
+
+            assertEquals(3, runner.statements.size(), key.getKey());
+            for (String statement : runner.statements) {
+                assertTrue(statement.startsWith("SELECT * FROM [" + QuarantineTree.HELD_TYPE + "] AS held WHERE"
+                        + " ISDESCENDANTNODE(held, '/sites/" + key.getValue() + "/formidable-quarantine') AND ("),
+                        statement);
+            }
+        }
     }
 
     @Test

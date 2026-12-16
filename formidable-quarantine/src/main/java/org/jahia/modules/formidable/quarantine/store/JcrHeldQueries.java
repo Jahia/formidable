@@ -177,12 +177,15 @@ public class JcrHeldQueries implements HeldQueries {
                 + checkedRoot(siteKey) + "')";
     }
 
-    /** The path of the root of the site, refused when it could end the literal of a statement. */
+    /**
+     * The path of the root of the site as the body of a JCR-SQL2 string literal: a quote is doubled. Refused when the
+     * key cannot name a node, so that the path names the root of that site only.
+     */
     private static String checkedRoot(String siteKey) {
-        if (!HeldIds.isSiteKey(siteKey)) {
-            throw new IllegalArgumentException("Not a site key");
+        if (!HeldIds.isNodeName(siteKey)) {
+            throw new IllegalArgumentException("Not the name of a site node: " + siteKey);
         }
-        return QuarantineTree.rootPath(siteKey);
+        return QuarantineTree.rootPath(siteKey).replace("'", "''");
     }
 
     /**

@@ -314,13 +314,13 @@ public class QuarantineRun implements QuarantineRunner {
      * @throws PassStoppedException when the pass lost the lock of the run of its site and stopped: it carries the
      *                              report of the submissions processed before the stop
      * @throws QuarantineStoreException when the pass failed: the digest of the submissions it processed before the
-     *                                  failure still goes out; or, before any lock and any read, when
-     *                                  {@link HeldIds#isSiteKey} refuses the site key
+     *                                  failure still goes out; or, before any lock and any read, when the site key
+     *                                  cannot name a site node ({@link HeldIds#isNodeName})
      */
     public Optional<RunReport> tryRun(String siteKey, String formId, boolean ignoreSchedule)
             throws QuarantineStoreException {
-        if (!HeldIds.isSiteKey(siteKey)) {
-            throw new QuarantineStoreException("Not a site key that the quarantine runs: " + siteKey);
+        if (!HeldIds.isNodeName(siteKey)) {
+            throw new QuarantineStoreException("Not the name of a site node: " + siteKey);
         }
         List<RunReport.Processed> processed = new ArrayList<>();
         Optional<RunReport> report;

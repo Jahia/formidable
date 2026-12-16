@@ -47,7 +47,7 @@ public interface HeldQueries {
      * two states when {@code ignoreSchedule}. Only these are read: a completed or rejected submission that the
      * retention keeps costs the pass nothing.
      *
-     * @param siteKey the key of the site, one that {@link HeldIds#isSiteKey} accepts
+     * @param siteKey the key of the site, the name of its site node ({@link HeldIds#isNodeName})
      * @param formId  the identifier of a form of the site, or {@code null} for every form
      * @param limit   the most submissions to return: first those with no next attempt, oldest first, then those whose
      *                next attempt comes first

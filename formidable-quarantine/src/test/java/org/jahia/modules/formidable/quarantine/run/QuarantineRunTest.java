@@ -1462,11 +1462,20 @@ class QuarantineRunTest {
     }
 
     /** Jahia accepts a site key of any length; the queries of the quarantine refuse one over 64 characters. */
+    /** Jahia accepts a site key of any length, and the characters that its configuration adds. */
     @Test
-    void aSiteKeyThatTheQueriesRefuseFailsTheRunBeforeAnyLockOrRead() {
-        String longKey = "a".repeat(65);
+    void aSiteKeyThatJahiaAcceptsIsRunAndItsDueSubmissionsAreRead() throws Exception {
+        for (String key : List.of("a".repeat(70), "site.a", "o'site")) {
+            run.run(key, null, false);
+        }
 
-        assertThrows(QuarantineStoreException.class, () -> run.run(longKey, null, false));
+        assertEquals(3, stores.dueCalls, "one selection for each site");
+        assertFalse(runLock.calls.isEmpty(), "the lock of each site taken");
+    }
+
+    @Test
+    void aSiteKeyThatCannotNameASiteNodeFailsTheRunBeforeAnyLockOrRead() {
+        assertThrows(QuarantineStoreException.class, () -> run.run("a/b", null, false));
 
         assertTrue(runLock.calls.isEmpty(), "no lock taken");
         assertEquals(0, stores.dueCalls, "nothing read");

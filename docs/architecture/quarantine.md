@@ -229,9 +229,9 @@ sequenceDiagram
   submissions form by form: each form at the place of its first submission in that order, and within a form in
   that order. Before it runs a submission, the pass checks it again by the rule of a due submission, and skips it
   when the submission is no longer due.
-- A site whose key holds a character other than an ASCII letter, a digit, `-` or `_`, or more than 64
-  characters, is never run: the queries cannot name its tree. The scheduled run logs a warning once for that site,
-  and "run now" answers an error.
+- The queries name the tree of a site in a string literal of JCR-SQL2, where a quote of the site key is doubled.
+  So they read the tree of any site, whatever the length and the characters of its key. A run asked for a key that
+  cannot be the name of a node (empty, `.`, `..`, or with one of `/ : [ ] | *`) fails before it takes a lock.
 - The search index of a server sees a submission that another server of the cluster saved only after a moment. A
   pass that runs in that moment leaves the submission to the next pass, one period later.
 - A pass that brings no new verdict waits for the back-off. The delay after the first attempt is
