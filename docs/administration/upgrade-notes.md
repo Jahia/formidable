@@ -43,7 +43,7 @@ the settings it adds, file by file, so that you know which lines to review after
 
 `fmdbmix:formContent`, the mixin of an item that is not a field, such as the rich text, now extends
 `fmdbmix:formLogicElement`. The author can give such an item conditional display rules, as for a field: its editor
-shows the **Conditional display** section. A content item is never the source of a rule.
+shows the **Conditional display** section.
 
 ### Who is affected
 

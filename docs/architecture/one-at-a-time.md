@@ -114,7 +114,7 @@ that field alone:
 
 A screen that shows a fieldset does not move on by itself, whatever its fields declare. On the last
 screen, a pick moves on only when its answer opened a screen after it. A pick whose answer reveals
-content on its own screen, such as a rich text that a rule shows after the field, stays, so the visitor
+content on its own screen, such as a rich text that a rule shows after the field when nothing follows it in the step, stays, so the visitor
 reads it; the next pick, which reveals nothing new, moves on. Content that was already shown and only
 joins the screen, because the pick hid the field it was shown with, is not revealed. The hook decides at the end of the pause,
 because the logic runs on the `change` event, after the `click`. A click that unchecks a checkbox
