@@ -24,8 +24,9 @@ public class FormActionException extends Exception {
     private static final long serialVersionUID = 1L;
 
     private final int httpStatus;
+    // Both halves of a refusal are transient: a serialized copy is an opaque failure, never half a refusal.
     /** What the visitor reads above the form; {@code null} when the failure is opaque (FMDB-008). */
-    private final String visitorMessage;
+    private final transient String visitorMessage;
     /** What the visitor reads under fields; empty when the refusal names none. */
     private final transient List<VisitorFieldMessage> fieldMessages;
 
@@ -77,12 +78,6 @@ public class FormActionException extends Exception {
         return refusal(httpStatus, internalMessage, visitorMessage, List.of(), null);
     }
 
-    /** As {@link #refusal(int, String, String)}, keeping the cause for the log. */
-    public static FormActionException refusal(int httpStatus, String internalMessage, String visitorMessage,
-                                              Throwable cause) {
-        return refusal(httpStatus, internalMessage, visitorMessage, List.of(), cause);
-    }
-
     /**
      * A refusal the visitor reads above the form ({@code FMDB-018}) and under the fields it names. An
      * {@link VisitorFieldMessage.Level#ERROR} blocks the next submission until the visitor changes that field: name a
@@ -96,7 +91,11 @@ public class FormActionException extends Exception {
         return refusal(httpStatus, internalMessage, visitorMessage, fieldMessages, null);
     }
 
-    /** As {@link #refusal(int, String, String, List)}, keeping the cause for the log. */
+    /**
+     * As {@link #refusal(int, String, String, List)}, keeping the cause for the log.
+     *
+     * @param fieldMessages the messages under fields; {@code List.of()} or {@code null} for none
+     */
     public static FormActionException refusal(int httpStatus, String internalMessage, String visitorMessage,
                                               List<VisitorFieldMessage> fieldMessages, Throwable cause) {
         if (visitorMessage == null || visitorMessage.isBlank()) {

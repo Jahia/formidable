@@ -9,8 +9,8 @@ selectors. The defaults below are the modules' own; the elements they apply to a
 ## Validation
 
 Inline validation messages (`fmdb-validation-error`, injected under an invalid control), the
-invalid state of the control itself (`fmdb-invalid`), the warning a field action set to warn only
-injects at the same place (`fmdb-validation-warning`) and the pending state of a field while a
+invalid state of the control itself (`fmdb-invalid`), the warning a field action set to warn only, or
+a form action's refusal, injects at the same place (`fmdb-validation-warning`) and the pending state of a field while a
 field action is asked about its value (`fmdb-field-action-pending` on its wrapper) — the features are
 described in [Custom validation](../architecture/custom-validation.md) and
 [Field actions](../architecture/field-actions.md).

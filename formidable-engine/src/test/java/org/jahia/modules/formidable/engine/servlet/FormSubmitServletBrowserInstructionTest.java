@@ -191,7 +191,7 @@ class FormSubmitServletBrowserInstructionTest {
     void theCauseAnActionHandsOverReachesTheLogWhateverTheStatus() throws Exception {
         // Verifies a refusal at 422 keeps the cause its action handed over for diagnosis, as refusal(..., cause) promises.
         String log = logOf(failedAction(ErrorCode.FMDB_018,
-                FormActionException.refusal(422, "CRM rejected the record", "Vérifiez vos données", new IOException("crm timeout"))));
+                FormActionException.refusal(422, "CRM rejected the record", "Vérifiez vos données", List.of(), new IOException("crm timeout"))));
 
         assertTrue(log.contains("Rejected [FMDB-018]"), log);
         assertTrue(log.contains("java.io.IOException: crm timeout"), log);

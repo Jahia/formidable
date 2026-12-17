@@ -19,6 +19,10 @@ import static org.mockito.Mockito.withSettings;
 /**
  * Answers core's {@code Messages.get(bundle, key, locale, default)} from the test classpath, the way core does on a
  * default platform: the module's own bundle, no fallback to the JVM locale. Core's lookup needs a running Jahia.
+ *
+ * <p>This stub encodes core's contract, so a change to that contract shows only on a running Jahia: core answers
+ * the bundle's string, or the default when the bundle or the key is missing, and never {@code null} for a non-null
+ * default.</p>
  */
 public final class CoreMessagesExtension implements BeforeEachCallback, AfterEachCallback {
 

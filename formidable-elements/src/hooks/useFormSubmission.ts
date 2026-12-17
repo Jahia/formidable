@@ -22,8 +22,7 @@ const MAINTENANCE_ERROR_CODE = 'FMDB-014';
 // under the field like one — the contributor's message anchored there, the focus moved, no global
 // error box, no code on screen. The pre-check is a courtesy; this is the authority saying the same.
 const FIELD_ACTION_REFUSED_CODE = 'FMDB-015';
-// A form action refused the submission and said why (ADR-0002): its text replaces the form's error
-// message, after the code, and its field messages, if any, are anchored like a field action's.
+// A form action refused the submission and said why (ADR-0002).
 const ACTION_REFUSED_CODE = 'FMDB-018';
 /** How long a redirect may leave the page in place before the spinner stops and the success message shows. */
 const REDIRECT_FALLBACK_MS = 3000;
@@ -272,8 +271,8 @@ export function useFormSubmission({
 	// A submission in progress, from the pre-validation to the answer: a second click meanwhile is
 	// ignored. The spinner does that once it shows; the field actions settle before it does.
 	const inFlightRef = useRef(false);
-	// The fields a form action's refusal wrote under: its warnings block nothing, so only a reset or the
-	// next attempt lifts them, and the next attempt is this hook's to clear
+	// The fields a form action's refusal wrote under. Its warning blocks nothing, so typing keeps it: a
+	// reset or the field action's next answer lifts it, and otherwise the next attempt, which clears it here
 	const actionAnchoredFieldsRef = useRef<string[]>([]);
 
 	const handleSubmit = async (event: FormEvent<HTMLFormElement>, preValidate?: PreValidate) => {
@@ -330,8 +329,7 @@ export function useFormSubmission({
 		// The browser is leaving for a redirect: leaveFor turns the spinner off, if the page is still there
 		let leaving = false;
 		// A message of an earlier attempt goes as the next one leaves: a refusal anchored under a field
-		// must not read next to a stale "An error occurred" above the form, nor an action's warning that the
-		// next answer may not repeat under its field.
+		// must not read next to a stale "An error occurred" above the form.
 		setMessage(null);
 		setMessageType(null);
 		actionAnchoredFieldsRef.current.forEach(field => showFieldMessages(fieldControlsOf(form, field), []));
@@ -461,12 +459,8 @@ export function useFormSubmission({
 			captchaRef.current?.reset();
 			return;
 		}
-		// A rejection naming fields (a field action's refusal, too many answers on one field, or a form
-		// action's refusal) is shown where the visitor can act on it: under the field, focused. The
-		// refusal of a field action is then all there is to say — no global box; a form action's
-		// refusal shows its own text in place of the form's error message; the other codes keep the
-		// box under the anchored message. A message that found no field falls through to the box:
-		// a refusal the visitor cannot see is worse than a generic one.
+		// A message that names a field goes under it, focused. A message that found no field falls
+		// through to the text above the form: a refusal the visitor cannot see is worse than a generic one.
 		const refused = messages.length > 0 ? anchorFieldMessages(form, messages) : null;
 		if (errorCode === ACTION_REFUSED_CODE) {
 			actionAnchoredFieldsRef.current = [...new Set(messages.map(({field}) => field))];
@@ -478,8 +472,7 @@ export function useFormSubmission({
 				return;
 			}
 		}
-		// A form action's refusal says why above the form, whether or not it also named fields: its
-		// text, already escaped, after the code — the form stays on screen for the next attempt.
+		// the server escaped userMessage
 		if (errorCode === ACTION_REFUSED_CODE && userMessage) {
 			setMessage(`<span class="fmdb-message-code">${ACTION_REFUSED_CODE}</span>: ${userMessage}`);
 			setMessageType('error');

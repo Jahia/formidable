@@ -823,7 +823,7 @@ class FormSubmissionPipelineContextualActionsTest {
         // Verifies the redacted path keeps the maintenance code: a refusal whose cause is the repository's read-only
         // rejection answers FMDB-014 and 503 with no text for the visitor, and its causes still lose their text.
         FormActionException refusal = FormActionException.refusal(422, "Sign-up failed", "Réessayez plus tard.",
-                new ReadOnlyModeException(SECRET));
+                List.of(), new ReadOnlyModeException(SECRET));
         Contextual consumer = new Contextual("t:signup", SensitiveFields.all(), FormActionResult.none(), refusal);
         FormSubmissionPipeline pipeline = pipeline(List.of(consumer), resolved("t:signup"), signUpValues(), Set.of("password"));
 

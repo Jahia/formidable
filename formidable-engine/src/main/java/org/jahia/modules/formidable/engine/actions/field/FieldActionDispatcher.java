@@ -278,7 +278,7 @@ public final class FieldActionDispatcher {
      */
     public static String bundleText(String key, Locale locale, String fallback) {
         String text = Messages.get(BUNDLE, key, locale == null ? Locale.ENGLISH : locale, fallback);
-        return text == null || text.isBlank() ? fallback : text;
+        return text.isBlank() ? fallback : text;
     }
 
 }

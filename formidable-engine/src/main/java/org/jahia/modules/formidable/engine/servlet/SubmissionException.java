@@ -20,7 +20,7 @@ final class SubmissionException extends Exception {
     /** What the visitor is told, anchored on fields; empty but for a rejection that names fields (FMDB-015, -017, -018). */
     private final transient List<FieldActionMessage> messages;
     /** What a form action's refusal tells the visitor above the form (FMDB-018), plain; {@code null} otherwise. */
-    private final String visitorMessage;
+    private final transient String visitorMessage;
 
     SubmissionException(ErrorCode errorCode, String internalMessage) {
         this(errorCode, internalMessage, -1, -1, null);

@@ -543,16 +543,33 @@ class FormSubmissionPipelineTest {
     @Test
     void aRefusalWithoutAnErrorStatusAnswersTheCodesOwn() throws Exception {
         // Verifies the status rule of every action failure holds for a refusal that refusal() did not build, a
-        // module's own subclass: a 2xx falls back to FMDB-018's 422.
+        // module's own subclass: a status outside 400-599, below or above, falls back to FMDB-018's 422.
         FormSubmissionPipeline pipeline = newPipelineWithReadOnlyStatus(false);
-        FormActionException legacy = new FormActionException("odd", 200) {
-            @Override public String getVisitorMessage() { return "Non."; }
+        for (int status : new int[]{200, 600}) {
+            FormActionException legacy = new FormActionException("odd", status) {
+                @Override public String getVisitorMessage() { return "Non."; }
+            };
+
+            SubmissionException error = invokeActionFailure(pipeline, "fmdb:customAction", 0, 1, legacy);
+
+            assertEquals(ErrorCode.FMDB_018, error.errorCode, "status " + status);
+            assertEquals(422, error.httpStatus(), "status " + status);
+        }
+    }
+
+    @Test
+    void aBlankVisitorMessageKeepsTheFailureOpaque() throws Exception {
+        // Verifies a subclass whose getVisitorMessage() answers a blank text gets no empty text above the form: the
+        // failure stays FMDB-008, as a failure with no text does.
+        FormSubmissionPipeline pipeline = newPipelineWithReadOnlyStatus(false);
+        FormActionException blank = new FormActionException("odd", 422) {
+            @Override public String getVisitorMessage() { return " "; }
         };
 
-        SubmissionException error = invokeActionFailure(pipeline, "fmdb:customAction", 0, 1, legacy);
+        SubmissionException error = invokeActionFailure(pipeline, "fmdb:customAction", 0, 1, blank);
 
-        assertEquals(ErrorCode.FMDB_018, error.errorCode);
-        assertEquals(422, error.httpStatus());
+        assertEquals(ErrorCode.FMDB_008, error.errorCode);
+        assertNull(error.visitorMessage());
     }
 
     @Test
@@ -561,7 +578,7 @@ class FormSubmissionPipelineTest {
         // visitor reads the maintenance message, not the action's.
         FormSubmissionPipeline pipeline = newPipelineWithReadOnlyStatus(true);
         Throwable refusal = FormActionException.refusal(422, "write refused", "Réessayez.",
-                new ReadOnlyModeException("read-only mode is enabled"));
+                List.of(), new ReadOnlyModeException("read-only mode is enabled"));
 
         SubmissionException error = invokeActionFailure(pipeline, "fmdb:customAction", 0, 1, refusal);
 

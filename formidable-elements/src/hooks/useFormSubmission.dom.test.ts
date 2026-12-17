@@ -656,7 +656,7 @@ describe('useFormSubmission: a form action that refuses and says why', () => {
 		expect(form.querySelector('.fmdb-validation-warning')!.textContent).toBe('Check the country prefix');
 	});
 
-	it('falls back on the form\'s own error message when the refusal carries no text', async () => {
+	it('keeps the form\'s own error message, as before, for a refusal that carries no text', async () => {
 		const {done, setMessage} = submitForm(FIELDS);
 		await settled();
 		requests[0].answer(422, refusal(undefined));

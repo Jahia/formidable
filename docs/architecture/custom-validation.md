@@ -218,7 +218,9 @@ the submission until the value changes; a warning goes in `div.fmdb-validation-w
 error — same anchoring, same `aria-describedby`, no invalid state. `utils/fieldActionMessages.ts` reads
 the engine's `messages` array and anchors it (`showFieldMessages`, `anchorFieldMessages`), for the
 pre-check answered as the visitor leaves the field (`hooks/useFieldActions.ts`) and for a refused
-submission (`FMDB-015`, anchored by `useFormSubmission` with no global error message). The `input`
+submission (`FMDB-015`, anchored by `useFormSubmission` with no global error message). A form action's
+refusal (`FMDB-018`) anchors its field messages the same way, under the text it shows above the form
+([form submission flow](form-submission-flow.md#a-refusal-that-tells-the-visitor-why)). The `input`
 listener of `useFieldActions` lifts the `customValidity` a refusal set and clears the error it drew once
 the control is valid; this hook's own listener, registered first, only ever clears a control once it is
 valid, so the order of the two does not matter. Every write and lift of a refusal dispatches

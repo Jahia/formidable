@@ -250,7 +250,7 @@ export function useFieldActions({formRef, fieldActionUrl, enabled, labels}: UseF
 		// Typing lifts a refusal — the field actions' own validity, nothing another client set — and the
 		// error it drew once the control is valid again, as the constraint client does for its own; a
 		// constraint still failing keeps its message. The next leave re-checks; a warning stays until the
-		// next answer. Any field: a refused submission anchors on fields with no field action too.
+		// next answer.
 		const onInput = (event: Event) => {
 			const control = event.target;
 			if (!isFormControl(control)) return;
