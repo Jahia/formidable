@@ -5,7 +5,7 @@
     <parent>
         <artifactId>formidable</artifactId>
         <groupId>org.jahia.modules</groupId>
-        <version>0.7.0-SNAPSHOT</version>
+        <version>1.0.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>formidable-forms-import</artifactId>
@@ -21,7 +21,7 @@
         <sonar.sources>src,package.json,pom.xml</sonar.sources>
         <!-- The module signature, computed from the pom by the keymaker
              (java -jar keymaker-cli.jar pom -f pom.xml -s); the CI's update-signature job keeps it current. -->
-        <jahia-module-signature>MC0CFQCL2IielzLBTJKbYqRrbfToE8QqNwIUfdy92J8ZI9vZS+IQURZdM4SfRsk=</jahia-module-signature>
+        <jahia-module-signature>MCwCFAKSmZjWMh6gLogsHiIVvv8ZhZlgAhQnZlVVARrnkkwtptALKbwMFahGPQ==</jahia-module-signature>
     </properties>
 
     <dependencies>
@@ -127,7 +127,7 @@
                         <Export-Package>!*</Export-Package>
                         <!-- The engine's api from 0.6, the version this module was split out of. -->
                         <Import-Package>
-                            org.jahia.modules.formidable.engine.api;version="[0.6,1)",
+                            org.jahia.modules.formidable.engine.api;version="[0.6,2)",
                             org.json,
                             org.osgi.service.http,
                             *

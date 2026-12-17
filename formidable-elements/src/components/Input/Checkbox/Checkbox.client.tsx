@@ -73,16 +73,19 @@ export default function Checkbox({ label, required = false, errorMessage, helpTe
 			ref={fieldsetRef}
 			className="fmdb-form-group fmdb-checkbox-group"
 			aria-invalid={!isValid}
-			aria-required={required}
 			aria-describedby={helpId}
 		>
-			{label && (
+			{(label || required) && (
 				<legend className="fmdb-group-legend">
 					{label}
+					{/* ARIA forbids aria-required on a group, so the legend that names the group says "required" */}
 					{required && (
-						<span className="fmdb-required-indicator" aria-hidden="true">
-							*
-						</span>
+						<>
+							<span className="fmdb-required-indicator" aria-hidden="true">
+								*
+							</span>
+							<span className="fmdb-visually-hidden"> {t("required")}</span>
+						</>
 					)}
 				</legend>
 			)}

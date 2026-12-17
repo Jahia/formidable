@@ -4,7 +4,7 @@
     <parent>
         <artifactId>formidable</artifactId>
         <groupId>org.jahia.modules</groupId>
-        <version>0.7.0-SNAPSHOT</version>
+        <version>1.0.0-SNAPSHOT</version>
     </parent>
     <artifactId>formidable-jexperience-engine</artifactId>
     <name>Formidable jExperience Engine</name>
@@ -18,7 +18,7 @@
         <sonar.sources>src,package.json,pom.xml</sonar.sources>
         <!-- Jahia EE refuses an org.jahia.modules bundle without a valid Jahia-Signature. Computed with keymaker
              (java -jar keymaker-cli.jar pom -f pom.xml -s); the CI's update-signature job keeps it current. -->
-        <jahia-module-signature>MCwCFDRZefr3URf3Hi+Zrlt/7PGKG4HEAhRLphUF4yvhmySm6a7Iz9hcWak3oA==</jahia-module-signature>
+        <jahia-module-signature>MCwCFCoepBn3nKKzeFcL7X2dz83HjV75AhQvIz0Eoc/eq6+KnSEgU6tKdXG0Tw==</jahia-module-signature>
         <!-- The Import-Package ranges below admit jExperience from 3.4 to any 4.x, and each end has its build. The
              default one compiles against the floor, so that a call to a member that exists only on a later line
              (ContextServerStatus.isNotInError() on 4.x) fails here instead of in a customer's bundle; the
@@ -188,7 +188,7 @@
                              against the floor, the jexperience-ceiling profile below against the newest 4.x; the CI
                              runs both on every change. -->
                         <Import-Package>
-                            org.jahia.modules.formidable.engine.api;version="[0.6,1)",
+                            org.jahia.modules.formidable.engine.api;version="[0.6,2)",
                             org.jahia.modules.jexperience.admin;version="[3.4,5)",
                             org.apache.unomi.api;version="[2.1,4)",
                             org.jahia.services.content,

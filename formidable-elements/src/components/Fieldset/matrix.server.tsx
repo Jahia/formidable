@@ -56,7 +56,7 @@ function keyed(labels: string[]): Array<[string, string]> {
  * A fieldset of radio or checkbox groups laid out as a matrix (docs/styling/README.md, "The
  * matrix view of a fieldset"): the questions down the first column, the options across, one
  * heading row above. The rows keep the stock markup of a group, so a screen reader meets each
- * question as a group and each option by its label; only the layout, in matrix.css, changes.
+ * question as a group and each option by its label; only the layout, in the stylesheets, changes.
  * A fieldset whose elements cannot form a matrix renders as the default view does.
  */
 jahiaComponent(

@@ -66,8 +66,10 @@ describe('Form fields - 27 Fieldset', () => {
 				group.get().find('label.fmdb-radio-label').should('have.length', MATRIX.columns.length).first()
 					.then($label => expect($label[0].getBoundingClientRect().width, 'label clipped out of sight').to.be.at.most(1));
 			});
-			fieldset.getCheckboxGroup(MATRIX.extras.name).shouldHaveLegend(MATRIX.extras.title)
-				.get().should('have.css', 'display', 'grid');
+			const extras = fieldset.getCheckboxGroup(MATRIX.extras.name).shouldHaveLegend(MATRIX.extras.title);
+			extras.get().should('have.css', 'display', 'grid');
+			extras.get().find('label.fmdb-checkbox-label').first()
+				.then($label => expect($label[0].getBoundingClientRect().width, 'label clipped out of sight').to.be.at.most(1));
 			fieldset.getRadioGroup('service').shouldHaveHelpText('Compared with last year');
 			// the cells line up: the first option of every row starts at the same x, the row with a help text included
 			fieldset.get().find(':is(.fmdb-radio-group, .fmdb-checkbox-group) .fmdb-group-item:first-child input').then($inputs => {

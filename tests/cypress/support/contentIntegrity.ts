@@ -1,25 +1,21 @@
 import gql from 'graphql-tag';
 
 const START_CONTENT_INTEGRITY_SCAN = gql`
-	query startContentIntegrityScan(
-		$id: String!
+	mutation startContentIntegrityScan(
 		$workspace: WorkspaceToScan!
 		$startNode: String!
 		$excludedPaths: [String!]
 		$skipMountPoints: Boolean!
 		$checksToRun: [String!]!
-		$uploadResults: Boolean!
 	) {
 		contentIntegrity {
-			integrityScan(id: $id) {
-				id
+			integrityScan {
 				scan(
 					workspace: $workspace
 					startNode: $startNode
 					excludedPaths: $excludedPaths
 					skipMountPoints: $skipMountPoints
 					checksToRun: $checksToRun
-					uploadResults: $uploadResults
 				)
 			}
 		}
@@ -111,7 +107,6 @@ interface StartScanResponse {
 	data?: {
 		contentIntegrity?: {
 			integrityScan?: {
-				id?: string | null;
 				scan?: string | null;
 			} | null;
 		} | null;
@@ -173,11 +168,6 @@ const TERMINAL_FAILURE_STATUSES = new Set(['failed', 'interrupted', 'unknown']);
 const CLEAN_SCAN_MARKERS = ['no error found', '0 errors found'];
 
 const normalizeScanStatus = (status?: string | null) => status?.trim().toLowerCase() ?? 'unknown';
-
-const buildScanId = (startNode: string) => {
-	const sanitizedPath = startNode.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
-	return `fmdb-integrity-${Date.now()}-${sanitizedPath || 'root'}`;
-};
 
 const formatGraphQLErrors = (errors?: Array<{message?: string | null}> | null) => {
 	if (!errors || errors.length === 0) {
@@ -351,18 +341,15 @@ export const runContentIntegrityScan = ({
 	pollIntervalMs = 500,
 	maxPollAttempts = 40,
 	pageSize = 200
-}: RunContentIntegrityScanOptions): Cypress.Chainable<IntegrityScanResults> => {
-	const id = buildScanId(startNode);
-	return getChecksToRun(checksToRun, pollIntervalMs, maxPollAttempts).then(resolvedChecksToRun => cy.apollo({
-		query: START_CONTENT_INTEGRITY_SCAN,
+}: RunContentIntegrityScanOptions): Cypress.Chainable<IntegrityScanResults> =>
+	getChecksToRun(checksToRun, pollIntervalMs, maxPollAttempts).then(resolvedChecksToRun => cy.apollo({
+		mutation: START_CONTENT_INTEGRITY_SCAN,
 		variables: {
-			id,
 			workspace,
 			startNode,
 			excludedPaths,
 			skipMountPoints,
-			checksToRun: resolvedChecksToRun,
-			uploadResults: true
+			checksToRun: resolvedChecksToRun
 		}
 	})).then(result => {
 		const response = result as unknown as StartScanResponse;
@@ -395,7 +382,6 @@ export const runContentIntegrityScan = ({
 
 		return getScanResults(scan.resultsID, pageSize);
 	});
-};
 
 export const assertContentIntegrityClean = (options: AssertContentIntegrityCleanOptions): Cypress.Chainable<IntegrityScanResults> =>
 	runContentIntegrityScan(options).then(results => {
