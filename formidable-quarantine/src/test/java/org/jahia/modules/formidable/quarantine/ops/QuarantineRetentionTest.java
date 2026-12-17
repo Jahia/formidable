@@ -218,6 +218,50 @@ class QuarantineRetentionTest {
         assertEquals(List.of(broken.path), report.failed());
     }
 
+    /**
+     * Pages of two: the submissions that a page leaves in place, taken in before the limit but changed since, or that
+     * cannot be purged, move the next page; each expired one is purged, and no page reads more than two.
+     */
+    @Test
+    void aPurgeReadsTheFinishedSubmissionsPageByPageAndPurgesEveryExpiredOne() throws Exception {
+        retention.pageSize = 2;
+        Instant limit = NOW.minus(Duration.ofDays(30));
+        List<String> expired = new ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            Instant createdAt = limit.minus(Duration.ofDays(20L - i));
+            Held one = held(HeldStates.COMPLETED, createdAt, i % 3 == 1 ? NOW : createdAt.plusSeconds(1));
+            if (i % 3 != 1) {
+                expired.add(one.path);
+            }
+        }
+        String broken = expired.remove(2);
+        stores.broken.add(broken);
+
+        QuarantineRetention.Report report = retention.purge(InMemoryQuarantine.SITE, null);
+
+        assertEquals(expired, report.purged());
+        assertEquals(List.of(broken), report.failed());
+        assertTrue(stores.finishedPages.stream().allMatch(page -> page.get(1) == 2), "pages of two");
+        assertEquals(List.of(0, 1, 2, 3, 4), stores.finishedPages.stream().map(page -> page.get(0)).toList(),
+                "the offset counts the submissions left in place");
+    }
+
+    @Test
+    void aFormWhoseFinishedSubmissionsCannotBeReadIsReportedAndThePurgeGoesOnWithTheOtherForms() throws Exception {
+        String otherForm = "6a1f0c3e-0000-4000-8000-000000000002";
+        held(HeldState.REJECTED, 60);
+        Held ofTheOtherForm = stores.hold(otherForm, "VERDICT:FAIL\nAnother note");
+        ofTheOtherForm.state = HeldStates.REJECTED;
+        ofTheOtherForm.changedAt = NOW.minus(Duration.ofDays(60));
+        ofTheOtherForm.createdAt = ofTheOtherForm.changedAt;
+        stores.finishedRefused.add(FORM);
+
+        QuarantineRetention.Report report = retention.purge(InMemoryQuarantine.SITE, null);
+
+        assertEquals(List.of(FORM), report.unreadForms());
+        assertEquals(List.of(ofTheOtherForm.path), report.purged());
+    }
+
     @Test
     void aNegativeSettingFallsBackToTheDefault() {
         retention.configure(config(-1));

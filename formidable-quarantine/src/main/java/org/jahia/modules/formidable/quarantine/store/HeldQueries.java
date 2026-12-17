@@ -46,8 +46,11 @@ public interface HeldQueries {
      * {@code createdBefore}, oldest first: the only ones that the retention may purge. The retention then checks the
      * time of the last change of each, which the search index leaves out.
      *
-     * @param siteKey the key of the site
+     * @param siteKey the key of the site, the name of its site node ({@link HeldIds#isNodeName})
      * @param formId  the identifier of a form of the site
+     * @param offset  the number of submissions to skip
+     * @param limit   the most submissions to return
      */
-    List<HeldRecord> finished(String siteKey, String formId, Instant createdBefore) throws QuarantineStoreException;
+    List<HeldRecord> finished(String siteKey, String formId, Instant createdBefore, int offset, int limit)
+            throws QuarantineStoreException;
 }

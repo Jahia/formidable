@@ -453,13 +453,24 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     /**
      * The finished submissions as the query of {@code JcrHeldQueries} selects them, whose own test covers the
      * statement: of the form, in state {@code completed} or {@code rejected}, taken in before {@code createdBefore},
-     * oldest first.
+     * oldest first, a page of them. A form of {@link #finishedRefused} fails as the repository would.
      */
     @Override
-    public List<HeldRecord> finished(String siteKey, String formId, Instant createdBefore) {
+    public List<HeldRecord> finished(String siteKey, String formId, Instant createdBefore, int offset, int limit)
+            throws QuarantineStoreException {
+        finishedPages.add(List.of(offset, limit));
+        if (finishedRefused.contains(formId)) {
+            throw new QuarantineStoreException("the index cannot be read");
+        }
         return matching(siteKey, formId, Set.of(HeldStates.COMPLETED, HeldStates.REJECTED)).stream()
-                .filter(one -> one.createdAt().isBefore(createdBefore)).toList();
+                .filter(one -> one.createdAt().isBefore(createdBefore))
+                .sorted(Comparator.comparing(HeldRecord::createdAt)).skip(offset).limit(limit).toList();
     }
+
+    /** The offset and the limit of each call of {@link #finished}. */
+    public final List<List<Integer>> finishedPages = new ArrayList<>();
+    /** The forms whose finished submissions cannot be read. */
+    public final Set<String> finishedRefused = new LinkedHashSet<>();
 
     /** The folders of the forms that a test made: the forms of its held submissions, and {@link #emptyForms}. */
     @Override

@@ -2,11 +2,10 @@ package org.jahia.modules.formidable.quarantine.store;
 
 import org.junit.jupiter.api.Test;
 
-import java.time.Duration;
+import javax.jcr.RepositoryException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +13,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -58,10 +58,12 @@ class JcrHeldQueriesTest {
         }
 
         @Override
-        public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now) {
+        public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int offset,
+                                        int limit) throws RepositoryException {
             statements.add(statement);
             values.add(new LinkedHashMap<>(bound));
             times.add(now);
+            pages.add(new int[]{offset, limit});
             return found;
         }
     }
@@ -73,7 +75,7 @@ class JcrHeldQueriesTest {
         assertEquals(List.of(FORM), new JcrHeldQueries(runner).formIds("siteA"));
         assertEquals(List.of("SELECT * FROM [" + QuarantineTree.FORM_TYPE + "] AS form"
                 + " WHERE ISCHILDNODE(form, '/sites/siteA/formidable-quarantine')"), runner.statements);
-        assertThrows(IllegalArgumentException.class, () -> JcrHeldQueries.formsStatement("a') OR (1=1"));
+        assertThrows(IllegalArgumentException.class, () -> JcrHeldQueries.formsStatement("a/b"));
     }
 
     @Test
@@ -118,9 +120,10 @@ class JcrHeldQueriesTest {
     }
 
     @Test
-    void aSiteKeyThatCouldEndTheLiteralIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> JcrHeldQueries.statement("a') OR (1=1", false, 0));
-        assertThrows(IllegalArgumentException.class, () -> JcrHeldQueries.statement("a/b", false, 0));
+    void aSiteKeyThatCannotNameANodeIsRefused() {
+        for (String key : Arrays.asList(null, "", ".", "..", "a/b", "a:b", "a[1]", "a|b", "a*")) {
+            assertThrows(IllegalArgumentException.class, () -> JcrHeldQueries.statement(key, false, 0), key);
+        }
     }
 
     @Test
@@ -185,52 +188,46 @@ class JcrHeldQueriesTest {
             + " ORDER BY held.[" + QuarantineTree.CREATED_AT + "] ASC";
 
     @Test
-    void theFinishedQueryBindsTheFormTheTwoFinalStatesAndTheTimeOfIntake() throws Exception {
+    void theFinishedQueryBindsTheFormTheTwoFinalStatesTheTimeOfIntakeAndThePage() throws Exception {
         RecordingRunner runner = new RecordingRunner();
 
-        new JcrHeldQueries(runner).finished("siteA", FORM, LIMIT);
+        new JcrHeldQueries(runner).finished("siteA", FORM, LIMIT, 1000, 500);
 
         assertEquals(List.of(FINISHED), runner.statements);
         assertEquals(List.of(Map.of("form", FORM, "state0", HeldStates.COMPLETED, "state1", HeldStates.REJECTED)),
                 runner.values);
         assertEquals(List.of(LIMIT), runner.times);
+        assertEquals(List.of(List.of(1000, 500)), runner.pages.stream().map(page -> List.of(page[0], page[1])).toList());
     }
 
-    /**
-     * A repository that answers the finished query, whose statement the test above pins, over every state and times
-     * of intake around the limit: it keeps the two final states taken in before the time, of the form, oldest first.
-     */
     @Test
-    void theFinishedQuerySelectsTheFinalStatesOfTheFormTakenInBeforeTheTime() throws Exception {
-        List<HeldRecord> stored = new ArrayList<>();
-        int index = 0;
-        for (String form : List.of(FORM, "6a1f0c3e-0000-4000-8000-000000000002")) {
-            for (String state : HeldStates.ALL) {
-                for (Duration shift : List.of(Duration.ofDays(-2), Duration.ofSeconds(-1), Duration.ZERO,
-                        Duration.ofSeconds(1))) {
-                    stored.add(new HeldRecord("/sites/siteA/formidable-quarantine/" + form + "/held-" + index++, form,
-                            "siteA", state, LIMIT.plus(shift), 0, null, 0, List.of(), List.of(), true, List.of(),
-                            null));
-                }
-            }
-        }
+    void aFinishedQueryThatTheRepositoryRefusesIsAnErrorOfTheStoreWithItsCause() {
+        RepositoryException refused = new RepositoryException("the index cannot be read");
         JcrHeldQueries queries = new JcrHeldQueries(new RecordingRunner() {
             @Override
-            public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now) {
-                assertEquals(FINISHED, statement);
-                Set<String> states = Set.of(bound.get("state0"), bound.get("state1"));
-                return stored.stream().filter(held -> bound.get("form").equals(held.formId()))
-                        .filter(held -> states.contains(held.state()))
-                        .filter(held -> held.createdAt().isBefore(now))
-                        .sorted(Comparator.comparing(HeldRecord::createdAt)).toList();
+            public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int offset,
+                                            int limit) throws RepositoryException {
+                throw refused;
             }
         });
 
-        List<HeldRecord> expected = stored.stream().filter(held -> FORM.equals(held.formId()))
-                .filter(held -> Arrays.asList(HeldStates.COMPLETED, HeldStates.REJECTED).contains(held.state()))
-                .filter(held -> held.createdAt().isBefore(LIMIT))
-                .sorted(Comparator.comparing(HeldRecord::createdAt)).toList();
-        assertEquals(expected, queries.finished("siteA", FORM, LIMIT));
-        assertEquals(4, expected.size(), "two states, each taken in two days and one second before the limit");
+        QuarantineStoreException error = assertThrows(QuarantineStoreException.class,
+                () -> queries.finished("siteA", FORM, LIMIT, 0, 500));
+        assertSame(refused, error.getCause());
+    }
+
+    /** Jahia accepts a site key of any length, and the characters that its configuration adds. */
+    @Test
+    void theFinishedQueryOfASiteKeyThatJahiaAcceptsNamesItsRootWithTheQuotesDoubled() throws Exception {
+        Map<String, String> roots = Map.of("a".repeat(70), "a".repeat(70), "site.a", "site.a", "o'site", "o''site",
+                "a') OR (1=1", "a'') OR (1=1");
+        for (Map.Entry<String, String> key : roots.entrySet()) {
+            RecordingRunner runner = new RecordingRunner();
+
+            new JcrHeldQueries(runner).finished(key.getKey(), FORM, LIMIT, 0, 500);
+
+            assertEquals(List.of(FINISHED.replace("/sites/siteA/", "/sites/" + key.getValue() + "/")),
+                    runner.statements, key.getKey());
+        }
     }
 }
