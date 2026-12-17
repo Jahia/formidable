@@ -347,6 +347,49 @@ describe('useScreens', () => {
 			expect(active()).toEqual(['b']);
 		});
 
+		const help = (hidden: boolean) => `<div data-fmdb-node-id="help" data-fmdb-content="true"${hidden ? ' data-fmdb-logic-hidden="true"' : ''}><p>help</p></div>`;
+
+		const mountPick = (afterB: string, node: string, hidden: 'true' | 'false') => {
+			const mounted = mount(step('s1', pickField('b') + afterB) + step('s2', text('d')), {steps: STEPS});
+			expect(mounted.active()).toEqual(['b']);
+			mounted.input('b').addEventListener('change', () => {
+				mounted.form.querySelector<HTMLElement>(`[data-fmdb-node-id="${node}"]`)!.dataset.fmdbLogicHidden = hidden;
+			});
+			return mounted;
+		};
+
+		it('stays on a step whose last pick reveals content after the field, and moves on when it reveals none', async () => {
+			const {form, active, pick, currentStep, settle} = mountPick(help(true), 'help', 'false');
+
+			pick('b');
+			await settle();
+			expect(currentStep()).toBe(0);
+			expect(active()).toEqual(['b', 'help']);
+
+			const second = form.querySelector<HTMLInputElement>('input[name="b"][value="2"]')!;
+			second.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+			second.click();
+			await settle();
+			expect(currentStep()).toBe(1);
+		});
+
+		it('moves on when a pick only regroups shown content onto its screen', async () => {
+			const {pick, currentStep, settle} = mountPick(help(false) + text('c'), 'c', 'true');
+
+			pick('b');
+			await settle();
+			expect(currentStep()).toBe(1);
+		});
+
+		it('moves on when a pick reveals content on the next screen only', async () => {
+			const {active, pick, currentStep, settle} = mountPick(help(true) + text('c'), 'help', 'false');
+
+			pick('b');
+			await settle();
+			expect(currentStep()).toBe(0);
+			expect(active()).toEqual(['help', 'c']);
+		});
+
 		it('starts again at the first screen of the first step after a reset on that step', async () => {
 			const {form, active, next, settle} = mount(step('s1', text('a') + text('b')) + step('s2', text('c')), {steps: STEPS});
 			await next();

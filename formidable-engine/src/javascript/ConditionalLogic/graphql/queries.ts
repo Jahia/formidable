@@ -2,12 +2,13 @@ import {JCR_NODE_IDENTITY_SOURCE} from '../../graphql';
 
 /**
  * Everything the rules editor needs, in ONE operation: the edited field, the logic source references
- * its `logicsSrc` subnode holds, and — through the field's `fmdb:form` ancestor — the whole form tree
- * the source dropdown offers, and the modules of the site, which decide the providers it offers. Two queries in sequence before (the field, then the form at the path the
+ * its `logicsSrc` subnode holds, and — through the field's `fmdb:form` ancestor — every node of the form
+ * that can carry rules, among which the source dropdown picks its sources, and the modules of the site, which decide the providers it offers. Two queries in sequence before (the field, then the form at the path the
  * first answered), each paying the editor client's batching window; the site default language, which
- * holds the option identity of choice fields, now comes from the editor context. The flags on each
- * descendant come from the engine's value-kind markers, so a third-party field opts in from its own
- * CND (docs/extension/how-to-extend-views-and-elements-from-third-party-module.md). A plain document
+ * holds the option identity of choice fields, now comes from the editor context. The value-kind flags
+ * on each descendant come from the engine's value-kind markers, so a third-party field opts in from its
+ * own CND (docs/extension/how-to-extend-views-and-elements-from-third-party-module.md); the source and
+ * form root flags are read as ConditionalLogic/README.md states. A plain document
  * source: ConditionalLogic/sources.ts posts it outside the editor's Apollo client.
  */
 export const CONDITIONAL_LOGIC_SOURCES = `
@@ -30,11 +31,14 @@ export const CONDITIONAL_LOGIC_SOURCES = `
                         }
                     }
                 }
+                formRootFlags: ancestors {
+                    isFormRoot: isNodeType(type: {types: ["fmdbmix:formRoot"]})
+                }
                 ancestors(fieldFilter: {filters: [{fieldName: "primaryNodeType.name", value: "fmdb:form"}]}) {
                     ...JcrNodeIdentity
                     primaryNodeType { name }
                     descendants(
-                        typesFilter: {types: ["fmdbmix:formElement", "fmdbmix:formStep"], multi: ANY}
+                        typesFilter: {types: ["fmdbmix:formLogicElement"]}
                     ) {
                         nodes {
                             ...JcrNodeIdentity
@@ -46,6 +50,7 @@ export const CONDITIONAL_LOGIC_SOURCES = `
                             isBooleanField: isNodeType(type: {types: ["fmdbmix:booleanField"]})
                             isTextField: isNodeType(type: {types: ["fmdbmix:textField"]})
                             isSensitiveField: isNodeType(type: {types: ["fmdbmix:sensitiveField"]})
+                            isSourceCandidate: isNodeType(type: {types: ["fmdbmix:formElement", "fmdbmix:formStep"], multi: ANY})
                             properties(names: ["options", "fieldKey"], language: $language) {
                                 name
                                 value

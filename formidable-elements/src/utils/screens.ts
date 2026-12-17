@@ -115,6 +115,11 @@ export const advanceZoneOf = (screen: Screen | undefined): HTMLElement | null =>
 	return zone !== null && zone.closest(WRAPPER_SELECTOR) === element ? zone : null;
 };
 
+export const revealsContent = (before: Screen[], after: Screen | undefined): boolean => {
+	const shownBefore = new Set(before.flatMap(screen => screen.wrappers));
+	return (after?.wrappers ?? []).some(wrapper => isContent(wrapper) && !shownBefore.has(wrapper));
+};
+
 /** Whether a pick on the screen moves on by itself: see {@link advanceZoneOf}. */
 export const advancesOnPick = (screen: Screen | undefined): boolean => advanceZoneOf(screen) !== null;
 

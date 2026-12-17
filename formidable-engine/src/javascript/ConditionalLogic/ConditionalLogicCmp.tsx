@@ -484,6 +484,14 @@ export const ConditionalLogicCmp = (props: SelectorProps) => {
         return <Loader size="small"/>;
     }
 
+    if (errorKey === 'conditionalLogic.outsideForm') {
+        return (
+            <Typography variant="body" style={{color: 'var(--color-gray)'}} data-sel-role="logic-outside-form">
+                {error}
+            </Typography>
+        );
+    }
+
     const renderFieldRule = () => {
         if (error) {
             return (

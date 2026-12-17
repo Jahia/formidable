@@ -129,10 +129,12 @@ export interface GraphNode {
     isTextField?: boolean;
     // fmdbmix:sensitiveField (a password): never a source, whatever value-kind marker the type also declares.
     isSensitiveField?: boolean;
+    isSourceCandidate?: boolean;
     properties?: PropertyValue[] | null;
     defaultProperties?: PropertyValue[] | null;
     site?: {defaultLanguage?: string | null; installedModules?: string[] | null} | null;
     ancestors?: GraphAncestorNode[] | null;
+    formRootFlags?: {isFormRoot?: boolean}[] | null;
     descendants?: {nodes?: GraphNode[] | null} | null;
     descendant?: {children?: {nodes?: LogicSrcNode[] | null} | null} | null;
 }

@@ -67,13 +67,9 @@ Each scenario submits directly via HTTP POST. Covered by Java unit tests but not
 
 ## 8. Frontend – Runtime visibility (preview/live)
 
-Tests that render the form in jContent preview or live mode and interact with it.
+Show and hide on load and on interaction are covered, as the coverage boundary of `tests/scenarios/logics.md` states. These remain:
 
-### 8.1 Field without logic is always visible
-### 8.2 Field hidden when condition not met (page load)
-### 8.3 Field shown when condition met (interaction)
-### 8.4 Field re-hidden when condition no longer met
-### 8.5 Hidden field inputs are disabled
+### 8.5 Inputs of a field hidden by its own rule are disabled
 ### 8.6 Shown field inputs are re-enabled
 ### 8.7 Multiple rules (AND) in the UI
 ### 8.8 Step navigation with hidden required fields

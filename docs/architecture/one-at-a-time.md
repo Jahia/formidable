@@ -113,9 +113,12 @@ that field alone:
 - Next stays, for a visitor who comes back to the screen and keeps the answer.
 
 A screen that shows a fieldset does not move on by itself, whatever its fields declare. On the last
-screen, a pick moves on only when its answer opened a screen after it. The hook decides at the end of
-the pause, because the logic runs on the `change` event, after the `click`. A click that unchecks a
-checkbox withdraws the answer, and the visitor stays.
+screen, a pick moves on only when its answer opened a screen after it. A pick whose answer reveals
+content on its own screen, such as a rich text that a rule shows after the field when nothing follows it in the step, stays, so the visitor
+reads it; the next pick, which reveals nothing new, moves on. Content that was already shown and only
+joins the screen, because the pick hid the field it was shown with, is not revealed. The hook decides at the end of the pause,
+because the logic runs on the `change` event, after the `click`. A click that unchecks a checkbox
+withdraws the answer, and the visitor stays.
 
 **The arrow keys do not move on.** In a radio group, the arrow keys move the selection, and each
 press fires `click` and `change`. A click counts as a pick only right after a pointer press or the
@@ -127,7 +130,8 @@ moves on, so a visitor who went back confirms the same answer with one click.
 be announced before it happens. The island renders one hidden sentence, "Choosing an answer moves to
 the next question". Its id is in the `aria-describedby` of the element of the screen on display
 when a pick there moves on, and in no other: an element in a fieldset, or on the last screen, does not
-point at it.
+point at it. A screen where a pick may reveal content keeps the sentence, because the pick that reveals
+nothing still moves on.
 
 A pick moves on through the same path as Next: the logic has run, the field actions are settled, and a
 refusal keeps the visitor on the screen.

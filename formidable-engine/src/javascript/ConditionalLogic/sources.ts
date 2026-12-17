@@ -55,6 +55,13 @@ export const postGraphQLRequest = async <T>(query: string, variables: object): P
 
 export const postGraphQL: GraphQLPost = (query, variables) => postGraphQLRequest<GraphQLResponse>(query, variables);
 
+export class NoFormAboveError extends Error {
+    constructor(path: string) {
+        super(`no form above ${path}`);
+        this.name = 'NoFormAboveError';
+    }
+}
+
 /** Reads the form around the field in one round trip and shapes it for the editor; fails when no form stands above the field. */
 export const fetchSources = async (input: SourcesInput, post: GraphQLPost = postGraphQL): Promise<SourcesLoad> => {
     const result = await post(CONDITIONAL_LOGIC_SOURCES, input);
@@ -63,9 +70,21 @@ export const fetchSources = async (input: SourcesInput, post: GraphQLPost = post
     }
 
     const field = result.data?.jcr?.nodeByPath;
-    const form = field?.ancestors?.find(ancestor => ancestor.primaryNodeType?.name === 'fmdb:form');
-    if (!field || !form) {
-        throw new Error(`no form above ${input.path}`);
+    if (!field) {
+        throw new Error(`no node at ${input.path}`);
+    }
+
+    const form = field.ancestors?.find(ancestor => ancestor.primaryNodeType?.name === 'fmdb:form');
+    if (!form) {
+        if (!field.formRootFlags) {
+            throw new Error(`no form root flags for ${input.path}`);
+        }
+
+        if (field.formRootFlags.some(ancestor => ancestor.isFormRoot)) {
+            throw new Error(`the form above ${input.path} is no fmdb:form`);
+        }
+
+        throw new NoFormAboveError(input.path);
     }
 
     return {
@@ -156,14 +175,13 @@ interface HeldLoad {
     sources: SourceFieldOption[];
     logicIdToSource: Map<string, {name: string; uuid: string}>;
     installedModules: string[];
-    failed: boolean;
+    failure: 'outsideForm' | 'loadError' | null;
 }
 
 export interface SharedSources extends Pick<HeldLoad, 'sources' | 'logicIdToSource' | 'installedModules'> {
     /** True until the load this row holds has answered. */
     loading: boolean;
-    /** The i18n key of what prevents a list: no field path to load for, or a failed request. */
-    errorKey: 'conditionalLogic.unresolvedContext' | 'conditionalLogic.loadError' | null;
+    errorKey: 'conditionalLogic.unresolvedContext' | 'conditionalLogic.outsideForm' | 'conditionalLogic.loadError' | null;
 }
 
 const NOTHING: Pick<HeldLoad, 'sources' | 'logicIdToSource' | 'installedModules'> = {sources: [], logicIdToSource: new Map(), installedModules: []};
@@ -183,7 +201,7 @@ export const sharedSourcesView = (input: SourcesInput | null, held: HeldLoad | n
         logicIdToSource: held.logicIdToSource,
         installedModules: held.installedModules,
         loading: false,
-        errorKey: held.failed ? 'conditionalLogic.loadError' : null
+        errorKey: held.failure ? `conditionalLogic.${held.failure}` : null
     };
 };
 
@@ -212,14 +230,20 @@ export const useSharedSources = (
         acquireSources(input)
             .then(load => {
                 if (!cancelled) {
-                    setHeld({key, sources: load.sources, logicIdToSource: load.logicIdToSource, installedModules: load.installedModules, failed: false});
+                    setHeld({key, sources: load.sources, logicIdToSource: load.logicIdToSource, installedModules: load.installedModules, failure: null});
                 }
             })
             .catch((error: unknown) => {
-                if (!cancelled) {
-                    console.error('[ConditionalLogic] failed to load source fields', error);
-                    setHeld({key, ...NOTHING, failed: true});
+                if (cancelled) {
+                    return;
                 }
+
+                const failure = error instanceof NoFormAboveError ? 'outsideForm' : 'loadError';
+                if (failure === 'loadError') {
+                    console.error('[ConditionalLogic] failed to load source fields', error);
+                }
+
+                setHeld({key, ...NOTHING, failure});
             });
 
         return () => {

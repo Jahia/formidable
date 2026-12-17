@@ -1,6 +1,6 @@
 # Conditional Logic Editor
 
-This folder contains the custom Content Editor selector used to configure conditional field visibility for Formidable fields carrying the `fmdbmix:formLogicElement` mixin.
+This folder contains the custom Content Editor selector used to configure conditional field visibility for Formidable nodes carrying the `fmdbmix:formLogicElement` mixin: fields, containers and form content such as a rich text.
 
 Related docs:
 
@@ -177,6 +177,19 @@ including field types contributed by third-party modules (see
 A field type carrying `fmdbmix:sensitiveField` (the extended inputs' password) is never
 offered as a source, even when it also declares one of these mixins: the source query
 reads the marker as `isSensitiveField`, and `buildSourceFieldOptions` drops the field.
+
+The query reads every node that can carry rules, form content included, so that it finds the edited
+node and the fields before it. A source must also be a `fmdbmix:formElement` or a `fmdbmix:formStep`,
+the nodes that `FormSourceFieldIndex` binds a rule to on the server: the query reads it as
+`isSourceCandidate`, and `buildSourceFieldOptions` drops form content, even a type that declares a
+value-kind mixin.
+
+The sources are read under an `fmdb:form` only. The query also flags each ancestor that declares
+`fmdbmix:formRoot`, and the editor reads those flags when no `fmdb:form` stands above the edited
+node. With no form root above it, the node stands outside any form: each rule row says that the
+rules apply only inside a form and offers no rule. Under the form root of another module, or when
+the answer holds no flags, the load fails as any failed load does: the row keeps the providers that
+require no module, such as a URL parameter or a cookie, and the provider of a rule already saved.
 
 `sourceDescriptors.ts` maps each valueKind to a default descriptor (operators,
 value widget, choice property). Per-type overrides exist only where a core type

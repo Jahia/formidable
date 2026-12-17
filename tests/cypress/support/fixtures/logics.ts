@@ -5,6 +5,7 @@ import {getCheckboxNode} from './inputCheckbox';
 import {getInputDateNode} from './inputDate';
 import {getInputEmailNode} from './inputEmail';
 import {getInputTextNode} from './inputText';
+import {getRichTextNode} from './richText';
 import {getSelectNode} from './select';
 import {getTextareaNode} from './textarea';
 import type {JahiaNode} from './types';
@@ -324,6 +325,37 @@ export const createTextSourcesConditionalLogicForm = (
 		notesPath: `${CONTENT_PATH}/${formName}/fields/notes`,
 		emailPath: `${CONTENT_PATH}/${formName}/fields/email`,
 		targetPath: `${CONTENT_PATH}/${formName}/fields/accept-terms`
+	}));
+};
+
+export const FORM_CONTENT_CONDITIONAL_LOGIC_FORM_ELEMENTS: JahiaNode[] = [
+	getSelectNode({
+		name: 'role',
+		title: 'role',
+		options: [
+			{value: 'admin', label: 'admin', selected: false},
+			{value: 'editor', label: 'editor', selected: false}
+		]
+	}),
+	getRichTextNode({name: 'intro', text: '<p>intro</p>'}),
+	getRichTextNode({name: 'admin-help', text: '<p>admin-help</p>'}),
+	getInputTextNode({
+		name: 'nickname',
+		title: 'nickname',
+		placeholder: 'nickname'
+	})
+];
+
+export const createFormContentConditionalLogicForm = (
+	suffix: string
+): Cypress.Chainable<ConditionalLogicFormInfo> => {
+	const formName = `conditional-logic-content-${suffix}`;
+
+	return createFormNode(formName, formName, FORM_CONTENT_CONDITIONAL_LOGIC_FORM_ELEMENTS).then(() => ({
+		formName,
+		formPath: `${CONTENT_PATH}/${formName}`,
+		rolePath: `${CONTENT_PATH}/${formName}/fields/role`,
+		targetPath: `${CONTENT_PATH}/${formName}/fields/admin-help`
 	}));
 };
 

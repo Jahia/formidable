@@ -68,7 +68,7 @@ field after it ([One-at-a-time](../architecture/one-at-a-time.md)).
 `data-fmdb-advance-on-change="true"` is a contract with the views of a field type, its own module's or
 another module's: a view puts it on the element that holds the controls when one pick is the whole
 answer (a radio group, a card, a rating, a scale). A One-at-a-time form moves to the next screen after
-a pick there, and the island adds the id of a hidden sentence saying so to the element's
+a pick there, unless the pick reveals content on the same screen, and the island adds the id of a hidden sentence saying so to the element's
 `aria-describedby` ([How to extend views and elements](../extension/how-to-extend-views-and-elements-from-third-party-module.md#one-at-a-time)).
 
 `data-fmdb-no-screen="true"` is a contract with the views of a field type in the same way: a view

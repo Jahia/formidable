@@ -11,6 +11,7 @@ This document describes the conditional logic scenarios covered by the automated
 | `52-conditional-logic-backend.cy.ts` | Backend synchronization | logicsSrc creation/update/removal, rename resilience, logicId/sourceNodeId persistence |
 | `53-conditional-logic-import.cy.ts` | Import (GraphQL `importContent`) | Weakref rebinding to imported nodes, duplicate source names |
 | `510-conditional-logic-today.cy.ts` | Submission-day date rules | Today toggle storage round-trip, live visibility following the visitor's day, declared day at submit |
+| `516-conditional-logic-form-content.cy.ts` | Form content as a target | A rich text (`fmdbmix:formContent`) offers the fields before it as sources, and never form content, which is no field nor step (the unit tests cover form content that declares a value kind), its rule round-trips with its values, and the live form shows it only while the rule matches, from the first evaluation in the browser |
 | `security/42-logic-coherence.cy.ts` | Server-side coherence | FMDB-013 for provably hidden fields, declared-day plausibility clamp, one-day ambiguity fail-safe |
 
 ## Covered by Java unit tests
@@ -33,7 +34,7 @@ Fields created for conditional logic tests:
 ## Coverage boundary
 
 - The real jContent clipboard UI flow (copy/paste from the UI toolbar) is **not** covered — only GraphQL `copyNode`.
-- Frontend runtime visibility (show/hide in preview/live) is **not** covered by Cypress yet.
+- Frontend runtime visibility is covered on the live form by the specs that visit one (`510`, `512`, `514` to `516`, `54` to `59`), and on the preview by `511`.
 - Server-side submission with conditional logic (hidden fields skip validation) is **not** covered by Cypress yet — only by Java unit tests via `ConditionalLogicEvaluator`.
 
 ## CI pickup

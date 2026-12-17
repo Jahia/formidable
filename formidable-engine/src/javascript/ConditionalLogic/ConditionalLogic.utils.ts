@@ -343,6 +343,10 @@ const mapSourceField = (node: GraphNode): SourceFieldOption | null => {
         return null;
     }
 
+    if (!node.isSourceCandidate) {
+        return null;
+    }
+
     const type = getNodeType(node);
     const valueKind = getDeclaredValueKind(node);
     const descriptor = getSourceDescriptor(type, valueKind);

@@ -1,4 +1,4 @@
-import {CONDITIONAL_LOGIC_FORM_ELEMENTS, getInputTextNode} from '../../support/fixtures';
+import {CONDITIONAL_LOGIC_FORM_ELEMENTS, getInputTextNode, getRichTextNode} from '../../support/fixtures';
 import {createPublishedLiveFormPage, visitEditForm, visitPreviewForm} from '../../support/fixtures/forms';
 import {useFormidableSite} from '../support/useFormidableSite';
 
@@ -20,9 +20,14 @@ describe('Form logic - 511 Rules never hide a field in edit mode', () => {
 		value: 'admin'
 	});
 
+	const gatedHelpRule = JSON.stringify({...JSON.parse(gatedRule), logicId: 'rt-edit-mode-help'});
+
 	const wrapperOf = (fieldName: string) => cy.get(`[data-fmdb-node-name="${fieldName}"]`);
 
-	it('renders a gated field unhidden in edit mode while preview still hides it', () => {
+	it('renders a gated field and a gated rich text unhidden in edit mode while preview still hides them', () => {
+		const gatedHelp = getRichTextNode({name: 'gated-help', text: '<p>gated help</p>'});
+		gatedHelp.properties = [...gatedHelp.properties, {name: 'logics', values: [gatedHelpRule]}];
+
 		createPublishedLiveFormPage(
 			`logic-edit-mode-${Date.now()}`,
 			'Logic edit mode form',
@@ -34,7 +39,8 @@ describe('Form logic - 511 Rules never hide a field in edit mode', () => {
 						{name: 'jcr:title', value: 'gated', language: 'en'},
 						{name: 'logics', values: [gatedRule]}
 					]
-				}
+				},
+				gatedHelp
 			]
 		).then(({pagePath, livePath}) => {
 			// 'role' is left unselected, so the rule resolves to false everywhere:
@@ -55,10 +61,15 @@ describe('Form logic - 511 Rules never hide a field in edit mode', () => {
 			// there in edit mode too, and only on elements that carry rules.
 			wrapperOf('gated').should('have.class', 'fmdb-logic-target');
 			wrapperOf('role').should('not.have.class', 'fmdb-logic-target');
+			wrapperOf('gated-help').should('not.have.attr', 'data-fmdb-logic-hidden');
+			wrapperOf('gated-help').should('be.visible').and('contain', 'gated help');
+			wrapperOf('gated-help').should('have.class', 'fmdb-logic-target');
 
 			visitPreviewForm(livePath);
 			wrapperOf('gated').should('have.attr', 'data-fmdb-logic-hidden', 'true');
 			wrapperOf('gated').should('have.class', 'fmdb-logic-target');
+			wrapperOf('gated-help').should('have.attr', 'data-fmdb-logic-hidden', 'true');
+			wrapperOf('gated-help').should('not.be.visible');
 		});
 	});
 });

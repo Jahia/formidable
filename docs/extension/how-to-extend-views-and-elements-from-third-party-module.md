@@ -61,6 +61,11 @@ Leaf elements do not render child nodes, so they do not need the `hidden.logic` 
 
 They can render their own HTML directly.
 
+Content that is not a field, such as `fmdb:richText`, carries `fmdbmix:formContent` instead and follows the same contract. Its view renders its own HTML. The mixin extends `fmdbmix:formLogicElement`, so the author can give the content conditional display rules, and the parent container applies them through `LogicAwareRender` as it does for a field.
+
+Only a form container applies these rules. A type of your own that declares `fmdbmix:formContent` and is also placed outside a form, on a page, shows the **Conditional display** section there too, with its add button. Each row that the author adds offers no rule, and says that the rules apply only inside a form.
+A content item is never the source of a rule, as [Source eligibility](../../formidable-engine/src/javascript/ConditionalLogic/README.md#source-eligibility-semantic-mixins) states.
+
 ## Why containers must use `hidden.logic`
 
 Formidable executes conditional visibility logic at render boundaries, not inside every individual container implementation.
@@ -483,7 +488,9 @@ view puts `data-fmdb-advance-on-change="true"` on the element that holds its con
 </fieldset>
 ```
 
-On a screen that shows the field alone, a pick moves to the next screen.
+On a screen that shows the field alone, a pick moves to the next screen, unless it reveals content on that
+screen, such as a rich text that a rule shows after the field when nothing follows it in the step: the visitor then stays to read it
+([One-at-a-time](../architecture/one-at-a-time.md#a-pick-moves-on-the-contract-of-a-field-type)).
 A pick is a click on an `<input>` of the element, right after a pointer press or the Space key; the arrow
 keys only move the selection, and a widget made of buttons does not move on by itself. A click that
 unchecks a checkbox does not move on.

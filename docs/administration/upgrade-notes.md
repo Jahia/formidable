@@ -7,6 +7,7 @@ are in-place module installs; only the transitions listed here need attention.
 
 | From | To | How |
 |---|---|---|
+| 0.6.x | 1.0.0 | In-place module install. Then redeploy each module that declares its own form content types, after `formidable-elements`, so that their items get the conditional display rules (see below). To be verified on a real 0.6.x instance before the release |
 | 0.5.x | 0.6.0 | In-place module install of the engine and the JavaScript modules. New and optional: `formidable-forms-import`, the import of the forms and results of Jahia Forms, a module of its own to install next to the engine and enable on the site that migrates, on it alone (see below). To be verified on a real 0.5.0 instance before the release |
 | 0.4.x | 0.5.0 | In-place module install. At the first start the configuration moves to five files, one per theme, the settings carried over, and the 0.5.0 wave of startup migrations renames the prefixed properties (see below). Verified on a real 0.4.0 instance (2026-09-10) |
 | 0.3.x | 0.4.0 | The reinstall procedure below (formidable-elements changed identity), then the 0.4.0 wave of startup migrations runs at the first start. Verified on a real 0.3.0 instance (2026-09-02) |
@@ -33,6 +34,23 @@ the settings it adds, file by file, so that you know which lines to review after
 |---|---|---|
 | 0.6.0 | `org.jahia.modules.formidable.formsImport.cfg` | A new file, shipped by `formidable-forms-import` and present only where that module is installed: `maxFileSizeMb`. Read as it stands — the module appends nothing to it at start |
 | 0.5.0 | — | None: the five files are new in this version and ship every setting |
+
+## 0.6.x → 1.0.0: form content takes conditional display rules
+
+**Redeploy the modules that declare their own form content types, after `formidable-elements`.**
+
+### What changes
+
+`fmdbmix:formContent`, the mixin of an item that is not a field, such as the rich text, now extends
+`fmdbmix:formLogicElement`. The author can give such an item conditional display rules, as for a field: its editor
+shows the **Conditional display** section.
+
+### Who is affected
+
+The developer of a module whose own types declare `fmdbmix:formContent`. A type keeps the supertypes it resolved
+when its module registered it, as [Startup migrations](#startup-migrations) measured for the field actions. Until
+that module is redeployed after `formidable-elements`, or Jahia restarts, the editor of its items shows no
+**Conditional display** section. The types of `formidable-elements` take the new supertype when it deploys.
 
 ## 0.5.x → 0.6.0: the import of Jahia Forms is a module of its own, optional
 

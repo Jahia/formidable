@@ -1,4 +1,4 @@
-import {createPublishedLiveFormPage, getInputTextNode, getStepNode} from '../../support/fixtures';
+import {createPublishedLiveFormPage, getInputTextNode, getRichTextNode, getStepNode} from '../../support/fixtures';
 import {visitLiveForm} from '../../support/fixtures/forms';
 import {useFormidableSite} from '../support/useFormidableSite';
 
@@ -34,12 +34,14 @@ describe('Form logic - 512 Field inside a logic-hidden container', () => {
 	it('keeps the field disabled when its container hides, and the submission passes', () => {
 		const detailsField = getInputTextNode({name: 'extraDetails', title: 'Extra details'});
 		detailsField.properties = [...(detailsField.properties ?? []), {name: 'logics', values: [fieldRule]}];
+		const detailsHelp = getRichTextNode({name: 'extraDetailsHelp', text: '<p>details help</p>'});
+		detailsHelp.properties = [...(detailsHelp.properties ?? []), {name: 'logics', values: [JSON.stringify({...JSON.parse(fieldRule), logicId: 'hc-content'})]}];
 
 		const conditionalStep = getStepNode({
 			name: 'conditionalStep',
 			title: 'Conditional step',
 			label: 'Conditional step',
-			children: [detailsField]
+			children: [detailsField, detailsHelp]
 		});
 		conditionalStep.properties = [...(conditionalStep.properties ?? []), {name: 'logics', values: [stepRule]}];
 
@@ -66,6 +68,7 @@ describe('Form logic - 512 Field inside a logic-hidden container', () => {
 			form.getTextInput('country').type('France');
 			form.nextStep();
 			form.getTextInput('extraDetails').shouldBeVisible().type('some details');
+			cy.get('[data-fmdb-node-name="extraDetailsHelp"]').should('be.visible').and('contain', 'details help');
 
 			// Back on step 1, close the gate: the step hides, and the field's own
 			// still-satisfied rule must not re-enable its control inside it.
@@ -75,6 +78,7 @@ describe('Form logic - 512 Field inside a logic-hidden container', () => {
 			cy.get('[data-fmdb-node-name="conditionalStep"]')
 				.should('have.attr', 'data-fmdb-logic-hidden', 'true');
 			form.getTextInput('extraDetails').shouldBeDisabled();
+			cy.get('[data-fmdb-node-name="extraDetailsHelp"]').should('have.attr', 'data-fmdb-logic-hidden', 'true');
 
 			// The value is not posted, so the server's coherence check has nothing to
 			// reject: the honest flow ends in a success, not an FMDB-013 refusal.

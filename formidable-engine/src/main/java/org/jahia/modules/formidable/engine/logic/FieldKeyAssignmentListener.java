@@ -16,7 +16,7 @@ import java.util.List;
 import org.jahia.modules.formidable.engine.api.FmdbMixin;
 
 /**
- * Assigns a fieldKey to every newly created form element (field, fieldset, step).
+ * Assigns a fieldKey to every newly created node that can carry rules (field, fieldset, step, form content).
  *
  * fieldKey is the element's stable business identity: unlike the JCR UUID it survives
  * import/copy, and unlike the node name it survives renames. Conditional logic rules
