@@ -186,9 +186,6 @@ export interface SharedSources extends Pick<HeldLoad, 'sources' | 'logicIdToSour
 
 const NOTHING: Pick<HeldLoad, 'sources' | 'logicIdToSource' | 'installedModules'> = {sources: [], logicIdToSource: new Map(), installedModules: []};
 
-export const failureOf = (error: unknown): NonNullable<HeldLoad['failure']> =>
-    error instanceof NoFormAboveError ? 'outsideForm' : 'loadError';
-
 /** What a row shows, from the load that answered last — pure, so the tests cover it without rendering. */
 export const sharedSourcesView = (input: SourcesInput | null, held: HeldLoad | null): SharedSources => {
     if (!input) {
@@ -241,7 +238,7 @@ export const useSharedSources = (
                     return;
                 }
 
-                const failure = failureOf(error);
+                const failure = error instanceof NoFormAboveError ? 'outsideForm' : 'loadError';
                 if (failure === 'loadError') {
                     console.error('[ConditionalLogic] failed to load source fields', error);
                 }

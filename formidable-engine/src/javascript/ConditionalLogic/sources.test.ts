@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {acquireSources, failureOf, fetchSources, forgetSources, NoFormAboveError, RELEASE_GRACE_MS, releaseSources, sharedSourcesView} from './sources';
+import {acquireSources, fetchSources, forgetSources, NoFormAboveError, RELEASE_GRACE_MS, releaseSources, sharedSourcesView} from './sources';
 import type {SourcesInput, SourcesLoad} from './sources';
 
 const input: SourcesInput = {path: '/sites/s/contents/forms/f/fields/city', workspace: 'EDIT', language: 'en', defaultLanguage: 'en'};
@@ -193,15 +193,6 @@ describe('acquireSources / releaseSources', () => {
 		await Promise.resolve();
 		await expect(acquireSources(input, load)).resolves.toBe(result);
 		expect(load).toHaveBeenCalledTimes(2);
-	});
-});
-
-describe('failureOf', () => {
-	it('reads a node outside any form apart from a failed request', () => {
-		expect(failureOf(new NoFormAboveError('/sites/s/home/notice'))).toBe('outsideForm');
-		expect(failureOf(new Error('the form above /x is no fmdb:form'))).toBe('loadError');
-		expect(failureOf(new Error('GraphQL answered 500'))).toBe('loadError');
-		expect(failureOf('not an error')).toBe('loadError');
 	});
 });
 
