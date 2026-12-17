@@ -9,6 +9,9 @@ import {FORMIDABLE_MODE, formsPath, pathFromUrl} from './paths';
 /** The picker of a form reference (fmdb_formReference.json of formidable-elements). */
 const FORM_PICKER = 'formidableForm';
 
+/** The mixin of every form type, fmdb:form and the form type of another module. */
+const FORM_ROOT = 'fmdbmix:formRoot';
+
 type TableConfig = Record<string, unknown>;
 
 /**
@@ -47,8 +50,8 @@ export const registerFormidableAccordion = () => {
  */
 export const registerFormPicker = () => {
     registry.add('pickerConfiguration', FORM_PICKER, {
-        searchContentType: 'fmdb:form',
-        selectableTypesTable: ['fmdb:form'],
+        searchContentType: FORM_ROOT,
+        selectableTypesTable: [FORM_ROOT],
         accordions: ['picker-content-folders', 'picker-pages']
     });
 
