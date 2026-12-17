@@ -83,8 +83,8 @@ public class FormActionException extends Exception {
      * {@link VisitorFieldMessage.Level#ERROR} blocks the next submission until the visitor changes that field: name a
      * field for "this value is wrong", never for "try again later".
      *
-     * @param fieldMessages the messages under fields; one for a field the form does not declare, a hidden input or a field
-     *                      that conditional logic hides is dropped
+     * @param fieldMessages the messages under fields; one for a field the form does not declare or a field that
+     *                      conditional logic hides is dropped
      */
     public static FormActionException refusal(int httpStatus, String internalMessage, String visitorMessage,
                                               List<VisitorFieldMessage> fieldMessages) {

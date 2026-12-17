@@ -244,7 +244,7 @@ throw FormActionException.refusal(422, "CRM rejected the field vatNumber", text(
 - An `error` marks the field invalid, and the visitor must change its value before the form submits again. Use it for
   "this value is wrong", never for "try again later". A `warning` advises and blocks nothing.
 - The field is its node name, as the form submits it. The engine drops a message for a field the visitor does not see
-  (not in the form, a hidden input, or hidden by conditional logic), and keeps the text above the form.
+  (not in the form, or hidden by conditional logic), and keeps the text above the form.
 - Do not name a field when doing so gives a hint, such as a password field on a failed sign-in. When your contributors
   should choose between the text alone and the fields, offer a property on your action node and pick the call from it.
 

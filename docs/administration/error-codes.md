@@ -40,7 +40,7 @@ When a form action refuses the submission and says why (`FMDB-018`), the respons
 ```
 
 - `userMessage` — always present on `FMDB-018`
-- `messages` — only when the action named fields, and only the fields the visitor sees: never a field the form does not declare, a hidden input or a field that conditional logic hides; `warning` advises and blocks nothing
+- `messages` — only when the action named fields, and only the fields the visitor sees: never a field the form does not declare or a field that conditional logic hides; `warning` advises and blocks nothing
 
 Detailed reasons are written to server logs only and are never exposed to the caller.
 

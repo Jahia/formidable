@@ -718,8 +718,9 @@ class FormSubmissionPipelineContextualActionsTest {
     @Test
     void aRefusalAnchorsItsMessagesOnTheFieldsTheVisitorSees() throws Exception {
         // Verifies the field messages of a refusal: escaped as the response carries them, with their level, and only on
-        // a field the visitor sees: a name the form does not declare is dropped with a warning, a hidden input and a
-        // field the logic hides are dropped quietly, and the text above the form stays.
+        // a field of the form: a name the form does not declare is dropped with a warning, a field the logic hides is
+        // dropped quietly, a hidden input keeps its message as a field action's refusal does, and the text above the
+        // form stays.
         FormActionException refusal = FormActionException.refusal(422, "CRM rejected the record", "Le CRM a refusé.",
                 List.of(VisitorFieldMessage.error("vat", "TVA <invalide>"),
                         VisitorFieldMessage.warning("phone", "Format international"),
@@ -752,11 +753,10 @@ class FormSubmissionPipelineContextualActionsTest {
                 + "declare"), log);
         // a field the visitor does not see is normal: no warning
         assertFalse(log.contains("field 'hiddenCompany'"), log);
-        assertFalse(log.contains("field 'campaign'"), log);
         assertFalse(log.contains("field 'vat'"), log);
         assertEquals(ErrorCode.FMDB_018, error.errorCode);
         assertEquals("Le CRM a refusé.", error.visitorMessage());
-        assertEquals(List.of("vat", "phone"), error.messages().stream().map(FieldActionMessage::field).toList());
+        assertEquals(List.of("vat", "phone", "campaign"), error.messages().stream().map(FieldActionMessage::field).toList());
         assertEquals("TVA &lt;invalide&gt;", error.messages().get(0).html());
         assertEquals(FieldActionMessage.Level.ERROR, error.messages().get(0).level());
         assertEquals(FieldActionMessage.Level.WARNING, error.messages().get(1).level());

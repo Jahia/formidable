@@ -223,7 +223,7 @@ The pipeline answers `FMDB-018`, unless the refusal's cause is the read-only rej
 carries no text. It reads the visitor message through `getVisitorMessage()`, so a module's own subclass that declares
 that getter is told to the visitor as it is. It keeps a field message only when its field is a field of the submitted
 form that the visitor sees. A field the form does not declare is dropped with a warning that names the action type; a
-hidden input, or a field the logic hides, is dropped at debug level. The text above the form still explains. An action that held sensitive values keeps its texts on the redacted path, under the same
+field the logic hides is dropped at debug level. A hidden input keeps its message, as a field action's refusal does. The text above the form still explains. An action that held sensitive values keeps its texts on the redacted path, under the same
 duty as its message: no text ever holds a secret.
 
 The servlet writes the visitor message as `userMessage` and the field messages in `messages`, both HTML-escaped,
