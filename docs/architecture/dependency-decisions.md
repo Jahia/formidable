@@ -39,6 +39,9 @@ This project uses two distinct dependency strategies in its Java modules:
 - `commons-io` is intentionally kept as `provided`, even though `tika-core` can depend on it transitively.
 - `slf4j-api` is excluded from `tika-core` transitives because the platform already provides the API.
 - The module uses `maven-dependency-plugin:analyze-only` to keep the declared dependency surface explicit.
+- `Jahia-Depends: javascript-modules-engine,app-shell=4.0`: the editor extensions take React, i18next and `@jahia/ui-extender`
+  from app-shell 4 (they are peer dependencies of the federated bundle, never bundled), so the module does not start on an
+  earlier app-shell. App-shell 4.0 builds on Jahia 8.2.2, the floor of the modules.
 
 ### OSGi SPI surface
 
@@ -90,7 +93,8 @@ This project uses two distinct dependency strategies in its Java modules:
 
 ### Notes
 
-- Nothing is exported (`Export-Package: !*`): the import is a feature, not a contract. `Jahia-Depends: formidable-engine`.
+- Nothing is exported (`Export-Package: !*`): the import is a feature, not a contract. `Jahia-Depends: formidable-engine,app-shell=4.0`:
+  the engine for its api, app-shell 4 for the React, i18next and `@jahia/ui-extender` its jContent app takes from the host.
 - The jContent app (the **Import** action of the Results page toolbar) is a federated bundle of its own, built like the
   engine's; what it needs of the page's own app (the UI context, a file size, a download, two queries) is copied, not shared.
 
@@ -153,7 +157,8 @@ This project uses two distinct dependency strategies in its Java modules:
 - `maven-dependency-plugin:analyze-only` with `failOnWarning`, as in the engine.
 - The mapping rules are built and compared as plain maps: no import of Unomi's rule, condition or action packages, and no JSON library for them (jExperience's admin client serialises the maps). `org.json` is `provided`, as in the engine: the render filter reads the stored conditional-logic rules with it to list the profile properties they read, and the golden-rule test parses the expected JSON.
 - `jahia-depends`: `formidable-engine` (the marker mixin), `formidable-elements` (`fmdb:form`, the type the publication listener and the render
-  filter apply to), `jexperience` and `graphql-dxm-provider` (the rules editor's list of profile properties). The GraphQL
+  filter apply to), `jexperience`, `graphql-dxm-provider` (the rules editor's list of profile properties) and `app-shell=4.0` (the React,
+  i18next and `@jahia/ui-extender` the rules editor's federated bundle takes from the host). The GraphQL
   imports stay mandatory: the provider ships with every Jahia 8.2 and the jExperience integration needs it as the rest of
   Jahia's UI does, so an optional import would only guard a platform without its GraphQL API.
 - `org.json` is imported as `version="0"`, any version: bnd otherwise pins the one the build compiled against

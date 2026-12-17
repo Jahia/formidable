@@ -16,7 +16,7 @@
     <properties>
         <!-- The engine: its api is the one package this module compiles against (FormResultsStore, CaptchaSetup,
              ChoiceOptionsSources, VisitorProfileSchema, the name holders), and the Results page the import's
-             button sits in. -->
+             button sits in. App-shell 4: the React, i18next and ui-extender the jContent app takes from the host. -->
         <jahia-depends>formidable-engine,app-shell=4.0</jahia-depends>
         <sonar.sources>src,package.json,pom.xml</sonar.sources>
         <!-- The module signature, computed from the pom by the keymaker
