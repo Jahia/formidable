@@ -37,9 +37,9 @@ class ImportReportTest {
     @Test
     void theFiguresOfAFormAddUpAndAMissingFileIsReportedNotCounted() {
         ImportReport report = new ImportReport(true);
-        report.importedFormsFolder("/sites/x/contents/imported-forms");
+        report.importedFormsFolder("/sites/x/formidable/forms");
         ImportReport.FormEntry contact = report.form("contact-us", Map.of("en", "Contact Us"))
-                .target("contact-us", "/sites/x/contents/imported-forms/contact-us", ImportReport.FormOutcome.CREATED)
+                .target("contact-us", "/sites/x/formidable/forms/contact-us", ImportReport.FormOutcome.CREATED)
                 .field("your-name", "fmdb:inputText", List.of())
                 .notes(List.of(ImportNote.action("form.redirectPageNotFound", "target", "/home")));
         contact.submissionFound().values(3, 1, 0).file(1024).file(2048).fileMissing();

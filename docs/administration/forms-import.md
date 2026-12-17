@@ -19,8 +19,8 @@ not exist; enabled on no site, the button shows nowhere. Install it for the time
   - **Results only**: the entry alone, flagged **No form** on the Results page, with
     the system names of the fields as column heads (`your-first-name`), read by the administrators of the
     site.
-  - **Create the form**: a Formidable form in the **Imported from Jahia Forms** content folder of the site
-    (`contents/imported-forms`), unpublished, with the entry under it. Its fields keep the labels,
+  - **Create the form**: a Formidable form in the **Forms** of the Formidable accordion
+    (`/sites/<site>/formidable/forms`), unpublished, with the entry under it. Its fields keep the labels,
     placeholders, help texts, required rules and choices Forms had, under system names generated from the
     labels; a field that Jahia Forms prefilled from the visitor profile is mapped to that profile property
     when the jExperience integration of Formidable is installed, prefilled from it as before, and the

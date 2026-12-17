@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
  */
 class FormsImportRunTest {
 
-    private static final String FOLDER = "/sites/x/contents/imported-forms";
+    private static final String FOLDER = "/sites/x/formidable/forms";
     private static final String CONTACT_ID = "08246a0f-de43-4dbb-b91e-55cdd366614b";
     private static final String RESULTS = "/sites/x/formidable-results";
     private static final Map<String, FormChoice> CREATE_ALL = Map.of("contact-us", FormChoice.CREATE,

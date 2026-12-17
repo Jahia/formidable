@@ -10,14 +10,17 @@ Reference: `.harness/spec-formidable-permissions.md`
 
 All tests share this baseline:
 
-1. Create a user `test-reader` and add them to the `users` group (standard site reader)
-2. Create a form with at least one field, publish it
-3. Submit the form so `formResults` and at least one submission exist in live
-4. Do NOT assign `fmdb-results-reader` to `test-reader` on the form
+1. Create a user `test-reader` and add them to the `users` group
+2. Grant `test-reader` the `editor` role on the site: the role opens jContent and holds
+   `formidableResultsAccess`, which shows Results in the Formidable accordion. It grants nothing
+   on stored results
+3. Create a form with at least one field, publish it
+4. Submit the form so `formResults` and at least one submission exist in live
+5. Do NOT assign `fmdb-results-reader` to `test-reader` on the form
 
 ---
 
-## 1. Site reader without `fmdb-results-reader` — no access
+## 1. Site editor without `fmdb-results-reader` — no access
 
 **Precondition:** common setup, no `fmdb-results-reader` assigned to `test-reader`.
 
@@ -63,7 +66,7 @@ query {
 
 ### 1.3 Dashboard shows no forms
 
-Log in as `test-reader`, navigate to the formResults admin route.
+Log in as `test-reader`, open Results in the Formidable accordion of jContent.
 
 **Expected:** the form list is empty. The "no forms" message is shown.
 
@@ -98,7 +101,7 @@ Execute `GET_SUBMISSIONS` as `test-reader`.
 
 ### 2.3 Dashboard shows the form and submissions
 
-Log in as `test-reader`, navigate to the formResults admin route.
+Log in as `test-reader`, open Results in the Formidable accordion of jContent.
 
 **Expected:** the form appears in the left panel. Selecting it shows the
 submissions table with data.
@@ -107,7 +110,7 @@ submissions table with data.
 
 ## 3. User with `fmdb-results-reader` — deletion blocked
 
-**Precondition:** same as test 2 (user has `fmdb-results-reader` only).
+**Precondition:** same as test 2 (user has `editor` and `fmdb-results-reader`, and no other right on results).
 
 ### 3.1 GraphQL delete mutation fails
 
@@ -131,7 +134,7 @@ are deleted.
 
 ### 3.2 Delete button hidden in dashboard
 
-Log in as `test-reader`, navigate to the formResults admin route, select the form.
+Log in as `test-reader`, open Results in the Formidable accordion of jContent, select the form.
 
 **Expected:** the "Delete" button is NOT visible in the toolbar. Only "Export"
 and "Refresh" are shown.

@@ -102,6 +102,7 @@ Examples:
 - `fmdb:forwardAction`
 - `fmdb:save2jcrAction`
 - `fmdb:redirectAction`
+- `fmdb:formidableFolder`, `fmdb:formsFolder` — the folders of the forms of a site, `/sites/<site>/formidable/forms`, which the engine's import (`src/main/import/repository.xml`) puts on each site that has the module; the forms folder takes any `fmdbmix:formRoot`, so the engine never names `fmdb:form`
 - `fmdb:resultsFolder`
 - `fmdb:formResults`
 - `fmdb:formSubmission`
@@ -155,7 +156,7 @@ exported API package, and every reader names it from there — the engine itself
 
 | Class in `org.jahia.modules.formidable.engine.api` | Holds |
 |---|---|
-| `FmdbNodeType` | the primary types the engine's CND declares — the logic storage, the built-in actions, the submission storage |
+| `FmdbNodeType` | the primary types the engine's CND declares — the logic storage, the built-in actions, the form storage (`/sites/<site>/formidable/forms`), the submission storage |
 | `FmdbMixin` | every mixin it declares — the extension surface |
 | `FmdbProperty` | the properties another module reads on that content |
 | `FmdbNodeName` | the child node names another module walks on that content |
@@ -187,6 +188,10 @@ the one-shot markers of the 0.4 content migrations. Each records that a migratio
 healed a node — the engine talking to itself — and although the CND keeps the declarations after
 the migrations leave, so that marked content stays valid, no other module has a reason to read
 one. They live in `migration/common/MigrationMarker`.
+
+A name of `FmdbNodeName` is a `+` declaration of the CND, or a node of an engine type that the
+engine's import ships (`src/main/import/repository.xml`): the `formidable` folder is a child of
+the site node, whose type the engine does not declare.
 
 These are compile-time constants, so a consumer's bytecode carries the value, not a reference to
 the class: they buy one spelling and a compiler error on a typo, not the ability to change a name

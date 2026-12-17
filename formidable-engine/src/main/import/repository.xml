@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    The folders of the forms of a site: /sites/<site>/formidable/forms, which the Forms entry of the Formidable
+    accordion of jContent lists. Jahia imports them under the version of the module, then copies them into each site
+    that has the module: when the module is enabled on the site, when a site is created or imported, and when a new
+    version of the module starts. It adds what is missing and leaves an existing folder and its forms as they are.
+    The module element carries no attribute: Jahia sets those of the version from the manifest.
+-->
+<content xmlns:j="http://www.jahia.org/jahia/1.0" xmlns:jcr="http://www.jcp.org/jcr/1.0">
+    <modules jcr:primaryType="jnt:modules">
+        <formidable-engine jcr:primaryType="jnt:module">
+            <formidable jcr:primaryType="fmdb:formidableFolder">
+                <j:translation_en jcr:language="en" jcr:mixinTypes="mix:title" jcr:primaryType="jnt:translation" jcr:title="Formidable"/>
+                <j:translation_fr jcr:language="fr" jcr:mixinTypes="mix:title" jcr:primaryType="jnt:translation" jcr:title="Formidable"/>
+                <j:translation_de jcr:language="de" jcr:mixinTypes="mix:title" jcr:primaryType="jnt:translation" jcr:title="Formidable"/>
+                <j:translation_es jcr:language="es" jcr:mixinTypes="mix:title" jcr:primaryType="jnt:translation" jcr:title="Formidable"/>
+                <forms jcr:primaryType="fmdb:formsFolder">
+                    <j:translation_en jcr:language="en" jcr:mixinTypes="mix:title" jcr:primaryType="jnt:translation" jcr:title="Forms"/>
+                    <j:translation_fr jcr:language="fr" jcr:mixinTypes="mix:title" jcr:primaryType="jnt:translation" jcr:title="Formulaires"/>
+                    <j:translation_de jcr:language="de" jcr:mixinTypes="mix:title" jcr:primaryType="jnt:translation" jcr:title="Formulare"/>
+                    <j:translation_es jcr:language="es" jcr:mixinTypes="mix:title" jcr:primaryType="jnt:translation" jcr:title="Formularios"/>
+                </forms>
+            </formidable>
+        </formidable-engine>
+    </modules>
+</content>

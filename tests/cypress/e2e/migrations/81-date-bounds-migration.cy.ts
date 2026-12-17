@@ -7,13 +7,13 @@ import {
 	getInputDatetimeLocalNode,
 	visitLiveForm
 } from '../../support/fixtures';
-import {CONTENT_PATH, localDay} from '../../support/constants';
+import {FORMS_PATH, localDay} from '../../support/constants';
 import {useFormidableSite} from '../support/useFormidableSite';
 
 const FORM_NAME = 'legacy-bounds-form';
-const FORM_PATH = `${CONTENT_PATH}/${FORM_NAME}`;
-const DATE_PATH = `${CONTENT_PATH}/${FORM_NAME}/fields/legacyDate`;
-const DATETIME_PATH = `${CONTENT_PATH}/${FORM_NAME}/fields/legacyDatetime`;
+const FORM_PATH = `${FORMS_PATH}/${FORM_NAME}`;
+const DATE_PATH = `${FORMS_PATH}/${FORM_NAME}/fields/legacyDate`;
+const DATETIME_PATH = `${FORMS_PATH}/${FORM_NAME}/fields/legacyDatetime`;
 
 const GET_MIGRATED_FIELD = gql`
 	query getMigratedDateField($path: String!, $workspace: Workspace!) {

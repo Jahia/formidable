@@ -6,7 +6,6 @@ import {
     formStatus,
     labelsFormOf,
     parseFormFields,
-    siteKeyFromRoute,
     withEditForms,
     type FormResultsNode
 } from './FormResults.utils';
@@ -153,24 +152,5 @@ describe('form results entries', () => {
             .toEqual("SELECT * FROM [fmdbmix:formRoot] AS f WHERE f.[jcr:uuid] = '31eaa06e-4647-4d0b-bfdb-98d59d36e5b9'");
         expect(buildFormsInEditQuery(['x'])).toBeNull();
         expect(buildFormsInEditQuery([])).toBeNull();
-    });
-});
-
-describe('siteKeyFromRoute', () => {
-    it('reads the site of a jContent app route', () => {
-        expect(siteKeyFromRoute('/jahia/jcontent/FormidableSite4Tests/en/apps/formidableResults')).toEqual('FormidableSite4Tests');
-        expect(siteKeyFromRoute('/jahia/jcontent/my-site/fr/apps/formidableResults/extra')).toEqual('my-site');
-    });
-
-    it('reads it behind the servlet context path, and only there', () => {
-        expect(siteKeyFromRoute('/dx/jahia/jcontent/my-site/en/apps/formidableResults', '/dx')).toEqual('my-site');
-        expect(siteKeyFromRoute('/dx/jahia/jcontent/my-site/en/apps/formidableResults')).toBeUndefined();
-        expect(siteKeyFromRoute('/jahia/jcontent/my-site/en/apps/formidableResults', '/dx')).toBeUndefined();
-    });
-
-    it('knows nothing outside a jContent app route', () => {
-        expect(siteKeyFromRoute('/jahia/jcontent/my-site/en/pages/home')).toBeUndefined();
-        expect(siteKeyFromRoute('/jahia/category-manager')).toBeUndefined();
-        expect(siteKeyFromRoute('/')).toBeUndefined();
     });
 });

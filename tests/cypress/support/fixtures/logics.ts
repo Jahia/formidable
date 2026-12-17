@@ -8,7 +8,7 @@ import {getInputTextNode} from './inputText';
 import {getSelectNode} from './select';
 import {getTextareaNode} from './textarea';
 import type {JahiaNode} from './types';
-import {CONTENT_PATH} from '../constants';
+import {FORMS_PATH} from '../constants';
 
 const GET_LOGIC_NODE = gql`
 	query getConditionalLogicNode($path: String!, $language: String!) {
@@ -231,9 +231,9 @@ export const createConditionalLogicForm = (suffix: string): Cypress.Chainable<Co
 
 	return createFormNode(formName, formName, CONDITIONAL_LOGIC_FORM_ELEMENTS).then(() => ({
 		formName,
-		formPath: `${CONTENT_PATH}/${formName}`,
-		rolePath: `${CONTENT_PATH}/${formName}/fields/role`,
-		targetPath: `${CONTENT_PATH}/${formName}/fields/nickname`
+		formPath: `${FORMS_PATH}/${formName}`,
+		rolePath: `${FORMS_PATH}/${formName}/fields/role`,
+		targetPath: `${FORMS_PATH}/${formName}/fields/nickname`
 	}));
 };
 
@@ -273,10 +273,10 @@ export const createMixinSourcesConditionalLogicForm = (
 
 	return createFormNode(formName, formName, MIXIN_SOURCES_FORM_ELEMENTS).then(() => ({
 		formName,
-		formPath: `${CONTENT_PATH}/${formName}`,
-		ratingPath: `${CONTENT_PATH}/${formName}/fields/satisfaction`,
-		switchPath: `${CONTENT_PATH}/${formName}/fields/newsletter`,
-		targetPath: `${CONTENT_PATH}/${formName}/fields/nickname`
+		formPath: `${FORMS_PATH}/${formName}`,
+		ratingPath: `${FORMS_PATH}/${formName}/fields/satisfaction`,
+		switchPath: `${FORMS_PATH}/${formName}/fields/newsletter`,
+		targetPath: `${FORMS_PATH}/${formName}/fields/nickname`
 	}));
 };
 
@@ -319,11 +319,11 @@ export const createTextSourcesConditionalLogicForm = (
 
 	return createFormNode(formName, formName, TEXT_SOURCES_FORM_ELEMENTS).then(() => ({
 		formName,
-		formPath: `${CONTENT_PATH}/${formName}`,
-		fullnamePath: `${CONTENT_PATH}/${formName}/fields/fullname`,
-		notesPath: `${CONTENT_PATH}/${formName}/fields/notes`,
-		emailPath: `${CONTENT_PATH}/${formName}/fields/email`,
-		targetPath: `${CONTENT_PATH}/${formName}/fields/accept-terms`
+		formPath: `${FORMS_PATH}/${formName}`,
+		fullnamePath: `${FORMS_PATH}/${formName}/fields/fullname`,
+		notesPath: `${FORMS_PATH}/${formName}/fields/notes`,
+		emailPath: `${FORMS_PATH}/${formName}/fields/email`,
+		targetPath: `${FORMS_PATH}/${formName}/fields/accept-terms`
 	}));
 };
 
@@ -334,10 +334,10 @@ export const createDuplicateSourceNameConditionalLogicForm = (
 
 	return createFormNode(formName, formName, DUPLICATE_SOURCE_NAME_CONDITIONAL_LOGIC_FORM_ELEMENTS).then(() => ({
 		formName,
-		formPath: `${CONTENT_PATH}/${formName}`,
-		firstSourcePath: `${CONTENT_PATH}/${formName}/fields/termination/select-an-option`,
-		secondSourcePath: `${CONTENT_PATH}/${formName}/fields/reduction/select-an-option`,
-		targetPath: `${CONTENT_PATH}/${formName}/fields/nickname`
+		formPath: `${FORMS_PATH}/${formName}`,
+		firstSourcePath: `${FORMS_PATH}/${formName}/fields/termination/select-an-option`,
+		secondSourcePath: `${FORMS_PATH}/${formName}/fields/reduction/select-an-option`,
+		targetPath: `${FORMS_PATH}/${formName}/fields/nickname`
 	}));
 };
 
@@ -348,8 +348,8 @@ export const createConditionalLogicNoMatchingSourceForm = (
 
 	return createFormNode(formName, formName, CONDITIONAL_LOGIC_NO_MATCHING_SOURCE_FORM_ELEMENTS).then(() => ({
 		formName,
-		formPath: `${CONTENT_PATH}/${formName}`,
-		targetPath: `${CONTENT_PATH}/${formName}/fields/nickname`
+		formPath: `${FORMS_PATH}/${formName}`,
+		targetPath: `${FORMS_PATH}/${formName}/fields/nickname`
 	}));
 };
 
@@ -395,7 +395,7 @@ const importXmlContentFixture = (
 		mutation: IMPORT_CONTENT,
 		variables: {
 			file,
-			parentPathOrId: CONTENT_PATH,
+			parentPathOrId: FORMS_PATH,
 			rootBehaviour: IMPORT_ROOT_BEHAVIOUR_CREATE_NEW_CHILDREN
 		}
 	}).then((response: {data?: {jcr?: {importContent?: boolean | null} | null}}) => {
@@ -416,9 +416,9 @@ export const importConditionalLogicForm = (suffix: string): Cypress.Chainable<Im
 		}
 	).then(() => ({
 		formName,
-		formPath: `${CONTENT_PATH}/${formName}`,
-		rolePath: `${CONTENT_PATH}/${formName}/fields/role`,
-		targetPath: `${CONTENT_PATH}/${formName}/fields/nickname`,
+		formPath: `${FORMS_PATH}/${formName}`,
+		rolePath: `${FORMS_PATH}/${formName}/fields/role`,
+		targetPath: `${FORMS_PATH}/${formName}/fields/nickname`,
 		legacySourceNodeId: LEGACY_IMPORT_SOURCE_NODE_ID
 	}));
 };
@@ -437,10 +437,10 @@ export const importDuplicateSourceNameConditionalLogicForm = (
 		}
 	).then(() => ({
 		formName,
-		formPath: `${CONTENT_PATH}/${formName}`,
-		firstSourcePath: `${CONTENT_PATH}/${formName}/fields/termination/select-an-option`,
-		secondSourcePath: `${CONTENT_PATH}/${formName}/fields/reduction/select-an-option`,
-		targetPath: `${CONTENT_PATH}/${formName}/fields/nickname`,
+		formPath: `${FORMS_PATH}/${formName}`,
+		firstSourcePath: `${FORMS_PATH}/${formName}/fields/termination/select-an-option`,
+		secondSourcePath: `${FORMS_PATH}/${formName}/fields/reduction/select-an-option`,
+		targetPath: `${FORMS_PATH}/${formName}/fields/nickname`,
 		legacySourceNodeId: LEGACY_DUPLICATE_IMPORT_SOURCE_NODE_ID
 	}));
 };

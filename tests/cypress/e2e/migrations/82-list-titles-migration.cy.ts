@@ -1,10 +1,10 @@
 import gql from 'graphql-tag';
 import {createPublishedLiveFormPage, expectNoLiveOwnedProperty} from '../../support/fixtures';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {useFormidableSite} from '../support/useFormidableSite';
 
 const FORM_NAME = 'list-titles-form';
-const FORM_PATH = `${CONTENT_PATH}/${FORM_NAME}`;
+const FORM_PATH = `${FORMS_PATH}/${FORM_NAME}`;
 
 const GET_LIST_TITLES = gql`
 	query getListTitles($path: String!, $workspace: Workspace!) {

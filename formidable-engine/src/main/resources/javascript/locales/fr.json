@@ -142,9 +142,6 @@
 			"noSubmissions": "Aucune soumission",
 			"selectForm": "Sélectionnez un formulaire pour voir les résultats"
 		},
-		"error": {
-			"noSite": "Aucun site sélectionné."
-		},
 		"table": {
 			"date": "Date",
 			"user": "Utilisateur",
@@ -225,5 +222,22 @@
 		"days": "Jours",
 		"months": "Mois",
 		"years": "Années"
+	},
+	"formidable": {
+		"title": "Formidable",
+		"forms": {
+			"title": "Formulaires"
+		},
+		"results": {
+			"title": "Résultats"
+		},
+		"noAccess": {
+			"title": "Vous ne pouvez pas ouvrir Formidable sur ce site",
+			"message": "Demandez à un administrateur un rôle qui porte la permission formidableFormsAccess, pour Formulaires, ou formidableResultsAccess, pour Résultats."
+		},
+		"accessError": {
+			"title": "Formidable n'a pas pu vérifier vos droits d'accès",
+			"message": "Rechargez la page. Si l'erreur persiste, transmettez cette réponse du serveur à un administrateur : {{detail}}"
+		}
 	}
 }

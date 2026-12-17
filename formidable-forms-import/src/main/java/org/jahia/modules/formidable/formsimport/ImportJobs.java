@@ -68,8 +68,6 @@ public class ImportJobs {
 
     public static final String JOBS_NODE = "import-jobs";
     public static final String FILE_NODE = "file";
-    /** The title of the content folder the import creates for the forms. */
-    public static final String FOLDER_TITLE = "Imported from Jahia Forms";
     /** A dry run nobody imported, or an ended job nobody read, goes after this delay. */
     static final Duration STALE_AFTER = Duration.ofHours(1);
     /**
@@ -360,7 +358,7 @@ public class ImportJobs {
         return JCRTemplate.getInstance().doExecuteWithSystemSessionAsUser(null, ImportJcr.EDIT_WORKSPACE, null, edit -> {
             JCRSessionWrapper live = JCRSessionFactory.getInstance().getCurrentSystemSession(ImportJcr.LIVE_WORKSPACE, null, null);
             try (FormsExportReader reader = FormsExportReader.open(export)) {
-                ImportWriter writer = new ImportWriter(edit, live, siteKey, FOLDER_TITLE, store.get());
+                ImportWriter writer = new ImportWriter(edit, live, siteKey, store.get());
                 ImportEnvironment environment = new ImportEnvironment(type -> hasNodeType(edit, type), this::isOptionsSourceDeclared,
                         type -> isProfileMappable(edit, type), profileFitOf(siteKey), isCaptchaConfigured(),
                         new ImportSitePages(edit, live, siteKey));

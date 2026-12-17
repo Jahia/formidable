@@ -62,10 +62,24 @@ multiple times has no side effects.
   publishing has no effect on results access.
 - **Propagation is unidirectional.** ACEs flow from the form to the formResults
   node, never the other way. Do not edit formResults ACLs directly (the one exception: a deleted form, see below).
-- **Form editing uses standard Jahia roles.** The `editor` and `contributor`
-  roles control who can edit a form. No custom role is needed for this.
+- **Opening and creating forms needs `formidableFormsAccess`.** The install
+  grants it to the `editor`, `editor-in-chief` and `site-administrator` roles.
+  A `contributor` or a custom role needs the permission to open Forms.
 - **GraphQL respects ACLs.** The results dashboard only shows `formResults`
   nodes that the current user can read. No additional filtering is needed.
+
+## Opening the Results page
+
+The Results page is the **Results** entry of the Formidable accordion of jContent. The permission
+`formidableResultsAccess`, held on the site, shows it. The first install of the module grants it to
+every role that holds `jContentAccess`, and to the `editor`, `editor-in-chief` and `site-administrator`
+roles, so every user who opened the Results page before still opens it. What the page lists stays filtered by the ACL of each results entry, as above.
+
+The **Forms** entry, the forms of the site in jContent's own table, needs `formidableFormsAccess`. The first
+install grants it to the `editor`, `editor-in-chief` and `site-administrator` roles. Creating, editing, publishing
+and deleting a form there still need the JCR rights of jContent's own actions. An administrator gives either
+permission to another role, or takes it back, in the Roles and permissions of the server
+administration.
 
 ## Deletion permissions
 

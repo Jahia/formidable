@@ -7,7 +7,7 @@ import {
 	getSelectNode,
 	visitLiveForm
 } from '../../support/fixtures';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {useFormidableSite} from './support';
 
 const option = (value: string, label: string, selected = false): string =>
@@ -123,7 +123,7 @@ describe('Form fields - 221 Choice options language sync', () => {
 
 	it('feeds every site language when the default language is saved', () => {
 		const formName = `options-lang-feed-${Date.now()}`;
-		const fieldPath = `${CONTENT_PATH}/${formName}/fields/flavor`;
+		const fieldPath = `${FORMS_PATH}/${formName}/fields/flavor`;
 
 		createFormNode(formName, formName, [
 			getSelectNode({
@@ -152,7 +152,7 @@ describe('Form fields - 221 Choice options language sync', () => {
 
 	it('re-aligns a diverging translation on the default language structure', () => {
 		const formName = `options-lang-sync-${Date.now()}`;
-		const fieldPath = `${CONTENT_PATH}/${formName}/fields/flavor`;
+		const fieldPath = `${FORMS_PATH}/${formName}/fields/flavor`;
 
 		createFormNode(formName, formName, [
 			getSelectNode({
@@ -193,7 +193,7 @@ describe('Form fields - 221 Choice options language sync', () => {
 
 	it('replaces valueless rows with the master entries', () => {
 		const formName = `options-junk-clean-${Date.now()}`;
-		const fieldPath = `${CONTENT_PATH}/${formName}/fields/flavor`;
+		const fieldPath = `${FORMS_PATH}/${formName}/fields/flavor`;
 
 		createFormNode(formName, formName, [
 			getSelectNode({
@@ -240,7 +240,7 @@ describe('Form fields - 221 Choice options language sync', () => {
 
 	it('renders an untranslated option as the site rules untranslated content', () => {
 		const formName = `options-lang-render-${Date.now()}`;
-		const formPath = `${CONTENT_PATH}/${formName}`;
+		const formPath = `${FORMS_PATH}/${formName}`;
 		const fieldPath = `${formPath}/fields/flavor`;
 
 		createPublishedLiveFormPage(

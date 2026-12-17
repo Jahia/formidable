@@ -1,5 +1,5 @@
 import {deleteNode, unpublishNode} from '@jahia/cypress';
-import {localDay} from '../../support/constants';
+import {localDay, RESULTS_PAGE} from '../../support/constants';
 import {
 	createPublishedLiveFormPage,
 	FORMIDABLE_TEST_SITE,
@@ -10,7 +10,6 @@ import {postDirectMultipartSubmission, withSameOriginHeaders} from '../security/
 import {useFormidableSite} from '../support/useFormidableSite';
 
 const RESULTS_ROOT_PATH = `/sites/${FORMIDABLE_TEST_SITE.key}/formidable-results`;
-const RESULTS_PAGE = `/jahia/jcontent/${FORMIDABLE_TEST_SITE.key}/en/apps/formidableResults`;
 
 const ENTRY_FORM = {name: 'results-entry-form', title: 'Results entry form'};
 const EMPTIED_FORM = {name: 'results-emptied-form', title: 'Results emptied form'};

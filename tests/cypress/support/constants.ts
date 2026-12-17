@@ -11,21 +11,23 @@ export const FORMIDABLE_MODULE_IDS = [
 ] as const
 
 /**
- * Base content path for the test site
- * Used as the parent path for creating form content nodes
+ * The contents folder of the test site: what a form reads, never a form (option roots, texts, folders).
  */
 export const CONTENT_PATH = `/sites/${FORMIDABLE_TEST_SITE.key}/contents`
-// Where the manual-testing playground puts its forms (cypress/playground/*.play.ts): a folder of their own, so
-// the contents root stays what the specs expect and the set is found at a glance in jContent.
-export const PLAYGROUND_FORMS_PATH = `${CONTENT_PATH}/forms/playground`
+/**
+ * The forms folder of the test site, the only place a form can be created: the import of the engine puts it on
+ * the site when the site setup enables the module, and createFormNode puts its forms there.
+ */
+export const FORMS_PATH = `/sites/${FORMIDABLE_TEST_SITE.key}/formidable/forms`
 export const SITE_HOME_PATH = `/sites/${FORMIDABLE_TEST_SITE.key}/home`
 
 /**
- * JContent selectors for test automation
+ * The Formidable accordion of jContent, as JContent.visit takes it: the Forms list (a form opens under it)
+ * and the Results page.
  */
-export const JCONTENT_SELECTORS = {
-	previewIframe: 'iframe[data-sel-role="edit-preview-frame"]'
-}
+export const FORMS_JCONTENT_PATH = 'formidable/formidable/forms'
+export const RESULTS_JCONTENT_PATH = 'formidable/formidable-results'
+export const RESULTS_PAGE = `/jahia/jcontent/${FORMIDABLE_TEST_SITE.key}/en/${RESULTS_JCONTENT_PATH}`
 
 /**
  * The form submission servlet and its logic-state declaration header, as the

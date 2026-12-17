@@ -82,7 +82,7 @@
 			},
 			"plan": {
 				"resultsOnly": "Ses soumissions s’affichent sur cette page, sans formulaire.",
-				"created": "Crée le formulaire, non publié, dans le dossier Imported from Jahia Forms, avec ses soumissions.",
+				"created": "Crée le formulaire, non publié, dans les Formulaires de l’accordéon Formidable, avec ses soumissions.",
 				"attached": "Ses soumissions rejoignent les résultats de « {{name}} ».",
 				"attachPending": "Choisissez le formulaire que ses soumissions rejoignent.",
 				"found": "Déjà importé : ses nouvelles soumissions rejoignent « {{name}} ».",

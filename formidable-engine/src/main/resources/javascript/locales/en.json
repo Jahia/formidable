@@ -142,9 +142,6 @@
 			"noSubmissions": "No submissions",
 			"selectForm": "Select a form to see form results"
 		},
-		"error": {
-			"noSite": "No site selected."
-		},
 		"table": {
 			"date": "Date",
 			"user": "User",
@@ -225,5 +222,22 @@
 		"days": "Days",
 		"months": "Months",
 		"years": "Years"
+	},
+	"formidable": {
+		"title": "Formidable",
+		"forms": {
+			"title": "Forms"
+		},
+		"results": {
+			"title": "Results"
+		},
+		"noAccess": {
+			"title": "You cannot open Formidable on this site",
+			"message": "Ask an administrator for a role with the permission formidableFormsAccess, for Forms, or formidableResultsAccess, for Results."
+		},
+		"accessError": {
+			"title": "Formidable could not check your access",
+			"message": "Reload the page. If the error stays, give this answer of the server to an administrator: {{detail}}"
+		}
 	}
 }

@@ -1,5 +1,5 @@
 import gql from 'graphql-tag';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {createFormNode, getFieldsetNode, getInputTextNode} from '../../support/fixtures';
 import {useFormidableSite} from '../support/useFormidableSite';
 
@@ -41,7 +41,7 @@ interface DialogResponse {
 	data?: {forms?: Partial<Record<Dialog, {sections: {name: string}[]}>>};
 }
 
-const fieldsPath = `${CONTENT_PATH}/${FORM_NAME}/fields`;
+const fieldsPath = `${FORMS_PATH}/${FORM_NAME}/fields`;
 
 /** The section names of a dialog, through the query the Content Editor itself sends. */
 const sectionNamesOf = (dialog: Dialog, variables: Record<string, string>, what: string) =>

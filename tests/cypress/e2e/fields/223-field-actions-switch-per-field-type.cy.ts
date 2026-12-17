@@ -1,5 +1,5 @@
 import gql from 'graphql-tag';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {
 	createFormNode,
 	getFieldsetNode,
@@ -55,8 +55,8 @@ describe('Form fields - 223 The field actions switch, per field type', () => {
 	useFormidableSite();
 
 	it('is offered on the fields with a value, built-in and extended, wherever they sit — and on nothing else', () => {
-		const formPath = `${CONTENT_PATH}/field-actions-switch-form`;
-		const stepsPath = `${CONTENT_PATH}/field-actions-switch-steps`;
+		const formPath = `${FORMS_PATH}/field-actions-switch-form`;
+		const stepsPath = `${FORMS_PATH}/field-actions-switch-steps`;
 		createFormNode('field-actions-switch-form', 'Field Actions Switch Form', [
 			getInputTextNode({name: 'text', title: 'Text'}),
 			getRatingNode({name: 'rating', title: 'Rating'}),

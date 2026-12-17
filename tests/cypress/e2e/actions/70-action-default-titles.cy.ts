@@ -1,10 +1,10 @@
 import gql from 'graphql-tag';
 import {createFormNode} from '../../support/fixtures/forms';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {useFormidableSite} from '../support/useFormidableSite';
 
 const FORM_NAME = 'action-default-titles-form';
-const ACTIONS_PATH = `${CONTENT_PATH}/${FORM_NAME}/actions`;
+const ACTIONS_PATH = `${FORMS_PATH}/${FORM_NAME}/actions`;
 
 const GET_CREATE_FORM_TITLE_DEFAULT = gql`
 	query getCreateFormTitleDefault($nodeType: String!, $uiLocale: String!, $locale: String!, $parentPath: String!) {

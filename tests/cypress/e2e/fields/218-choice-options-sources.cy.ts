@@ -10,7 +10,7 @@ import {
 	setOptionsSourcesConfig,
 	visitLiveForm
 } from '../../support/fixtures';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {useFormidableSite} from './support';
 
 const CATEGORY_ROOT = '/sites/systemsite/categories';
@@ -216,8 +216,8 @@ describe('Form fields - 218 Choice options sources', () => {
 				})
 			]
 		).then(() => {
-			const fieldPath = `${CONTENT_PATH}/source-choices-form/fields/choicesCountry`;
-			const parentPath = `${CONTENT_PATH}/source-choices-form/fields`;
+			const fieldPath = `${FORMS_PATH}/source-choices-form/fields/choicesCountry`;
+			const parentPath = `${FORMS_PATH}/source-choices-form/fields`;
 
 			cy.apollo({
 				query: GET_SOURCE_CHOICES,

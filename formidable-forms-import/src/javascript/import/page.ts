@@ -1,10 +1,9 @@
 /**
- * What the import takes from the Results page it sits in, as the page's own app defines it: the UI context
- * of jContent, the size of a file as the page prints it, and a download through the browser. Copied, not
+ * What the import takes from the Results page it sits in: the fields of the UI context of jContent that the
+ * import reads, the size of a file as the page prints it, and a download through the browser. Copied, not
  * shared: the two apps are federated bundles of their own.
  */
 interface UiContext {
-    siteKey?: string;
     uilang?: string;
     /** The servlet context path, empty at the root, `/dx` on an instance deployed under /dx. */
     contextPath?: string;

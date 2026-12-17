@@ -1,0 +1,32 @@
+/**
+ * The paths of the Formidable accordion of jContent. jContent keeps one JCR path per accordion in its state and
+ * its URL; this accordion reads it as one of two sections:
+ * - forms: the folder of the forms of the site, which the Forms entry lists, and a form of that folder or a node
+ *   in it, which opens in the Page Builder;
+ * - results: the results root of the site, which the Results entry shows.
+ */
+export const FORMIDABLE_MODE = 'formidable';
+
+type FormidableSection = 'forms' | 'results';
+
+export const sitePath = (site: string) => `/sites/${site}`;
+export const formsPath = (site: string) => `${sitePath(site)}/formidable/forms`;
+export const resultsPath = (site: string) => `${sitePath(site)}/formidable-results`;
+
+export const sectionOf = (site: string, path: string | undefined): FormidableSection | null => {
+    if (!path) {
+        return null;
+    }
+
+    if (path === resultsPath(site)) {
+        return 'results';
+    }
+
+    return path === formsPath(site) || path.startsWith(formsPath(site) + '/') ? 'forms' : null;
+};
+
+/** The path a URL of the accordion names, from the elements after the mode: any other path lands on Forms. */
+export const pathFromUrl = (site: string, pathElements: string[]) => {
+    const path = `${sitePath(site)}/${pathElements.join('/')}`;
+    return sectionOf(site, path) ? path : formsPath(site);
+};

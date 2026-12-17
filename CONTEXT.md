@@ -115,7 +115,9 @@ fmdbmix:sensitiveField (engine) ← marker: the field's value is a secret (fmdbe
                                    pipeline sets it apart at step 9a. Never with profileMappableField,
                                    textField nor fileField: the runtime ignores the first two on it and
                                    hands its uploads to no action, CI refuses each pair
-fmdbmix:component (elements)   ← makes a type visible/droppable in the editor
+fmdbmix:component (elements)   ← groups the form and the form reference in the content type selector;
+                                   it makes no type droppable: fmdb:formReference declares
+                                   jmix:droppableContent itself
 ```
 
 ### Core form types
@@ -505,7 +507,7 @@ Page-object pattern:
 - `tests/cypress/page-object/ConditionalLogicEditor.ts` and `ConditionalLogicField.ts` – conditional logic editor
 - `tests/cypress/support/fixtures/` – typed JCR node factories per element type (including `logics.ts` for conditional logic forms)
 
-Each test creates JCR content via `addNode()`, navigates into the JContent preview iframe, and asserts against `fmdb-` CSS selectors.
+Each test creates JCR content via `addNode()`, opens the live page with `visitLiveForm` or the active frame of the Page Builder, and asserts against `fmdb-` CSS selectors.
 Conditional logic tests (`tests/cypress/e2e/logics/`) use GraphQL mutations (`copyNode`, `setNodeProperty`, `importContent`), XML fixtures for import, and the Content Editor page object.
 Disabled specs use the `.cy.ts.disabled` extension.
 

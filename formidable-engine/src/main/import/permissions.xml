@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    The two entries of the Formidable accordion of jContent, as Jahia Forms gates its own with
+    formFactoryEditor and formFactoryResults. Each is checked on the site node.
+
+    formidableFormsAccess shows Forms: jContent's own table of /sites/<site>/formidable/forms.
+    Creating, publishing or deleting a form there still needs the JCR rights of jContent's actions.
+
+    formidableResultsAccess shows Results. What the page lists is still filtered by the ACL of
+    each results entry (docs/administration/results-permissions.md).
+
+    The patch 01-grantFormidableAccordionAccess grants them on the first install.
+-->
+<permissions xmlns:jcr="http://www.jcp.org/jcr/1.0"
+             xmlns:j="http://www.jahia.org/jahia/1.0">
+    <formidableFormsAccess jcr:primaryType="jnt:permission"/>
+    <formidableResultsAccess jcr:primaryType="jnt:permission"/>
+</permissions>

@@ -274,7 +274,7 @@ jExperience and orange to jContent's warnings.
 
 ### Page Builder frame of a standalone form
 
-A form opened in the Page Builder from its content folder is rendered in an otherwise empty
+A form opened in the Page Builder from the Forms of the Formidable accordion is rendered in an otherwise empty
 page, the content template of the `default` module. There the form's `hidden.visualEdit` view
 wraps it in `.fmdb-visual-edit`, a readable column. [Class hooks](class-hooks.md#the-page-builder-frame-of-a-standalone-form)
 states the versions this needs and the one template where the column can show outside that frame.

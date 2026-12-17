@@ -1,0 +1,6 @@
+/* As jContent's MainLayout: the layout and its content area never grow wider than the route */
+.fmdbLayout,
+.fmdbLayout > .moonstone-layoutContent {
+    min-width: 0;
+    max-width: 100%;
+}

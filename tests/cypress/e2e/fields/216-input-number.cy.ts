@@ -5,7 +5,7 @@ import {
 	INPUT_NUMBER_COMPLETE
 } from '../../support/fixtures';
 import {createFormNode, createPublishedLiveFormPage, visitLiveForm} from '../../support/fixtures/forms';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {useFormidableSite} from './support';
 
 describe('Form fields - 216 Input number', () => {
@@ -73,7 +73,7 @@ describe('Form fields - 216 Input number', () => {
 			getInputNumberNode({name: 'score', title: 'score'}),
 			getInputTextNode({name: 'nickname', title: 'nickname'})
 		]).then(() => {
-			const editor = ConditionalLogicEditor.visit(`${CONTENT_PATH}/${formName}/fields/nickname`);
+			const editor = ConditionalLogicEditor.visit(`${FORMS_PATH}/${formName}/fields/nickname`);
 			const logicField = editor.logicField;
 
 			logicField.addRule();

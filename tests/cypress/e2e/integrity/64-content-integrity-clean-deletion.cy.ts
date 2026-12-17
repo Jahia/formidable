@@ -5,7 +5,7 @@ import {
 	getInputTextNode
 } from '../../support/fixtures';
 import {createPublishedLiveFormPage, visitLiveForm} from '../../support/fixtures/forms';
-import {CONTENT_PATH, SITE_HOME_PATH} from '../../support/constants';
+import {FORMS_PATH, SITE_HOME_PATH} from '../../support/constants';
 import {useFormidableSite} from '../support/useFormidableSite';
 
 const SAVE_TO_JCR_ACTION: JahiaNode = {
@@ -21,7 +21,7 @@ describe('Content integrity - 64 Clean deletion', {retries: {runMode: 2, openMod
 	it('keeps the site clean after deleting a form, its page, and its stored results', () => {
 		const formName = `content-integrity-clean-delete-${Date.now()}`;
 		const pageName = `${formName}-page`;
-		const formPath = `${CONTENT_PATH}/${formName}`;
+		const formPath = `${FORMS_PATH}/${formName}`;
 		const pagePath = `${SITE_HOME_PATH}/${pageName}`;
 		const resultsRootPath = `/sites/${FORMIDABLE_TEST_SITE.key}/formidable-results/${formName}`;
 
@@ -52,7 +52,7 @@ describe('Content integrity - 64 Clean deletion', {retries: {runMode: 2, openMod
 				'__PATHS__': `${formPath}|${pagePath}|${resultsRootPath}`
 			});
 
-			assertContentIntegrityClean({startNode: `/sites/${FORMIDABLE_TEST_SITE.key}/contents`, workspace: 'EDIT'});
+			assertContentIntegrityClean({startNode: FORMS_PATH, workspace: 'EDIT'});
 			assertContentIntegrityClean({startNode: `/sites/${FORMIDABLE_TEST_SITE.key}`, workspace: 'LIVE'});
 		});
 	});

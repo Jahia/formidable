@@ -12,7 +12,7 @@ import {
 	setOptionsQueryMaxResults,
 	visitLiveForm
 } from '../../support/fixtures';
-import {CONTENT_PATH} from '../../support/constants';
+import {CONTENT_PATH, FORMS_PATH} from '../../support/constants';
 import {useFormidableSite} from './support';
 
 const AGENCIES_ROOT_PATH = `${CONTENT_PATH}/agencies`;
@@ -101,8 +101,8 @@ describe('Form fields - 220 Choice options from contents', () => {
 				})
 			]
 		).then(() => {
-			const fieldPath = `${CONTENT_PATH}/content-types-form/fields/agency`;
-			const parentPath = `${CONTENT_PATH}/content-types-form/fields`;
+			const fieldPath = `${FORMS_PATH}/content-types-form/fields/agency`;
+			const parentPath = `${FORMS_PATH}/content-types-form/fields`;
 
 			// Root changed in the editor: the new root arrives as a context entry.
 			cy.apollo({

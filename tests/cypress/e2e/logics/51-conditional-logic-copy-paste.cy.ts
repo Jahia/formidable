@@ -1,5 +1,5 @@
 import {copyNode, getNodeByPath, setNodeProperty} from '@jahia/cypress';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {
 	buildSelectOptionsPropertyValues,
 	createConditionalLogicForm,
@@ -76,7 +76,7 @@ describe('Form logic - 51 Conditional logic copy and paste', () => {
 			const copiedRolePath = `${copiedFormPath}/fields/role`;
 			const copiedTargetPath = `${copiedFormPath}/fields/nickname`;
 
-			copyNode(formPath, CONTENT_PATH, copiedFormName);
+			copyNode(formPath, FORMS_PATH, copiedFormName);
 			waitForReferencedSourcePath(copiedTargetPath, copiedRolePath);
 
 			getConditionalLogicNode(copiedTargetPath).then(node => {
@@ -120,7 +120,7 @@ describe('Form logic - 51 Conditional logic copy and paste', () => {
 			const copiedSecondSourcePath = `${copiedFormPath}/fields/reduction/select-an-option`;
 			const copiedTargetPath = `${copiedFormPath}/fields/nickname`;
 
-			copyNode(formPath, CONTENT_PATH, copiedFormName);
+			copyNode(formPath, FORMS_PATH, copiedFormName);
 			waitForReferencedSourcePath(copiedTargetPath, copiedSecondSourcePath);
 
 			setNodeProperty(

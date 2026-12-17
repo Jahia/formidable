@@ -1,5 +1,5 @@
 import gql from 'graphql-tag';
-import {CONTENT_PATH} from '../../support/constants';
+import {FORMS_PATH} from '../../support/constants';
 import {
 	createFormNode,
 	getCardNode,
@@ -285,7 +285,7 @@ describe('Form fields - 225 The field editor layout', () => {
 	useFormidableSite();
 
 	const formName = 'editor-layout';
-	const fieldPath = (name: string) => `${CONTENT_PATH}/${formName}/fields/${name}`;
+	const fieldPath = (name: string) => `${FORMS_PATH}/${formName}/fields/${name}`;
 
 	before(() => {
 		createFormNode(formName, 'Editor Layout Text Family', [
@@ -415,7 +415,7 @@ describe('Form fields - 225 The field editor layout', () => {
 	});
 
 	it('lays out the form: the Form experience and the steps bar switch with the Previous/Next labels in Buttons, no Multi-step section, no children block', () => {
-		editFormAt(`${CONTENT_PATH}/${formName}`, 'the form').then(sections => {
+		editFormAt(`${FORMS_PATH}/${formName}`, 'the form').then(sections => {
 			const names = sections.map(section => section.name);
 			// One checkbox had a section to itself; it governs the step labels, so it sits with them (#150).
 			expect(names, 'no Multi-step section on the form').not.to.include('multistep');
