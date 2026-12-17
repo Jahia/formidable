@@ -1,6 +1,6 @@
 import {getStartedModuleVersion} from '@jahia/cypress';
 import {FORMS_PATH} from '../../support/constants';
-import {createFormNode, FORMIDABLE_TEST_SITE, getInputTextNode, INPUT_TEXT_SIMPLE} from '../../support/fixtures';
+import {createFormNode, getInputTextNode, INPUT_TEXT_SIMPLE} from '../../support/fixtures';
 import {useFormidableSite} from './support';
 
 // The default module picks a node's hidden.visualEdit view in the edit frame from 8.11.0 (Jahia/default#164).
@@ -14,7 +14,7 @@ const isAtLeast = (version: string, minimum: number[]) => {
 };
 
 const contentTemplateUrl = (mode: 'render' | 'editframe', formName: string) =>
-	`/cms/${mode}/default/en/sites/${FORMIDABLE_TEST_SITE.key}/formidable/forms/${formName}.content-template.html`;
+	`/cms/${mode}/default/en${FORMS_PATH}/${formName}.content-template.html`;
 
 // The opening tag of every Page Builder box of the frame on one path.
 const moduleBoxesOn = (body: string, path: string) => {
