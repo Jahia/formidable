@@ -238,10 +238,6 @@
 		"accessError": {
 			"title": "Formidable n'a pas pu vérifier vos droits d'accès",
 			"message": "Rechargez la page. Si l'erreur persiste, transmettez cette réponse du serveur à un administrateur : {{detail}}"
-		},
-		"noContentRoute": {
-			"title": "La page Formulaires ne peut pas afficher les formulaires",
-			"message": "jContent ne fournit pas la page qui les liste. Demandez à un administrateur de vérifier la version de jContent."
 		}
 	}
 }

@@ -238,10 +238,6 @@
 		"accessError": {
 			"title": "Formidable could not check your access",
 			"message": "Reload the page. If the error stays, give this answer of the server to an administrator: {{detail}}"
-		},
-		"noContentRoute": {
-			"title": "The Forms page cannot show the forms",
-			"message": "jContent does not provide the page that lists them. Ask an administrator to check the version of jContent."
 		}
 	}
 }

@@ -1,16 +1,18 @@
 import {useCallback, useSyncExternalStore} from 'react';
-import {formidableUrl} from './paths';
+import {registry} from '@jahia/ui-extender';
+import {FORMIDABLE_MODE} from './paths';
 
 /**
- * The parts of jContent's redux store this module reads: the site, the language and the path of the
- * accordion. jContent exposes the store as window.jahia.reduxStore and keeps its state in the URL, so a
- * navigation is a push of the router, the action connected-react-router handles.
+ * The parts of jContent's redux store this module reads: the site and the path of the accordion. jContent
+ * exposes the store as window.jahia.reduxStore and keeps its state in the URL, so a navigation is a dispatch
+ * of jContent's own jcontentGoto action, which builds the URL.
  */
 interface JContentState {
     site?: string;
-    language?: string;
     jcontent?: {path?: string; mode?: string};
 }
+
+type JContentGoto = (data: {mode: string; path: string; params: Record<string, unknown>}, options: {replace: boolean}) => unknown;
 
 interface JContentStore {
     getState(): JContentState;
@@ -34,14 +36,6 @@ export const useJContentPath = () => useJContentValue(state => state.jcontent?.p
 
 /** Opens a path of the Formidable accordion, on the site and in the language jContent shows. */
 export const goTo = (path: string, {replace = false} = {}) => {
-    const jcontent = store();
-    if (!jcontent) {
-        return;
-    }
-
-    const {site = '', language = 'en'} = jcontent.getState();
-    jcontent.dispatch({
-        type: '@@router/CALL_HISTORY_METHOD',
-        payload: {method: replace ? 'replace' : 'push', args: [formidableUrl(site, language, path)]}
-    });
+    const {action} = registry.get('redux-action', 'jcontentGoto') as unknown as {action: JContentGoto};
+    store()?.dispatch(action({mode: FORMIDABLE_MODE, path, params: {}}, {replace}));
 };

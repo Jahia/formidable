@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {formidableUrl, formsPath, pathFromUrl, resultsPath, sectionOf, urlPathPart} from './paths';
+import {formsPath, pathFromUrl, resultsPath, sectionOf} from './paths';
 
 describe('sectionOf', () => {
     it('tells the two sections of the accordion apart', () => {
@@ -27,17 +27,5 @@ describe('pathFromUrl', () => {
     it('sends any other path to Forms', () => {
         expect(pathFromUrl('acme', [])).toEqual(formsPath('acme'));
         expect(pathFromUrl('acme', ['home'])).toEqual(formsPath('acme'));
-    });
-});
-
-describe('the URL of a path', () => {
-    it('is the path after the site, after the mode', () => {
-        expect(urlPathPart('acme', '/sites/acme/formidable/forms')).toEqual('/formidable/forms');
-        expect(urlPathPart('acme', '/sites/other/formidable/forms')).toEqual('');
-        expect(formidableUrl('acme', 'fr', '/sites/acme/formidable-results')).toEqual('/jcontent/acme/fr/formidable/formidable-results');
-    });
-
-    it('encodes every character of a name but the slash', () => {
-        expect(formidableUrl('acme', 'en', '/sites/acme/formidable/forms/a b')).toEqual('/jcontent/acme/en/formidable/formidable/forms/a%20b');
     });
 });

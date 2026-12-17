@@ -22,7 +22,6 @@ import {postDirectMultipartSubmission, withSameOriginHeaders} from '../security/
 import {useFormidableSite} from '../support/useFormidableSite';
 
 const SITE = FORMIDABLE_TEST_SITE.key;
-const FORMS_PAGE = `/jahia/jcontent/${SITE}/en/${FORMS_JCONTENT_PATH}`;
 const OLD_RESULTS_ROUTE = `/jahia/jcontent/${SITE}/en/apps/formidableResults`;
 
 const LISTED_FORMS = [
@@ -254,7 +253,7 @@ describe('Actions - 91 The Formidable accordion of jContent', () => {
 	});
 
 	it('shows the Results page under Results, and the old admin route entry is gone', () => {
-		cy.visit(FORMS_PAGE);
+		JContent.visit(SITE, 'en', FORMS_JCONTENT_PATH);
 		cy.get('[data-sel-role="formidable-results"]', {timeout: 60000}).click();
 		cy.url().should('contain', `/${RESULTS_JCONTENT_PATH}`);
 		cy.get('[data-sel-role="form-results-empty"], [data-sel-role="form-results-list"]', {timeout: 60000}).should('be.visible');
@@ -282,18 +281,6 @@ describe('Actions - 91 The Formidable accordion of jContent', () => {
 		addFormUnder(FORMS_PATH, 'scripted-form').should('be.empty');
 		creatableTypes(FORMS_PATH).should('deep.equal', ['fmdb:form']);
 		deleteNode(`${FORMS_PATH}/scripted-form`);
-	});
-
-	it('says on the Forms page that jContent provides no content route, when jContent registers none', () => {
-		cy.visit(RESULTS_PAGE);
-		cy.get('[data-sel-role="formidable-forms"]', {timeout: 60000}).should('be.visible');
-		// The route of the accordion reads jContent's registry at each render: the entry loses its route before Forms opens.
-		cy.window().then(win => {
-			const {registry} = (win as unknown as {jahia: {uiExtender: {registry: {get: (type: string, key: string) => {routeComponent?: unknown}}}}}).jahia.uiExtender;
-			delete registry.get('accordionItem', 'renderDefaultContentTrees').routeComponent;
-		});
-		cy.get('[data-sel-role="formidable-forms"]').click();
-		cy.get('[data-sel-role="formidable-no-content-route"]', {timeout: 60000}).should('be.visible');
 	});
 
 	it('shows the first results of a site when Refresh is clicked on the empty Results page', () => {

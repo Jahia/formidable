@@ -30,11 +30,3 @@ export const pathFromUrl = (site: string, pathElements: string[]) => {
     const path = `${sitePath(site)}/${pathElements.join('/')}`;
     return sectionOf(site, path) ? path : formsPath(site);
 };
-
-/** The part of the URL after the mode, for a path of the site. */
-export const urlPathPart = (site: string, path: string) =>
-    (path.startsWith(sitePath(site) + '/') ? path.substring(sitePath(site).length) : '');
-
-/** The URL of the accordion on a path, as jContent's router reads it: each character but the slash encoded. */
-export const formidableUrl = (site: string, language: string, path: string) =>
-    `/jcontent/${site}/${language}/${FORMIDABLE_MODE}${urlPathPart(site, path).replaceAll(/[^/]/g, encodeURIComponent)}`;
