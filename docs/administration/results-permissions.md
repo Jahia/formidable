@@ -62,8 +62,9 @@ multiple times has no side effects.
   publishing has no effect on results access.
 - **Propagation is unidirectional.** ACEs flow from the form to the formResults
   node, never the other way. Do not edit formResults ACLs directly (the one exception: a deleted form, see below).
-- **Form editing uses standard Jahia roles.** The `editor` and `contributor`
-  roles control who can edit a form. No custom role is needed for this.
+- **Opening and creating forms needs `formidableFormsAccess`.** The install
+  grants it to the `editor`, `editor-in-chief` and `site-administrator` roles.
+  A `contributor` or a custom role needs the permission to open Forms.
 - **GraphQL respects ACLs.** The results dashboard only shows `formResults`
   nodes that the current user can read. No additional filtering is needed.
 

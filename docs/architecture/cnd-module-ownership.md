@@ -156,7 +156,7 @@ exported API package, and every reader names it from there — the engine itself
 
 | Class in `org.jahia.modules.formidable.engine.api` | Holds |
 |---|---|
-| `FmdbNodeType` | the primary types the engine's CND declares — the logic storage, the built-in actions, the submission storage |
+| `FmdbNodeType` | the primary types the engine's CND declares — the logic storage, the built-in actions, the form storage (`/sites/<site>/formidable/forms`), the submission storage |
 | `FmdbMixin` | every mixin it declares — the extension surface |
 | `FmdbProperty` | the properties another module reads on that content |
 | `FmdbNodeName` | the child node names another module walks on that content |
