@@ -25,6 +25,9 @@ describe('Form logic - 511 Rules never hide a field in edit mode', () => {
 	const wrapperOf = (fieldName: string) => cy.get(`[data-fmdb-node-name="${fieldName}"]`);
 
 	it('renders a gated field and a gated rich text unhidden in edit mode while preview still hides them', () => {
+		const gatedHelp = getRichTextNode({name: 'gated-help', text: '<p>gated help</p>'});
+		gatedHelp.properties = [...gatedHelp.properties, {name: 'logics', values: [gatedHelpRule]}];
+
 		createPublishedLiveFormPage(
 			`logic-edit-mode-${Date.now()}`,
 			'Logic edit mode form',
@@ -37,11 +40,7 @@ describe('Form logic - 511 Rules never hide a field in edit mode', () => {
 						{name: 'logics', values: [gatedRule]}
 					]
 				},
-				(() => {
-					const help = getRichTextNode({name: 'gated-help', text: '<p>gated help</p>'});
-					help.properties = [...(help.properties ?? []), {name: 'logics', values: [gatedHelpRule]}];
-					return help;
-				})()
+				gatedHelp
 			]
 		).then(({pagePath, livePath}) => {
 			// 'role' is left unselected, so the rule resolves to false everywhere:

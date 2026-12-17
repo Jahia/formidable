@@ -1,9 +1,8 @@
 import {ConditionalLogicEditor} from '../../page-object';
 import {
 	createFormContentConditionalLogicForm,
+	FORM_CONTENT_CONDITIONAL_LOGIC_FORM_ELEMENTS,
 	getConditionalLogicNode,
-	getRichTextNode,
-	getSelectNode,
 	parseStoredLogicRule
 } from '../../support/fixtures';
 import {createPublishedLiveFormPage, visitLiveForm} from '../../support/fixtures/forms';
@@ -59,21 +58,11 @@ describe('Form logic - 516 Conditional display of form content', () => {
 			operator: 'in',
 			values: ['admin']
 		});
-		const adminHelp = getRichTextNode({name: 'admin-help', text: '<p>admin-help</p>'});
-		adminHelp.properties = [...adminHelp.properties, {name: 'logics', values: [adminRule]}];
+		const elements = FORM_CONTENT_CONDITIONAL_LOGIC_FORM_ELEMENTS.map(node => (node.name === 'admin-help'
+			? {...node, properties: [...node.properties, {name: 'logics', values: [adminRule]}]}
+			: node));
 
-		createPublishedLiveFormPage(`content-live-${Date.now()}`, 'Form content live form', [
-			getSelectNode({
-				name: 'role',
-				title: 'role',
-				options: [
-					{value: 'admin', label: 'admin', selected: false},
-					{value: 'editor', label: 'editor', selected: false}
-				]
-			}),
-			getRichTextNode({name: 'intro', text: '<p>intro</p>'}),
-			adminHelp
-		]).then(({livePath}) => {
+		createPublishedLiveFormPage(`content-live-${Date.now()}`, 'Form content live form', elements).then(({livePath}) => {
 			const form = visitLiveForm(livePath);
 			const wrapperOf = (name: string) => form.get().find(`[data-fmdb-node-name="${name}"]`);
 

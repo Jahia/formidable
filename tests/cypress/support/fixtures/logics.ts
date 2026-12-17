@@ -328,7 +328,7 @@ export const createTextSourcesConditionalLogicForm = (
 	}));
 };
 
-const FORM_CONTENT_CONDITIONAL_LOGIC_FORM_ELEMENTS: JahiaNode[] = [
+export const FORM_CONTENT_CONDITIONAL_LOGIC_FORM_ELEMENTS: JahiaNode[] = [
 	getSelectNode({
 		name: 'role',
 		title: 'role',
