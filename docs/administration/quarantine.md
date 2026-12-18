@@ -64,8 +64,13 @@ check that applies to a file, and the result of the list decides the submission:
   [quarantine policy](#the-quarantine-policy-of-a-form) of the form.
 - No check applies to a file: the submission goes to review with the reason `FILE_WITHHELD`.
 - The list is empty: every held submission of the form goes to review with the reason `NO_CHECK`.
-- The list names a check type that no deployed module serves: the submission goes to review. The run never skips a
-  check.
+- The list names a check type that no deployed module serves: the submission goes to review with the reason
+  `QUALIFIER_MISSING`. The run never skips a check.
+- An in-process check would read a file before a remote check passed it: the submission goes to review with the
+  reason `IN_PROCESS_FIRST`. This is true when the in-process check comes before a remote check, and also when no
+  remote check applies to the file. The setting `allowInProcessFirst=true` lifts this refusal.
+
+[The reasons of a review](#the-reasons-of-a-review) lists every reason that sends a submission to review.
 
 A submission stays held when a check module is redeployed. A manager retries it when the check is available again.
 
@@ -100,8 +105,15 @@ common settings:
 - `onUnavailable`: `retry`, the default, tries the check again until `maxAttempts`. `reject` rejects the submission.
 
 An in-process check reads the bytes inside the server, and a remote check sends the bytes to another service. By
-default, the run refuses a list in which an in-process check comes before a remote check. The setting
-`allowInProcessFirst=true` lifts this refusal.
+default, the run refuses an in-process check that would read a file before a remote check passed it. The run reads
+only the checks that apply to the file, and a check that reads the metadata alone does not count. So the run refuses
+two cases:
+
+- An in-process check comes before the first remote check that applies to the file.
+- An in-process check applies to the file, and no remote check applies to it.
+
+The submission then goes to review with the reason `IN_PROCESS_FIRST`. The setting `allowInProcessFirst=true` lifts
+this refusal.
 
 #### Rules for the developer of a check
 
@@ -175,7 +187,7 @@ its default.
 | | `lockLeaseSeconds` | `600` | How long the lock of the run of a site stays taken after a server stopped without a release. |
 | | `checkTimeoutSeconds` | `120` | How long the run waits for one call of a check. A longer call is a retryable failure, `check.timeout`. At most half of `lockLeaseSeconds`. |
 | | `maxSubmissionsPerPass` | `500` | The largest number of due submissions that one pass over a site takes: first the submissions that were never tried, oldest first, then those whose next attempt comes first. The next pass, one period later, takes the rest. |
-| | `allowInProcessFirst` | `false` | `true` lets a check that reads the bytes inside the server come before a remote check. |
+| | `allowInProcessFirst` | `false` | `true` lets an in-process check read a file that no remote check passed first. The check can then come before a remote check, or apply to a file with no remote check. |
 | `org.jahia.modules.formidable.quarantine.retention` | `retentionDays` | `30` | The number of days that the module keeps a completed or rejected submission after its last change. |
 | | `periodSeconds` | `86400` | The period of the scheduled purge, in seconds. `0` turns the scheduled purge off. |
 | `org.jahia.modules.formidable.quarantine.digest` | `serverUrl` | empty | The scheme, the host and the port of the link in the [review digest](#the-review-digest). |
@@ -362,6 +374,26 @@ time.
 
 When a submission is **Completed** or **Rejected**, the module deletes its values and its files. The record and the
 audit stay until the [purge](#the-scheduled-run-and-the-purge).
+
+### The reasons of a review
+
+A submission in **Needs review** carries the reason code of the decision that sent it there. The manager screen and
+the [review digest](#the-review-digest) show this code.
+
+| Reason | When the module sends the submission to review |
+|---|---|
+| `NO_CHECK` | The **Quarantine checks** list of the form is empty. |
+| `NO_FILE` | The held submission holds no file. |
+| `QUALIFIER_MISSING` | The list names a check type that no deployed module serves. The list does not run. |
+| `IN_PROCESS_FIRST` | An in-process check would read a file before a remote check passed it. The check comes before the first remote check that applies to the file, or no remote check applies to the file. `allowInProcessFirst` is `false`, and the list does not run. |
+| `FILE_WITHHELD` | No check of the list applies to a file. |
+| `INCONCLUSIVE` | A check answered **Inconclusive**, and its setting `onInconclusive` is `review`. With `reject`, the module rejects the submission. |
+| `UNAVAILABLE` | A check answered a failure that the run may not retry, and its setting `onUnavailable` is `retry`. With `reject`, the module rejects the submission. |
+| `ATTEMPTS_EXHAUSTED` | The submission reached `maxAttempts`. A check kept failing with a retryable failure or stayed pending, or the run kept failing before the checks ran. |
+| `FORM_GONE` | The form of the submission was deleted, so the run cannot read its checks. |
+| `SCAN_STATUS_TAKEN` | Every check passed, but a field of the form has the name of the scan status of the policy. |
+| `INTEGRITY_FAILED` | At the release, the bytes of a file differ from the SHA-256 of intake. |
+| `ACTION_FAILED` | An action after release failed. A resume starts again from that action. |
 
 ## Troubleshooting
 

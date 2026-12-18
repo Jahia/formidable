@@ -14,21 +14,15 @@ import java.util.Optional;
 public interface RunLock {
 
     /**
-     * Takes the lock of the run of the site for this long, as a new owner. A site with no quarantine tree has nothing
-     * to run, and the lock is granted with nothing written.
+     * Takes the lock of the run of the site for this long, as a new owner. It never grants a lease that it did not
+     * write.
      *
-     * @return the lease, or empty when another owner holds the lock and its lease has not ended, took it at the same
-     *         moment, or the service stopped
+     * @return the lease, or empty when the site has no quarantine tree, another owner holds the lock and its lease has
+     *         not ended, another owner took it at the same moment, or the service stopped
+     * @throws IllegalArgumentException when the key cannot name a site node
      * @throws QuarantineStoreException when the repository cannot be read or written
      */
     Optional<Lease> take(String siteKey, Duration length) throws QuarantineStoreException;
-
-    /**
-     * Whether an owner holds the lock of the run of the site now: a lease that has not ended. It writes nothing.
-     *
-     * @throws QuarantineStoreException when the repository cannot be read
-     */
-    boolean isHeld(String siteKey) throws QuarantineStoreException;
 
     /** The lease of one holder of the lock of a site. */
     interface Lease {
@@ -45,7 +39,8 @@ public interface RunLock {
         /**
          * Extends the lease by this long from now, when this holder still holds the lock.
          *
-         * @return false when another owner took the lock, or the lease is no longer {@link #valid()}
+         * @return false when another owner took the lock, the quarantine tree of the site went, or the lease is no
+         *         longer {@link #valid()}
          */
         boolean extend(Duration length) throws QuarantineStoreException;
 

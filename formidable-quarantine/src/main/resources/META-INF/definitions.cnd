@@ -98,6 +98,8 @@
 // SHA-256 of the bytes the outcome was given for: an outcome given for other bytes never counts. No byte here.
 // outcome is PASS, FAIL or INCONCLUSIVE (an answer), PENDING (a ticket to poll) or FAILED (the check could not
 // answer; retryable says whether a later attempt may). attempts counts the retryable failures since the last answer.
+// detail is the check's own short text with its answer, at most 500 characters and no submitted data; it stays after
+// the release, until the purge deletes the held submission.
 [fmdbq:outcome] > jnt:content
  - outcome (string) mandatory < 'PASS', 'FAIL', 'INCONCLUSIVE', 'PENDING', 'FAILED'
  - reason (string) indexed=no
@@ -106,6 +108,7 @@
  - ticket (string) indexed=no
  - attempts (long) = 0 autocreated indexed=no
  - sha256 (string) mandatory indexed=no
+ - detail (string) indexed=no
 
 // Why the run stopped a held submission (checks/decision): a reason of the chain such as CHECK_FAILED or
 // FILE_WITHHELD, or INTEGRITY_FAILED, or ACTION_FAILED with the index of the action to resume from. The item, the
@@ -136,7 +139,7 @@
 // --- The settings of the quarantine on a site ---
 
 // The settings of a site that has the module, in its site settings. retentionDays lowers the retention of the
-// rejected held submissions of the site, in days: a value above the setting of the platform is ignored.
+// completed or rejected held submissions of the site, in days: a value above the setting of the platform is ignored.
 // fileAccess lowers the file access of the platform for the site: none, or download; empty inherits. A value above the
 // platform is ignored (FileAccess.effective).
 [fmdbqmix:quarantineSite] mixin

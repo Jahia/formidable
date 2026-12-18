@@ -1461,10 +1461,10 @@ class QuarantineRunTest {
         assertTrue(ahead.outcomes.isEmpty(), "no check ran on a submission whose next attempt is ahead");
     }
 
-    /** Jahia accepts a site key of any length; the queries of the quarantine refuse one over 64 characters. */
     /** Jahia accepts a site key of any length, and the characters that its configuration adds. */
     @Test
     void aSiteKeyThatJahiaAcceptsIsRunAndItsDueSubmissionsAreRead() throws Exception {
+        stores.hold(FORM, "VERDICT:PASS\nA note");
         for (String key : List.of("a".repeat(70), "site.a", "o'site")) {
             run.run(key, null, false);
         }

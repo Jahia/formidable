@@ -264,6 +264,9 @@ public class QuarantineRun implements QuarantineRunner {
 
     @Override
     public RunReport runNow(String siteKey, String formId, boolean ignoreSchedule) throws QuarantineRunException {
+        if (!HeldIds.isNodeName(siteKey)) {
+            throw new IllegalArgumentException("Not a site key");
+        }
         try {
             return run(siteKey, formId, ignoreSchedule);
         } catch (RunLockedException e) {
@@ -308,9 +311,10 @@ public class QuarantineRun implements QuarantineRunner {
      * @param formId         the identifier of the one form to run, or {@code null} for every form of the site
      * @param ignoreSchedule true to take every submission in state {@code held} or {@code checking}, whatever its next
      *                       attempt says
-     * @return the submissions processed, with the state of each after the run; empty when another run holds the lock
-     *         of the site, in this JVM for longer than {@link SiteLocks#OPERATION_WAIT} or in the repository, and
-     *         nothing was read
+     * @return the submissions processed, with the state of each after the run, or none with no lock of the run taken
+     *         when the site has no quarantine tree or no form in it; empty when another run holds the lock of the
+     *         site, in this JVM for longer than {@link SiteLocks#OPERATION_WAIT} or in the repository, and nothing
+     *         was read
      * @throws PassStoppedException when the pass lost the lock of the run of its site and stopped: it carries the
      *                              report of the submissions processed before the stop
      * @throws QuarantineStoreException when the pass failed: the digest of the submissions it processed before the
@@ -356,6 +360,11 @@ public class QuarantineRun implements QuarantineRunner {
             return Optional.empty();
         }
         try {
+            if (checkStore.forms(siteKey).isEmpty()) {
+                log.info("Run of the quarantine of site {}: no quarantine tree or no form in it, no lock taken",
+                        siteKey);
+                return Optional.of(new RunReport(siteKey, formId, List.of()));
+            }
             Duration leaseLength = lease.get();
             Optional<RunLock.Lease> taken = runLock.take(siteKey, leaseLength);
             if (taken.isEmpty()) {

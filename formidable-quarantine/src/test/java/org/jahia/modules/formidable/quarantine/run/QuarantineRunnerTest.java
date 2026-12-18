@@ -40,6 +40,7 @@ class QuarantineRunnerTest {
     void aTreeThatCannotBeReadFailsTheRunWithTheExceptionOfTheRunner() throws Exception {
         QuarantineRun run = run();
         CheckStore checkStore = mock(CheckStore.class);
+        when(checkStore.forms(SITE)).thenReturn(List.of("form"));
         QuarantineStoreException unreadable = new QuarantineStoreException("the tree of site " + SITE
                 + " cannot be read");
         HeldQueries queries = mock(HeldQueries.class);

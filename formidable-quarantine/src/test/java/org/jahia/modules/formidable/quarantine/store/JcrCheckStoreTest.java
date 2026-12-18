@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -89,6 +90,52 @@ class JcrCheckStoreTest {
         verify(outcome).setProperty(QuarantineTree.SHA256, SHA256);
         verify(item, never()).addNode(anyString(), anyString());
         verify(session).save();
+    }
+
+    @Test
+    void theDetailOfAnOutcomeIsWrittenAndAnOutcomeWithNoneRemovesTheOneBefore() throws Exception {
+        JCRNodeWrapper item = mock(JCRNodeWrapper.class);
+        JCRNodeWrapper outcome = mock(JCRNodeWrapper.class);
+        JCRPropertyWrapper detail = mock(JCRPropertyWrapper.class);
+        when(checks.hasNode(ITEM)).thenReturn(true);
+        when(checks.getNode(ITEM)).thenReturn(item);
+        when(item.hasNode("remoteCheck")).thenReturn(true);
+        when(item.getNode("remoteCheck")).thenReturn(outcome);
+
+        store.writeOutcome(HELD_PATH, new OutcomeRecord(ITEM, "remoteCheck", SHA256, OutcomeRecord.FAIL,
+                "scan.malware", false, null, 0, AT, "malware family X"));
+        verify(outcome).setProperty(JcrCheckStore.DETAIL, "malware family X");
+
+        when(outcome.hasProperty(JcrCheckStore.DETAIL)).thenReturn(true);
+        when(outcome.getProperty(JcrCheckStore.DETAIL)).thenReturn(detail);
+        store.writeOutcome(HELD_PATH, new OutcomeRecord(ITEM, "remoteCheck", SHA256, OutcomeRecord.PASS,
+                "scan.clean", false, null, 0, AT));
+        verify(detail).remove();
+    }
+
+    @Test
+    void anOutcomeIsReadWithItsDetailAndAnOutcomeOfAnEarlierBuildWithNone() throws Exception {
+        JCRNodeWrapper earlier = outcome(OutcomeRecord.PASS);
+        when(earlier.getName()).thenReturn("allowedFiles");
+        JCRNodeWrapper detailed = outcome(OutcomeRecord.FAIL);
+        when(detailed.getName()).thenReturn("remoteCheck");
+        when(property(detailed, JcrCheckStore.DETAIL).getString()).thenReturn("malware family X");
+        for (JCRNodeWrapper node : List.of(earlier, detailed)) {
+            when(property(node, QuarantineTree.SHA256).getString()).thenReturn(SHA256);
+        }
+        JCRNodeWrapper item = mock(JCRNodeWrapper.class);
+        when(item.getName()).thenReturn(ITEM);
+        when(item.isNodeType(JcrCheckStore.ITEM_OUTCOMES_TYPE)).thenReturn(true);
+        JCRNodeIteratorWrapper outcomes = children(earlier, detailed);
+        when(item.getNodes()).thenReturn(outcomes);
+        JCRNodeIteratorWrapper items = children(item);
+        when(checks.getNodes()).thenReturn(items);
+
+        List<OutcomeRecord> read = store.outcomes(HELD_PATH);
+
+        assertEquals(List.of(new OutcomeRecord(ITEM, "allowedFiles", SHA256, OutcomeRecord.PASS, null, false, null, 0,
+                null), new OutcomeRecord(ITEM, "remoteCheck", SHA256, OutcomeRecord.FAIL, null, false, null, 0, null,
+                "malware family X")), read);
     }
 
     @Test
@@ -353,6 +400,43 @@ class JcrCheckStoreTest {
 
         assertEquals(List.of(new AuditRecord("retry", "quarManager", "needsReview", "checking", AT),
                 new AuditRecord(AuditRecord.RUN, null, "checking", "completed", AT)), store.audit(HELD_PATH));
+    }
+
+    @Test
+    void aRecordWithNoTimeIsReadInItsPlaceWithItsCreationTimeAndTheRestOfTheAuditStillReads() throws Exception {
+        Calendar at = GregorianCalendar.from(AT.atZone(ZoneOffset.UTC));
+        JCRNodeWrapper first = mock(JCRNodeWrapper.class);
+        when(first.isNodeType(JcrCheckStore.AUDIT_TYPE)).thenReturn(true);
+        when(property(first, JcrCheckStore.OPERATION).getString()).thenReturn(AuditRecord.RUN);
+        when(property(first, JcrCheckStore.FROM_STATE).getString()).thenReturn("checking");
+        when(property(first, JcrCheckStore.TO_STATE).getString()).thenReturn("needsReview");
+        when(property(first, JcrCheckStore.AT).getDate()).thenReturn(at);
+        JCRNodeWrapper noTime = mock(JCRNodeWrapper.class);
+        when(noTime.isNodeType(JcrCheckStore.AUDIT_TYPE)).thenReturn(true);
+        when(property(noTime, JcrCheckStore.OPERATION).getString()).thenReturn("retry");
+        when(property(noTime, JcrCheckStore.USER_NAME).getString()).thenReturn("quarManager");
+        when(property(noTime, JcrCheckStore.FROM_STATE).getString()).thenReturn("needsReview");
+        when(property(noTime, JcrCheckStore.TO_STATE).getString()).thenReturn("checking");
+        Instant created = AT.plusSeconds(60);
+        Calendar createdAt = GregorianCalendar.from(created.atZone(ZoneOffset.UTC));
+        when(property(noTime, JcrCheckStore.CREATED).getDate()).thenReturn(createdAt);
+        JCRNodeWrapper last = mock(JCRNodeWrapper.class);
+        when(last.isNodeType(JcrCheckStore.AUDIT_TYPE)).thenReturn(true);
+        when(property(last, JcrCheckStore.OPERATION).getString()).thenReturn(AuditRecord.RUN);
+        when(property(last, JcrCheckStore.FROM_STATE).getString()).thenReturn("checking");
+        when(property(last, JcrCheckStore.TO_STATE).getString()).thenReturn("completed");
+        when(property(last, JcrCheckStore.AT).getDate()).thenReturn(at);
+        JCRNodeWrapper audit = mock(JCRNodeWrapper.class);
+        JCRNodeIteratorWrapper records = children(first, noTime, last);
+        when(audit.getNodes()).thenReturn(records);
+        when(held.hasNode(QuarantineTree.AUDIT)).thenReturn(true);
+        when(held.getNode(QuarantineTree.AUDIT)).thenReturn(audit);
+
+        List<AuditRecord> read = assertDoesNotThrow(() -> store.audit(HELD_PATH));
+
+        assertEquals(List.of(new AuditRecord(AuditRecord.RUN, null, "checking", "needsReview", AT),
+                new AuditRecord("retry", "quarManager", "needsReview", "checking", created),
+                new AuditRecord(AuditRecord.RUN, null, "checking", "completed", AT)), read);
     }
 
     @Test
