@@ -49,7 +49,7 @@ export const NO_OUTCOME_STATUSES: ReadonlySet<string> = new Set([
 /** The reasons that the screen has a phrase for; any other shows as its code alone. */
 export const KNOWN_REASONS: ReadonlySet<string> = new Set([
     'CHECK_FAILED', 'INCONCLUSIVE', 'UNAVAILABLE', 'ATTEMPTS_EXHAUSTED', 'IN_PROCESS_FIRST', 'FILE_WITHHELD',
-    'NO_CHECK', 'NO_FILE', 'INTEGRITY_FAILED', 'ACTION_FAILED', 'FORM_GONE'
+    'NO_CHECK', 'NO_FILE', 'QUALIFIER_MISSING', 'INTEGRITY_FAILED', 'ACTION_FAILED', 'FORM_GONE', 'SCAN_STATUS_TAKEN'
 ]);
 
 /** The stored names of the states, as the audit records them, by the name the API gives them. */

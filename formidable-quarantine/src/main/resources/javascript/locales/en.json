@@ -55,7 +55,9 @@
 			"NO_FILE": "No file",
 			"INTEGRITY_FAILED": "Integrity failed",
 			"ACTION_FAILED": "Action failed",
-			"FORM_GONE": "Form gone"
+			"FORM_GONE": "Form gone",
+			"QUALIFIER_MISSING": "Check not installed",
+			"SCAN_STATUS_TAKEN": "Scan status name used by a field"
 		},
 		"filter": {
 			"state": "Filter by state",
