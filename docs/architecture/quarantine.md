@@ -474,6 +474,9 @@ named `formidableQuarantine(siteKey)`:
   the counts. A setting or a permission that cannot be read answers an error, never `NONE` or `false`, and no file is
   downloaded.
 - An audit record answers its `item` and its `reason` for a download, and `null` for any other operation.
+- An audit record whose stored node has no `at` answers the time when the repository created that node, its
+  `jcr:created`, and the server logs a warning. The audit lists the records in the order of writing, not by time, so
+  such a record keeps its place.
 - The bytes of a file never go through the API: the download is a servlet of its own
   ([File access by a reviewer](#file-access-by-a-reviewer)).
 

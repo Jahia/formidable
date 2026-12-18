@@ -50,6 +50,8 @@ public class JcrCheckStore implements CheckStore {
     static final String REASON = "reason";
     static final String RETRYABLE = "retryable";
     static final String AT = "at";
+    /** Set by the repository on every node of a {@code jnt:content} type, through {@code mix:created}. */
+    static final String CREATED = "jcr:created";
     static final String TICKET = "ticket";
     static final String ATTEMPTS = "attempts";
     // the properties of a decision; reason, sha256 and at are shared with the outcome
@@ -225,7 +227,8 @@ public class JcrCheckStore implements CheckStore {
 
     /**
      * A stored record: the item and the reason of a download only, and no reason but {@code INTEGRITY_FAILED}. A node
-     * that holds another one reads without it, and a warning names the node and the property, never the value.
+     * that holds another one reads without it, and a warning names the node and the property, never the value. A node
+     * with no {@code at} reads the time the repository created it, with a warning, so that the rest of the audit reads.
      */
     private static AuditRecord auditRecordOf(JCRNodeWrapper node) throws RepositoryException {
         String operation = string(node, OPERATION);
@@ -240,8 +243,14 @@ public class JcrCheckStore implements CheckStore {
             dropped(node, REASON);
             reason = null;
         }
+        Instant at = instant(node, AT);
+        if (at == null) {
+            String path = node.getPath();
+            log.warn("The audit record {} has no {}: it is read with its {}", path, AT, CREATED);
+            at = instant(node, CREATED);
+        }
         return new AuditRecord(operation, string(node, USER_NAME), string(node, FROM_STATE), string(node, TO_STATE),
-                instant(node, AT), item, reason);
+                at, item, reason);
     }
 
     private static void dropped(JCRNodeWrapper node, String property) {

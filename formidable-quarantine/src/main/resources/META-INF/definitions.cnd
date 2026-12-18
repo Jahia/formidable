@@ -136,7 +136,7 @@
 // --- The settings of the quarantine on a site ---
 
 // The settings of a site that has the module, in its site settings. retentionDays lowers the retention of the
-// rejected held submissions of the site, in days: a value above the setting of the platform is ignored.
+// completed or rejected held submissions of the site, in days: a value above the setting of the platform is ignored.
 // fileAccess lowers the file access of the platform for the site: none, or download; empty inherits. A value above the
 // platform is ignored (FileAccess.effective).
 [fmdbqmix:quarantineSite] mixin
