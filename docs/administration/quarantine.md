@@ -205,6 +205,11 @@ first purge comes one period after the module starts, and at most one hour after
 A server administrator can also purge one site at once with the mutation `purge` of the GraphQL API. The mutation
 uses the limit of the site, or the argument `olderThanDays` for that call.
 
+The quarantine tree keeps no version history. A tree written by an earlier build of the module, before 0.7.0, gave
+each of its nodes a version history. The purge deletes the nodes, but Jackrabbit keeps their histories in the
+version storage. Only the orphan purge of the version storage of Jahia removes them: see
+[Upgrade notes](upgrade-notes.md#an-earlier-build-of-the-quarantine-module-left-version-histories).
+
 ### The site settings
 
 A site that has the module shows the section **Quarantine of the uploads** in its site settings. A value applies

@@ -162,6 +162,7 @@ public class JcrRunLock implements RunLock {
                 return false;
             }
             JCRNodeWrapper root = session.getNode(rootPath);
+            QuarantineTree.checkOut(session, root);
             JCRNodeWrapper lock = root.hasNode(LOCK_NAME) ? root.getNode(LOCK_NAME) : null;
             if (!RunLease.mayTake(lock == null ? null : leaseOf(lock), owner, clock.instant())) {
                 return false;
@@ -187,6 +188,7 @@ public class JcrRunLock implements RunLock {
                     if (session.nodeExists(lockPath)) {
                         JCRNodeWrapper lock = session.getNode(lockPath);
                         if (owner.equals(leaseOf(lock).owner())) {
+                            QuarantineTree.checkOut(session, lock);
                             lock.setProperty(UNTIL, calendar(clock.instant()));
                             session.save();
                         }
