@@ -141,9 +141,21 @@ Its `PASS` means only that the type of the file is allowed. With the allow-list 
 of an allowed type is released with no scan. A scanner therefore comes after the allow-list check. The help text of
 the check says so in the Page Builder and in the content editor.
 
-The check API follows semantic versioning. Jahia implements the types marked `@ProviderType`, and a check module
-implements the types marked `@ConsumerType`. ADR 0003 decides that the build compares the exported package with its
-last release. No pom of the repository configures that comparison.
+The check API follows semantic versioning, and `api/package-info.java` declares the version of the package. A check
+module outside the repository compiles against this package. ADR 0003 decides that the build compares the exported
+package with its last release. The comparison needs a released artifact of the module, and a production tag is not
+one. The first released artifact is the release 0.7.0. No pom of the repository configures the comparison
+yet, so a reviewer checks each change to `org.jahia.modules.formidable.quarantine.api` by hand, with these rules:
+
+- `Qualifier` is marked `@ConsumerType`, because a check module implements it. A new method of `Qualifier` with no
+  default body breaks every check module. The bundle of the check module still resolves, and the run fails with an
+  `AbstractMethodError` when it calls the method.
+- `QuarantinedFile` and `QuarantineRunner` are marked `@ProviderType`, because only Jahia implements them. A new
+  method of these types breaks no check module.
+- A removed or changed public signature of any type of the package breaks a check module that calls or implements it.
+- A change that breaks a check module raises the major version in `package-info.java`.
+- An addition that a check module does not have to implement raises the minor version. A default method and a method
+  of a `@ProviderType` type are such additions.
 
 ## Ownership of a form
 
