@@ -44,7 +44,8 @@ Specs:
 - `tests/cypress/e2e/quarantine/97-quarantine-intake.cy.ts` covers Q01, Q10,
   Q11 and Q16, with the module hold.
 - `tests/cypress/e2e/quarantine/98-quarantine-checks.cy.ts` covers Q02, Q03,
-  Q04, Q09, Q12, Q13, Q21, Q22 and Q23: the run of the checks and the release.
+  Q04, Q09, Q12, Q13, Q21, Q22, Q23 and Q68: the run of the checks and the
+  release.
 - `tests/cypress/e2e/quarantine/99-quarantine-operations.cy.ts` covers Q05,
   Q18, Q20 and Q24: the operations of a manager, the audit and the retention.
 
@@ -533,6 +534,20 @@ exhaustion of the attempts.
 - The run on schedule processes nothing: the next attempt is ahead
 - After the last run, the state is still `checking`, with two attempts; the
   values and the bytes are kept, and the stub logs two calls
+
+### Q68 — A run on schedule takes a submission whose next attempt has come
+
+**Steps:**
+1. Submit the form with a `DOWN` file. The outage is on.
+2. Run the checks, then run them on schedule.
+3. Move the next attempt of the submission one minute into the past (Groovy).
+4. Run the checks on schedule, with no `ignoreSchedule`.
+
+**Expected:**
+- After step 2, the state is `checking` with one attempt, and the run on
+  schedule processes nothing: the next attempt is ahead
+- The run of step 4 takes the submission: the state is still `checking`, with
+  two attempts, and the stub logs two calls
 
 ### Q09 — The bytes changed after intake — control
 

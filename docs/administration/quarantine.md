@@ -186,6 +186,7 @@ its default.
 | | `maxAttempts` | `10` | The number of attempts after which the submission goes to review with the reason `ATTEMPTS_EXHAUSTED`. |
 | | `lockLeaseSeconds` | `600` | How long the lock of the run of a site stays taken after a server stopped without a release. |
 | | `checkTimeoutSeconds` | `120` | How long the run waits for one call of a check. A longer call is a retryable failure, `check.timeout`. At most half of `lockLeaseSeconds`. |
+| | `maxSubmissionsPerPass` | `500` | The largest number of due submissions that one pass over a site takes: first the submissions that were never tried, oldest first, then those whose next attempt comes first. The next pass, one period later, takes the rest. |
 | | `allowInProcessFirst` | `false` | `true` lets an in-process check read a file that no remote check passed first. The check can then come before a remote check, or apply to a file with no remote check. |
 | `org.jahia.modules.formidable.quarantine.retention` | `retentionDays` | `30` | The number of days that the module keeps a completed or rejected submission after its last change. |
 | | `periodSeconds` | `86400` | The period of the scheduled purge, in seconds. `0` turns the scheduled purge off. |
@@ -194,8 +195,8 @@ its default.
 | `org.jahia.modules.formidable.quarantine.files` | `fileAccess` | `none` | The ceiling of the [file access](#the-file-access), `none` or `download`. |
 
 A value that the module cannot use is logged with a warning, and the default applies. Examples are a negative
-`retentionDays`, a `lockLeaseSeconds` that is not positive, a `checkTimeoutSeconds` that is not positive, and a
-back-off that is not valid. A `checkTimeoutSeconds` above half of `lockLeaseSeconds` is lowered to that half, with
+`retentionDays`, a `lockLeaseSeconds` that is not positive, a `checkTimeoutSeconds` that is not positive, a
+`maxSubmissionsPerPass` that is not positive, and a back-off that is not valid. A `checkTimeoutSeconds` above half of `lockLeaseSeconds` is lowered to that half, with
 a warning.
 
 The purge deletes only a submission in the state **Completed** or **Rejected** whose last change is older than the

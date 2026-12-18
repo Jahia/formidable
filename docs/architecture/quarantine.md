@@ -236,6 +236,24 @@ sequenceDiagram
 - Each call makes one pass over each site that has a quarantine tree. The scheduler never starts a call while the
   call before runs.
 - A submission is due when its state is `held` or `checking`, with no next attempt or a next attempt reached.
+- A pass reads only the due submissions of the site. Three queries of the search index select them, the same
+  queries that the scheduled run uses to look for a due submission ([The lock of the run](#the-lock-of-the-run)). A
+  "run now" that ignores the schedule runs the same three queries, with any next attempt in place of one that has
+  come. A "run now" of one form adds the form to each query. The pass reads none of the completed or rejected submissions that the retention keeps, so its cost
+  follows the number of due submissions, not the traffic.
+- A pass takes `maxSubmissionsPerPass` due submissions at most, 500 by default. It takes first the submissions with
+  no next attempt, oldest first, then the submissions whose next attempt comes first. Each query reads that many
+  rows at most. A submission that the pass tried and left in `held` or `checking` gets a next attempt in the
+  future, so it comes after the submissions never tried, and the next pass, one period later, takes the rest. This
+  holds for a repeated "run now" that ignores the schedule too. The pass runs its
+  submissions form by form: each form at the place of its first submission in that order, and within a form in
+  that order. Before it runs a submission, the pass checks it again by the rule of a due submission, and skips it
+  when the submission is no longer due.
+- The queries name the tree of a site in a string literal of JCR-SQL2, where a quote of the site key is doubled.
+  So they read the tree of any site, whatever the length and the characters of its key. A run asked for a key that
+  cannot be the name of a node (empty, `.`, `..`, or with one of `/ : [ ] | *`) fails before it takes a lock.
+- The search index of a server sees a submission that another server of the cluster saved only after a moment. A
+  pass that runs in that moment leaves the submission to the next pass, one period later.
 - A pass that brings no new verdict waits for the back-off. The delay after the first attempt is
   `backoffInitialSeconds`, 60 seconds by default. The delay grows by `backoffFactor`, 2 by default, at each
   attempt, up to `backoffCapSeconds`, one hour by default. When the attempts reach `maxAttempts`, 10 by default, the
@@ -289,9 +307,9 @@ compare-and-set of every state move:
     stops before its next submission or call. A server that stops with no release keeps the lock until the lease
     ends.
   - A scheduled run takes the lock of a site only when the site holds a due submission, which it finds with no
-    write: three queries of one row at most look for a due submission, because the query engine of Jahia drops an
-    OR that holds a NOT. One finds a submission whose next attempt has come, and one for each state finds a
-    submission with no next attempt. A scheduled run that does not get the lock skips the site until its next
+    write: the three queries of a pass, for one row at most, look for a due submission. There are three queries
+    because the query engine of Jahia drops an OR that holds a NOT. One finds a submission whose next attempt has
+    come, and one for each state finds a submission with no next attempt. A scheduled run that does not get the lock skips the site until its next
     call. "Run now" answers "a run is in progress" instead.
 - **The operations in a cluster.** An operation on another server does not take the lock of the site of this
   server. A release, a resume and a reject that releases the values alone, which run the actions after release, and
