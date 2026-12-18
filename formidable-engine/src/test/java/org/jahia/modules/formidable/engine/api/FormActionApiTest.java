@@ -124,4 +124,63 @@ class FormActionApiTest {
         assertTrue(printed.contains("password"), printed);
         assertTrue(printed.contains("fr"), printed);
     }
+
+    @Test
+    void aRefusalCarriesWhatTheVisitorReads() {
+        // Verifies the refusal factories: the status, the log message, the visitor's text and the field messages, kept
+        // apart; an opaque failure tells the visitor nothing.
+        FormActionException banner = FormActionException.refusal(429, "rate limit", "Too many attempts.");
+        FormActionException withFields = FormActionException.refusal(422, "CRM", "Check the fields below.",
+                List.of(VisitorFieldMessage.error("vat", "Invalid VAT."), VisitorFieldMessage.warning("phone", "Use +33.")));
+
+        assertEquals(429, banner.getHttpStatus());
+        assertEquals("rate limit", banner.getMessage());
+        assertEquals("Too many attempts.", banner.getVisitorMessage());
+        assertTrue(banner.getFieldMessages().isEmpty());
+        assertEquals(VisitorFieldMessage.Level.WARNING, withFields.getFieldMessages().get(1).level());
+        assertNull(FormActionException.serverError("boom").getVisitorMessage());
+        assertTrue(FormActionException.serverError("boom").getFieldMessages().isEmpty());
+    }
+
+    @Test
+    void aRefusalAlwaysTellsTheVisitorWhy() {
+        // Verifies the text above the form is mandatory, the status is an error status, and a field message names its
+        // field and has a text.
+        assertThrows(IllegalArgumentException.class, () -> FormActionException.refusal(422, "x", " "));
+        for (int status : new int[]{200, 302, 399, 600}) {
+            assertThrows(IllegalArgumentException.class, () -> FormActionException.refusal(status, "x", "Try later."),
+                    String.valueOf(status));
+        }
+        for (int status : new int[]{400, 599}) {
+            assertEquals(status, FormActionException.refusal(status, "x", "Try later.").getHttpStatus());
+        }
+        List<VisitorFieldMessage> fieldMessages = List.of(VisitorFieldMessage.error("vat", "Invalid."));
+        assertThrows(IllegalArgumentException.class, () -> FormActionException.refusal(422, "x", null, fieldMessages));
+        assertThrows(IllegalArgumentException.class, () -> VisitorFieldMessage.error(" ", "Invalid."));
+        assertThrows(IllegalArgumentException.class, () -> VisitorFieldMessage.warning("vat", ""));
+    }
+
+    @Test
+    void aSubclassThatDeclaresTheGetterIsARefusal() {
+        // Verifies a module's own subclass, written before the refusal API, overrides the getter the pipeline reads
+        // (the pipeline test answers FMDB-018 for it).
+        FormActionException legacy = new FormActionException("Sign-in failed", 401) {
+            @Override public String getVisitorMessage() { return "Wrong e-mail or password."; }
+        };
+
+        assertEquals("Wrong e-mail or password.", legacy.getVisitorMessage());
+        assertTrue(legacy.getFieldMessages().isEmpty());
+    }
+
+    @Test
+    void anExceptionBuiltWithoutACauseStillTakesOneLater() {
+        // Verifies the constructors without a cause leave it unset, as Throwable(String) does: an action that builds
+        // the exception first and attaches the cause later keeps working.
+        IllegalStateException cause = new IllegalStateException("crm down");
+        for (FormActionException e : List.of(FormActionException.serverError("x"), FormActionException.badRequest("x"),
+                new FormActionException("x", 502), FormActionException.refusal(422, "x", "Réessayez plus tard"))) {
+            assertSame(e, e.initCause(cause));
+            assertSame(cause, e.getCause());
+        }
+    }
 }

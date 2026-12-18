@@ -5,17 +5,20 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * What the visitor is told about one field action's refusal, as the response carries it — in the {@code messages}
- * array of the pre-check answer and of a refused submission alike, so the browser anchors both the same way.
+ * What the visitor is told about one field, as the response carries it — a field action's refusal, in the
+ * {@code messages} array of the pre-check answer and of a refused submission alike, or a form action's message under a
+ * field ({@code FMDB-018}) — so the browser anchors them all the same way.
  *
  * <p>The response carries the level, the message and the field, nothing else: the action's node identifier and
  * node type stay in the logs and the tests, since a caller who cannot read the form must learn neither which
  * nodes stand behind it nor whose checks they are.</p>
  *
  * @param level      {@link Level#ERROR} for a refusal that blocks, {@link Level#WARNING} for one that only warns
- * @param html       the contributor's message, interpolated and escaped server-side: ready to render
+ * @param html       escaped server-side, ready to render: the contributor's message, interpolated, for a field action;
+ *                   the action's own text for a form action
  * @param field      the field's node name, what the browser anchors the message on
- * @param actionId   the action node's UUID — for the logs and the tests, never in the response
+ * @param actionId   the action node's UUID — for the logs and the tests, never in the response; {@code null} for a form
+ *                   action
  * @param actionType the action's node type — for the logs and the tests, never in the response
  */
 public record FieldActionMessage(Level level, String html, String field, String actionId, String actionType) {

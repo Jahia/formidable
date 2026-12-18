@@ -1,6 +1,7 @@
 package org.jahia.modules.formidable.engine.servlet;
 
 import org.jahia.modules.formidable.engine.actions.field.FieldActionDispatcher;
+import org.jahia.modules.formidable.engine.actions.field.FieldActionMessage;
 import org.jahia.modules.formidable.engine.actions.field.ResolvedFieldAction;
 import org.jahia.modules.formidable.engine.actions.field.VerdictCache;
 import org.jahia.modules.formidable.engine.actions.form.email.SendEmailContentFormAction;
@@ -19,6 +20,7 @@ import org.jahia.modules.formidable.engine.api.FormActionException;
 import org.jahia.modules.formidable.engine.api.FormActionResult;
 import org.jahia.modules.formidable.engine.api.SensitiveFields;
 import org.jahia.modules.formidable.engine.api.SubmittedFile;
+import org.jahia.modules.formidable.engine.api.VisitorFieldMessage;
 import org.jahia.modules.formidable.engine.config.captcha.CaptchaConfigService;
 import org.jahia.modules.formidable.engine.config.fieldactions.FieldActionsConfigService;
 import org.jahia.modules.formidable.engine.config.fieldactions.FieldActionsConfigService.FieldActionSettings;
@@ -30,17 +32,23 @@ import org.jahia.services.content.JCRNodeWrapper;
 import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.content.JCRTemplate;
 import org.jahia.services.content.decorator.JCRSiteNode;
+import org.jahia.settings.readonlymode.ReadOnlyModeException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.jahia.modules.formidable.engine.CoreMessagesExtension;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -66,6 +74,7 @@ import static org.mockito.Mockito.when;
  * Step 9a and the dispatch of step 12 for the actions that answer the browser: the split of the sensitive values, what
  * each kind of action receives, and what a contextual action's result becomes.
  */
+@ExtendWith(CoreMessagesExtension.class)
 class FormSubmissionPipelineContextualActionsTest {
 
     private static final String FORM_ID = "8f7e2a10-0000-4000-8000-000000000001";
@@ -293,7 +302,7 @@ class FormSubmissionPipelineContextualActionsTest {
         FormSubmissionPipeline pipeline = pipeline(List.of(legacy, consumer), resolved("t:legacy", "t:consumer"),
                 signUpValues(), Set.of("password"));
         set(pipeline, "parsed", new FormDataParser.ParseResult(signUpValues(), List.of(
-                new FormDataParser.FormFile("password", "secret.txt", "text/plain", SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                new FormDataParser.FormFile("password", "secret.txt", "text/plain", SECRET.getBytes(StandardCharsets.UTF_8)),
                 new FormDataParser.FormFile("cv", "cv.pdf", "application/pdf", new byte[] {1}))));
 
         dispatch(pipeline);
@@ -323,9 +332,9 @@ class FormSubmissionPipelineContextualActionsTest {
         LegacyAction legacy = new LegacyAction();
         FormSubmissionPipeline pipeline = pipeline(List.of(legacy), resolved("t:legacy"), signUpValues(), Set.of("password"));
 
-        java.io.PrintStream previous = System.err;
-        java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
-        System.setErr(new java.io.PrintStream(captured, true, java.nio.charset.StandardCharsets.UTF_8));
+        PrintStream previous = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
         try {
             dispatch(pipeline);
         } finally {
@@ -333,7 +342,7 @@ class FormSubmissionPipelineContextualActionsTest {
         }
 
         assertEquals(Map.of("email", List.of("ada@example.com")), legacy.received.get());
-        assertFalse(captured.toString(java.nio.charset.StandardCharsets.UTF_8).contains(SECRET));
+        assertFalse(captured.toString(StandardCharsets.UTF_8).contains(SECRET));
     }
 
     @Test
@@ -704,6 +713,143 @@ class FormSubmissionPipelineContextualActionsTest {
         assertSame(request, consumer.received.get().request());
         assertEquals(SECRET, consumer.received.get().sensitiveParameter("password"));
         assertFalse(legacy.received.get().containsKey("password"));
+    }
+
+    @Test
+    void aRefusalAnchorsItsMessagesOnTheFieldsTheVisitorSees() throws Exception {
+        // Verifies the field messages of a refusal: escaped as the response carries them, with their level, and only on
+        // a field of the form: a name the form does not declare is dropped with a warning, a field the logic hides is
+        // dropped quietly, a hidden input keeps its message as a field action's refusal does, and the text above the
+        // form stays.
+        FormActionException refusal = FormActionException.refusal(422, "CRM rejected the record", "Le CRM a refusé.",
+                List.of(VisitorFieldMessage.error("vat", "TVA <invalide>"),
+                        VisitorFieldMessage.warning("phone", "Format international"),
+                        VisitorFieldMessage.error("hiddenCompany", "Société inconnue"),
+                        VisitorFieldMessage.error("campaign", "Campagne inconnue"),
+                        VisitorFieldMessage.error("notAField", "Ignoré")));
+        Contextual refusing = new Contextual("t:crm", null, refusal);
+        FormSubmissionPipeline pipeline = pipeline(List.of(refusing), resolved("t:crm"), values());
+        FormFieldMetadataCollector.Result metadata = declared("vat", "phone", "hiddenCompany");
+        Map<String, FormDataParser.FieldInfo> infos = new LinkedHashMap<>(metadata.fieldInfos());
+        infos.put("campaign", fieldInfo("fmdb:inputHidden"));
+        set(pipeline, "fieldMetadata", new FormFieldMetadataCollector.Result(infos, Map.of(), Map.of(), Map.of(), Map.of(),
+                Set.of()));
+        ConditionalLogicEvaluator logic = mock(ConditionalLogicEvaluator.class);
+        when(logic.isHidden("hiddenCompany")).thenReturn(true);
+        set(pipeline, "logicEvaluator", logic);
+
+        PrintStream previous = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+        SubmissionException error;
+        try {
+            error = assertThrows(SubmissionException.class, () -> dispatch(pipeline));
+        } finally {
+            System.setErr(previous);
+        }
+
+        String log = captured.toString(StandardCharsets.UTF_8);
+        assertTrue(log.contains("Action 't:crm' refused with a message for field 'notAField', which the form does not "
+                + "declare"), log);
+        // a field the visitor does not see is normal: no warning
+        assertFalse(log.contains("field 'hiddenCompany'"), log);
+        assertFalse(log.contains("field 'vat'"), log);
+        assertEquals(ErrorCode.FMDB_018, error.errorCode);
+        assertEquals("Le CRM a refusé.", error.visitorMessage());
+        assertEquals(List.of("vat", "phone", "campaign"), error.messages().stream().map(FieldActionMessage::field).toList());
+        assertEquals("TVA &lt;invalide&gt;", error.messages().get(0).html());
+        assertEquals(FieldActionMessage.Level.ERROR, error.messages().get(0).level());
+        assertEquals(FieldActionMessage.Level.WARNING, error.messages().get(1).level());
+    }
+
+    @Test
+    void theRefusalOfAnActionHandedTheSecretKeepsWhatTheVisitorReads() throws Exception {
+        // Verifies the redacted path keeps the refusal's texts: the action wrote them under the duty it took when it
+        // opted in, as it wrote its message; only the causes lose their text.
+        FormActionException refusal = FormActionException.refusal(401, "Sign-in failed", "Mauvais e-mail ou mot de passe.",
+                List.of(VisitorFieldMessage.error("password", "Le mot de passe ne respecte pas la règle.")),
+                new IllegalStateException(SECRET));
+        Contextual consumer = new Contextual("t:signin", SensitiveFields.all(), FormActionResult.none(), refusal);
+        FormSubmissionPipeline pipeline = pipeline(List.of(consumer), resolved("t:signin"), signUpValues(), Set.of("password"));
+
+        SubmissionException error = assertThrows(SubmissionException.class, () -> dispatch(pipeline));
+
+        assertEquals(ErrorCode.FMDB_018, error.errorCode);
+        assertEquals(401, error.httpStatus());
+        assertEquals("Mauvais e-mail ou mot de passe.", error.visitorMessage());
+        assertEquals("password", error.messages().get(0).field());
+        assertInstanceOf(FormSubmissionPipeline.RedactedThrowable.class, error.getCause());
+        assertFalse(printed(error).contains(SECRET));
+    }
+
+    @Test
+    void theTextOfASubclassThatDeclaresItsOwnGetterReachesTheVisitor() throws Exception {
+        // Verifies the engine reads the text through the getter: a module that subclassed the exception before the
+        // refusal API existed, and returns its own text from getVisitorMessage(), is told to the visitor as is.
+        FormActionException legacy = new FormActionException("Sign-in failed", 401) {
+            @Override public String getVisitorMessage() { return "Wrong e-mail or password."; }
+        };
+        Contextual refusing = new Contextual("t:legacy", null, legacy);
+        FormSubmissionPipeline pipeline = pipeline(List.of(refusing), resolved("t:legacy"), values());
+
+        SubmissionException error = assertThrows(SubmissionException.class, () -> dispatch(pipeline));
+
+        assertEquals(ErrorCode.FMDB_018, error.errorCode);
+        assertEquals("Wrong e-mail or password.", error.visitorMessage());
+        assertTrue(error.messages().isEmpty());
+    }
+
+    @Test
+    void aSubclassWhoseGetterThrowsLeavesTheActionsFailureOpaque() throws Exception {
+        // Verifies a getter that throws does not replace the action's failure with an engine crash: the visitor gets
+        // FMDB-008 with the status the action chose, and the log still keeps the action's own exception.
+        FormActionException broken = new FormActionException("Sign-in failed", 401) {
+            @Override public String getVisitorMessage() { throw new IllegalStateException("bundle gone"); }
+        };
+        Contextual refusing = new Contextual("t:broken", null, broken);
+        FormSubmissionPipeline pipeline = pipeline(List.of(refusing), resolved("t:broken"), values());
+
+        SubmissionException error = assertThrows(SubmissionException.class, () -> dispatch(pipeline));
+
+        assertEquals(ErrorCode.FMDB_008, error.errorCode);
+        assertEquals(401, error.httpStatus());
+        assertNull(error.visitorMessage());
+        assertTrue(error.messages().isEmpty());
+        assertSame(broken, error.getCause());
+    }
+
+    @Test
+    void theReadOnlyModeWinsOverTheRefusalOfAnActionHandedTheSecret() throws Exception {
+        // Verifies the redacted path keeps the maintenance code: a refusal whose cause is the repository's read-only
+        // rejection answers FMDB-014 and 503 with no text for the visitor, and its causes still lose their text.
+        FormActionException refusal = FormActionException.refusal(422, "Sign-up failed", "Réessayez plus tard.",
+                List.of(), new ReadOnlyModeException(SECRET));
+        Contextual consumer = new Contextual("t:signup", SensitiveFields.all(), FormActionResult.none(), refusal);
+        FormSubmissionPipeline pipeline = pipeline(List.of(consumer), resolved("t:signup"), signUpValues(), Set.of("password"));
+
+        SubmissionException error = assertThrows(SubmissionException.class, () -> dispatch(pipeline));
+
+        assertEquals(ErrorCode.FMDB_014, error.errorCode);
+        assertEquals(503, error.httpStatus());
+        assertNull(error.visitorMessage());
+        assertTrue(error.messages().isEmpty());
+        assertInstanceOf(FormSubmissionPipeline.RedactedThrowable.class, error.getCause());
+        assertFalse(printed(error).contains(SECRET));
+    }
+
+    /** The metadata of a form that declares these public fields. */
+    private static FormFieldMetadataCollector.Result declared(String... names) {
+        Map<String, FormDataParser.FieldInfo> infos = new LinkedHashMap<>();
+        for (String name : names) {
+            infos.put(name, fieldInfo("fmdb:inputText"));
+        }
+        return new FormFieldMetadataCollector.Result(infos, Map.of(), Map.of(), Map.of(), Map.of(), Set.of());
+    }
+
+    /** A public field of this node type. */
+    private static FormDataParser.FieldInfo fieldInfo(String nodeType) {
+        return new FormDataParser.FieldInfo(nodeType, false, false, false, false, false, false, false, Set.of(), Set.of(),
+                null);
     }
 
     @Test

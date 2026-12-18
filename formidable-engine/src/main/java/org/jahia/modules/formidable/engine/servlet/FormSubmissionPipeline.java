@@ -14,6 +14,8 @@ import org.jahia.modules.formidable.engine.actions.field.FieldActionDispatcher;
 import org.jahia.modules.formidable.engine.actions.field.ResolvedFieldAction;
 import org.jahia.modules.formidable.engine.api.FormActionException;
 import org.jahia.modules.formidable.engine.api.SubmittedFile;
+import org.jahia.modules.formidable.engine.api.VisitorFieldMessage;
+import org.jahia.modules.formidable.engine.actions.common.FieldEscaper;
 import org.jahia.modules.formidable.engine.api.FmdbMixin;
 import org.jahia.modules.formidable.engine.api.FmdbNodeName;
 import org.jahia.modules.formidable.engine.config.captcha.CaptchaConfigService;
@@ -55,7 +57,8 @@ import static org.jahia.modules.formidable.engine.util.FormidableJcrConstants.WO
 /**
  * Executes the form submission pipeline in enforced order.
  * Each step either completes successfully or throws {@link SubmissionException},
- * which {@link FormSubmitServlet} translates into an opaque JSON error response.
+ * which {@link FormSubmitServlet} translates into a JSON error response: an error code, and the visitor's texts of
+ * a refusal ({@code FMDB-015}, {@code FMDB-017}, {@code FMDB-018}), never the internal reason.
  *
  * Pipeline order (zero bytes of the request stream are consumed before step 9):
  *
@@ -864,10 +867,63 @@ class FormSubmissionPipeline {
      * the maintenance code instead of a generic action failure.
      */
     private SubmissionException actionFailure(String nodeType, int executed, int total, Throwable cause) {
+        return actionFailure(nodeType, executed, total, cause, cause.getMessage(), cause);
+    }
+
+    /**
+     * The failure of an action: {@code FMDB-014} for the repository's read-only rejection, {@code FMDB-018} with what
+     * the visitor reads for a {@link FormActionException#refusal}, {@code FMDB-008} otherwise.
+     *
+     * @param reason the text the log gives after the action's progress
+     * @param logged the throwable the log keeps: the cause itself, or its redacted copy
+     */
+    private SubmissionException actionFailure(String nodeType, int executed, int total, Throwable cause, String reason,
+                                              Throwable logged) {
         ErrorCode code = isReadOnlyRejection(cause) ? ErrorCode.FMDB_014 : ErrorCode.FMDB_008;
-        return new SubmissionException(code,
-                actionFailed(nodeType, executed, total) + cause.getMessage(),
-                executed, total, cause, actionHttpStatus(code, cause));
+        if (code == ErrorCode.FMDB_008 && cause instanceof FormActionException refusal) {
+            String text = null;
+            try {
+                text = refusal.getVisitorMessage();
+            } catch (RuntimeException e) {
+                // a subclass may override getVisitorMessage(): its failure must not replace the action's own
+                log.warn("[FormSubmissionPipeline] Action '{}' refused, but its visitor message could not be read: "
+                        + "answering {}.", nodeType, ErrorCode.FMDB_008, e);
+            }
+            if (text != null && !text.isBlank()) {
+                return new SubmissionException(actionFailed(nodeType, executed, total) + reason, executed, total, logged,
+                        actionHttpStatus(ErrorCode.FMDB_018, cause), text,
+                        shownFieldMessages(refusal.getFieldMessages(), nodeType));
+            }
+        }
+        return new SubmissionException(code, actionFailed(nodeType, executed, total) + reason,
+                executed, total, logged, actionHttpStatus(code, cause));
+    }
+
+    /**
+     * The messages of a refusal that the visitor can read under their field, escaped as the response carries them. A
+     * message whose field the form does not declare is dropped with a warning, since the action named a field it cannot
+     * write under; one whose field the logic hides is dropped quietly, since the visitor cannot see that field. The
+     * refusal's text above the form still explains.
+     */
+    private List<FieldActionMessage> shownFieldMessages(List<VisitorFieldMessage> fieldMessages, String nodeType) {
+        List<FieldActionMessage> shown = new ArrayList<>();
+        for (VisitorFieldMessage message : fieldMessages) {
+            String field = message.field();
+            FormDataParser.FieldInfo info = fieldMetadata.fieldInfos().get(field);
+            if (info == null) {
+                log.warn("[FormSubmissionPipeline] Action '{}' refused with a message for field '{}', which the form does "
+                        + "not declare: dropped.", nodeType, field);
+            } else if (logicEvaluator != null && logicEvaluator.isHidden(field)) {
+                log.debug("[FormSubmissionPipeline] Action '{}' refused with a message for field '{}', which the visitor "
+                        + "does not see: dropped.", nodeType, field);
+            } else {
+                FieldActionMessage.Level level = message.level() == VisitorFieldMessage.Level.WARNING
+                        ? FieldActionMessage.Level.WARNING
+                        : FieldActionMessage.Level.ERROR;
+                shown.add(new FieldActionMessage(level, FieldEscaper.html(message.text()), field, null, nodeType));
+            }
+        }
+        return shown;
     }
 
     /** The start of an action failure's message: which action failed, and how many of the actions had completed. */
@@ -880,14 +936,12 @@ class FormSubmissionPipeline {
      * library may have quoted the secret in a message, so the failure keeps the stack of each throwable of the chain
      * and drops its text ({@link #redacted}). A {@link FormActionException} keeps its own message, which the action
      * wrote and answers for ({@link ContextualFormAction#sensitiveFieldsConsumed}); only its causes lose their text.
+     * The texts of a refusal stay too, under the same duty.
      */
     private SubmissionException redactedActionFailure(String nodeType, int executed, int total, Throwable cause) {
-        ErrorCode code = isReadOnlyRejection(cause) ? ErrorCode.FMDB_014 : ErrorCode.FMDB_008;
         boolean ownMessage = cause instanceof FormActionException;
         String reason = ownMessage ? cause.getMessage() : REDACTED.formatted(cause.getClass().getName());
-        return new SubmissionException(code,
-                actionFailed(nodeType, executed, total) + reason,
-                executed, total, redacted(cause, ownMessage), actionHttpStatus(code, cause));
+        return actionFailure(nodeType, executed, total, cause, reason, redacted(cause, ownMessage));
     }
 
     /**
@@ -921,7 +975,7 @@ class FormSubmissionPipeline {
      * the maintenance code's own 503 whatever the action threw.
      */
     private static int actionHttpStatus(ErrorCode code, Throwable cause) {
-        if (code != ErrorCode.FMDB_008 || !(cause instanceof FormActionException actionException)) {
+        if ((code != ErrorCode.FMDB_008 && code != ErrorCode.FMDB_018) || !(cause instanceof FormActionException actionException)) {
             return 0;
         }
 

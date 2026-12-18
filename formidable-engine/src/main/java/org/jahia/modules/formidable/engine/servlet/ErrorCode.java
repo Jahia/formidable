@@ -4,8 +4,9 @@ package org.jahia.modules.formidable.engine.servlet;
  * Error codes returned in JSON responses when a form submission fails.
  * See docs/administration/error-codes.md for the full glossary.
  *
- * Clients receive only the code (e.g. "FMDB-006"); detailed reasons are
- * written to server logs only, never exposed to the caller.
+ * Clients receive the code (e.g. "FMDB-006"), plus the visitor's texts of a refusal
+ * (FMDB-015, FMDB-017, FMDB-018); detailed reasons are written to server logs only,
+ * never exposed to the caller.
  */
 public enum ErrorCode {
 
@@ -26,6 +27,7 @@ public enum ErrorCode {
     FMDB_015(422),  // A field action refused the value of a field; the response names the field and carries the contributor's message
     FMDB_016(429),  // The field-action pre-check endpoint rate limit was hit for this client
     FMDB_017(422),  // One field carrying blocking field actions holds more distinct values than fieldActionMaxValuesPerField; the response names the field
+    FMDB_018(422),  // An action refused the submission with a text for the visitor (userMessage), and optionally messages naming fields; the action's own status overrides this default
     FMDB_500(500);  // Unexpected internal error
 
     /** HTTP status code associated with this error. */

@@ -206,6 +206,51 @@ throw FormActionException.serverError("MailService is unavailable.");
 throw new FormActionException("Forward target returned an error.", 502);
 ```
 
+These failures are opaque: the visitor reads the form's error message and `FMDB-008`, and the message you wrote goes
+to the server log only.
+
+### Tell the visitor why: `FormActionException.refusal`
+
+When the visitor can act on the reason (a wrong password, too many attempts, a value a provider rejects), throw a
+refusal. The visitor reads `FMDB-018: <your text>` in place of the form's error message, and the form stays on screen.
+Any action can throw one, plain or contextual.
+
+```java
+import org.jahia.utils.i18n.Messages;
+
+String text = Messages.get("resources.my-module", "signin.failed", locale, "Wrong e-mail or password.");
+throw FormActionException.refusal(401, "Sign-in failed: wrong credentials", text);
+```
+
+- The first message is the log's, never sent to the browser. It names the field or the reason, never a submitted
+  value. The visitor's text is plain, already translated, and the
+  engine escapes it. Read it from your module's bundle with core's `Messages.get(bundle, key, locale, default)`. A
+  contextual action takes the locale from `context.locale()`. A plain action reads it from the request, or writes a
+  locale-neutral text.
+- Keep the text generic. Anyone who can submit the form reads it. A sign-in says "wrong e-mail or password" and never
+  which of the two was wrong.
+- The status is yours, an error status (400-599): 422 is the usual choice, 429 for a rate limit, 401 for a failed
+  sign-in.
+
+A refusal may also point at fields, when one value is wrong and the visitor can fix it:
+
+```java
+throw FormActionException.refusal(422, "CRM rejected the field vatNumber", text("crm.checkFields"),
+        List.of(VisitorFieldMessage.error("vatNumber", text("crm.vatInvalid")),
+                VisitorFieldMessage.warning("phone", text("crm.phoneFormat"))));
+```
+
+- The text above the form is still required: it explains the refusal when the visitor scrolls past the fields.
+- An `error` marks the field invalid, and the visitor must change its value before the form submits again. Use it for
+  "this value is wrong", never for "try again later". A `warning` advises and blocks nothing.
+- The field is its node name, as the form submits it. The engine drops a message for a field the visitor does not see
+  (not in the form, or hidden by conditional logic), and keeps the text above the form.
+- Do not name a field when doing so gives a hint, such as a password field on a failed sign-in. When your contributors
+  should choose between the text alone and the fields, offer a property on your action node and pick the call from it.
+
+A refusal stops the actions after it and undoes none of the actions before it: a submission already saved stays saved.
+Put an action that may refuse first in the list, before an action that stores or sends the submission.
+
 > **Caveat — Jahia MailService:** `MailService.sendMessage()` queues the message through
 > an Apache Camel route. SMTP delivery failures on the asynchronous delivery path are
 > logged by Jahia/Camel and do not propagate back to the caller. A `try/catch` around
@@ -252,7 +297,8 @@ public class ThankYouFormAction implements ContextualFormAction {
     is an open redirect.
 - A **message** is plain text, already translated in `context.locale()`; the servlet escapes it. A message beside a
   redirect is never shown, because a redirect replaces the success message: return one or the other.
-- A **failure** is a `FormActionException`, as in step 6: the browser reads `FMDB-008`.
+- A **failure** is a `FormActionException`, as in step 6: the browser reads `FMDB-008`, or `FMDB-018` with your text
+  for a `refusal(...)`.
 
 ## Step 6c: Receive sensitive values
 

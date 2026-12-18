@@ -22,12 +22,25 @@ When a field action refuses a value (`FMDB-015`), the response carries what the 
   "messages": [ { "level": "error", "html": "We do not know this address", "field": "email" } ] }
 ```
 
-- `level` — `error` for a refusal that blocks; the pre-check endpoint also answers `warning` for an action set to warn only
-- `html` — the contributor's message, interpolated and escaped server-side, ready to render
+- `level` — `error` for a refusal that blocks; `warning` advises: the pre-check endpoint answers it for a field action set to warn only, and an `FMDB-018` refusal for a form action's warning
+- `html` — escaped server-side, ready to render: the contributor's message, interpolated, for a field action; the action's own text for a form action
 - `field` — the node name of the refused field, what the page anchors the message on
 - nothing else: the action node behind the message and its type stay in the server logs
 
 The same array is the `messages` of the pre-check endpoint's answer, next to its `verdict` (`accept`, `advice`, `reject`).
+
+When a form action refuses the submission and says why (`FMDB-018`), the response carries the action's text in `userMessage`, translated and escaped server-side, and the action's messages for fields, if it named any, in the same `messages` array:
+
+```json
+{ "success": false, "errorCode": "FMDB-018",
+  "userMessage": "The CRM refused some details. Check the fields marked below.",
+  "messages": [ { "level": "error", "html": "This VAT number is not valid.", "field": "vat" },
+                { "level": "warning", "html": "Use the international format.", "field": "phone" } ],
+  "actionsCompleted": 1, "actionsTotal": 3 }
+```
+
+- `userMessage` — always present on `FMDB-018`
+- `messages` — only when the action named fields, and only the fields the visitor sees: never a field the form does not declare or a field that conditional logic hides; `warning` advises and blocks nothing
 
 Detailed reasons are written to server logs only and are never exposed to the caller.
 
@@ -51,6 +64,7 @@ Detailed reasons are written to server logs only and are never exposed to the ca
 | `FMDB-015` | 422 | A field action refused a value — the check of one field run server-side at submission (pipeline step 11b). The body carries a `messages` array naming the field (see below), which the form island anchors under that field, focused, with no global error message — the refusal reads as a validation failure |
 | `FMDB-016` | 429 | The field-action pre-check endpoint (`/modules/formidable-engine/field-action`) refused the call: this client address exceeded `fieldActionRateLimitPerMinute` |
 | `FMDB-017` | 422 | One field carrying blocking field actions holds more answers to judge than `fieldActionMaxValuesPerField` — repeats of one answer count once. Each answer may cost a provider call, so the submission is refused before any action runs. The body carries a `messages` array naming the field, as `FMDB-015` does; the form island anchors it under the field and keeps the form's global error message with the code |
+| `FMDB-018` | the status the action chose, 422 when it chose none in 400-599 | A form action refused the submission and said why: a failed sign-in, a rate limit, a record a provider rejected. The body carries `userMessage` and, when the action named fields, `messages` (see above). The form island shows `FMDB-018: <text>` in place of the form's error message, anchors the field messages, and keeps the form on screen for the next attempt |
 | `FMDB-014` | 503 | Platform is in read-only maintenance mode and the form has at least one action presumed to write to the repository (its node type does not carry `fmdbmix:readOnlyCompatibleAction`). Also returned when an action execution hits the repository's own read-only rejection. The client shows a maintenance message instead of a technical error |
 | `FMDB-500` | 500 | Unexpected internal, configuration, or provider/infrastructure verification error — check server logs (for example, invalid server-side validation metadata such as a malformed regex constraint, or a technical CAPTCHA verification failure) |
 
