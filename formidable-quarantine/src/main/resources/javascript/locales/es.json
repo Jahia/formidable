@@ -55,7 +55,9 @@
 			"NO_FILE": "Ningún archivo",
 			"INTEGRITY_FAILED": "Integridad fallida",
 			"ACTION_FAILED": "Acción fallida",
-			"FORM_GONE": "Formulario eliminado"
+			"FORM_GONE": "Formulario eliminado",
+			"QUALIFIER_MISSING": "Control no instalado",
+			"SCAN_STATUS_TAKEN": "Nombre del estado de análisis usado por un campo"
 		},
 		"filter": {
 			"state": "Filtrar por estado",
