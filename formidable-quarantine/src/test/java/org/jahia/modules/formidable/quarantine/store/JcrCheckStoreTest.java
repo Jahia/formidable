@@ -8,6 +8,7 @@ import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.content.JCRValueWrapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 import javax.jcr.Binary;
 import javax.jcr.RepositoryException;
@@ -29,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -508,5 +510,19 @@ class JcrCheckStoreTest {
             }
         });
         return binary;
+    }
+
+    @Test
+    void aWriteChecksOutTheHeldSubmissionBeforeItWrites() throws Exception {
+        JCRNodeWrapper after = mock(JCRNodeWrapper.class);
+        when(checks.addNode(CheckStore.DECISION_NODE, JcrCheckStore.DECISION_TYPE)).thenReturn(after);
+
+        store.writeDecision(HELD_PATH, new DecisionRecord(DecisionRecord.INTEGRITY_FAILED, "item0", null, SHA256, null,
+                AT));
+
+        InOrder order = inOrder(session, checks);
+        order.verify(session).checkout(held);
+        order.verify(checks).addNode(CheckStore.DECISION_NODE, JcrCheckStore.DECISION_TYPE);
+        order.verify(session).save();
     }
 }

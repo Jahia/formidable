@@ -11,6 +11,7 @@ import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.content.JCRValueWrapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.invocation.Invocation;
 
 import javax.jcr.Binary;
@@ -45,6 +46,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
@@ -905,5 +907,31 @@ class JcrQuarantineStoreTest {
         assertTrue(store.valuesOnly(marked));
         assertFalse(store.valuesOnly(plain));
         assertThrows(QuarantineStoreException.class, () -> store.valuesOnly(missing));
+    }
+
+    // --- the checked-out state: no node of the tree is versionable ---
+
+    @Test
+    void aHoldChecksOutTheRootBeforeItWritesUnderIt() throws Exception {
+        store.hold(submission(List.of(file())));
+
+        JCRNodeWrapper root = created.get("/sites/" + SITE + "/formidable-quarantine");
+        InOrder order = inOrder(session, root);
+        order.verify(session).checkout(root);
+        order.verify(root).addNode(FORM_ID, QuarantineTree.FORM_TYPE);
+        order.verify(session).save();
+    }
+
+    @Test
+    void aChangeChecksOutTheHeldSubmissionBeforeItWrites() throws Exception {
+        String path = "/sites/" + SITE + "/formidable-quarantine/" + FORM_ID + "/2026/11/19/held-1";
+        JCRNodeWrapper held = heldAt(path);
+
+        store.purge(path);
+
+        InOrder order = inOrder(session, held);
+        order.verify(session).checkout(held);
+        order.verify(held).remove();
+        order.verify(session).save();
     }
 }

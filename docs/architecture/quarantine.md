@@ -724,3 +724,34 @@ sequenceDiagram
   the module.
 - The node types of the module use the prefixes `fmdbq` and `fmdbqmix`. The test module keeps `fmdbquar` for its
   stub checks ([CND module ownership](cnd-module-ownership.md)).
+
+### The tree has no version history
+
+The store writes the quarantine tree straight into live, and nothing publishes it. So no type of the tree is
+versionable. Each type takes `jmix:unversionedBasemetadata`, as the users, the groups and the categories of Jahia
+do, in place of `jnt:content`, whose `jmix:basemetadata` adds `mix:versionable`. Each new versionable node costs one
+version history and its root version, each written by a save of its own. Before this change, a completed submission
+had 7 of them, and the time of the writes grew with the version storage. The types keep `mix:referenceable` and
+`mix:created` (`jcr:created`). The containers `checks` and `audit` accept any node type (`+ * (nt:base)`). The
+change deploys over the definitions of the first release: the definitions checker of Jahia counts the swap of
+supertypes as a trivial change, because `jnt:content` declares no property of its own. A list of supertypes that
+names `nt:base` would be a major change, and the deploy would be cancelled.
+
+A node of the tree has no checked-out state of its own. Jackrabbit reads that state on the nearest ancestor that
+carries one, and refuses a write under a checked-in ancestor. On Jahia 8.2.4, the site node in live is not
+versionable, so a new tree has no such ancestor. The checkout is a guard for a tree whose ancestor is versionable:
+each write of the store (a hold, a change of a held submission, a record of the run, the lock of the run, a purge)
+first checks out that ancestor (`QuarantineTree.checkOut`, Jahia's `JCRSessionWrapper.checkout`, which returns at
+once when nothing is checked in).
+
+The nodes written before this change stay as they are:
+
+- Each one keeps `jcr:versionHistory`, `jcr:baseVersion`, `jcr:predecessors` and `jcr:isCheckedOut`, which no
+  longer have a definition. The JCR layer of Jahia skips them when it lists the properties. The repository keeps
+  reading `jcr:isCheckedOut` (`true`, as no node of the tree was ever checked in). A save checks only the mandatory
+  items of the new type, and a removal ignores them. The module never reads these properties.
+- Their version histories stay in `jcr:system/jcr:versionStorage`. Jackrabbit keeps a history when its node is
+  removed, so each node that the module removed, such as a decision that was replaced, values and files after a
+  release, or a purged submission, left an orphan history. Only the orphan purge of the version storage of Jahia
+  removes them (`NodeVersionHistoryHelper.checkOrphaned` with deletion on). It walks the whole version storage: an
+  operator plans it with the customer, after the purge of the old submissions.

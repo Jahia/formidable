@@ -357,7 +357,9 @@ public class JcrCheckStore implements CheckStore {
 
     private void change(String path, String what, Change change) throws QuarantineStoreException {
         inSession(what + " of the held submission at " + path, session -> {
-            change.apply(held(session, path));
+            JCRNodeWrapper held = held(session, path);
+            QuarantineTree.checkOut(session, held);
+            change.apply(held);
             session.save();
             return null;
         });

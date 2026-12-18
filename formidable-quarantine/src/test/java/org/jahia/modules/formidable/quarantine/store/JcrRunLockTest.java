@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import javax.jcr.InvalidItemStateException;
 import javax.jcr.PathNotFoundException;
@@ -29,8 +30,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -291,4 +294,28 @@ class JcrRunLockTest {
         verify(session, times(2)).save();
     }
 
+    @Test
+    void aTakeChecksOutTheRootBeforeItWritesTheLock() throws Exception {
+        takeFresh();
+
+        InOrder order = inOrder(session, root);
+        order.verify(session).checkout(root);
+        order.verify(root).addNode(JcrRunLock.LOCK_NAME, JcrRunLock.LOCK_TYPE);
+        order.verify(session).save();
+    }
+
+    @Test
+    void aReleaseChecksOutTheLockBeforeItWrites() throws Exception {
+        when(root.hasNode(JcrRunLock.LOCK_NAME)).thenReturn(false);
+        RunLock.Lease lease = lock.take(SITE, LEASE).orElseThrow();
+        ArgumentCaptor<String> owner = ArgumentCaptor.forClass(String.class);
+        verify(lockNode).setProperty(eq(JcrRunLock.OWNER), owner.capture());
+        existingLease(owner.getValue(), NOW.plus(LEASE));
+
+        lease.release();
+
+        InOrder order = inOrder(session, lockNode);
+        order.verify(session).checkout(lockNode);
+        order.verify(lockNode).setProperty(eq(JcrRunLock.UNTIL), argThat((Calendar at) -> at.toInstant().equals(NOW)));
+    }
 }
