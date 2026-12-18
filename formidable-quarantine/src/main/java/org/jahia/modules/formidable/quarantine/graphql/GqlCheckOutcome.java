@@ -68,6 +68,13 @@ public class GqlCheckOutcome {
     }
 
     @GraphQLField
+    @GraphQLDescription("The short text the check gave with its verdict, at most 500 characters; plain text, never "
+            + "markup; null when it gave none")
+    public String getDetail() {
+        return outcome == null ? null : outcome.detail();
+    }
+
+    @GraphQLField
     @GraphQLDescription("For FAILED: true when a later attempt may succeed")
     public boolean isRetryable() {
         return outcome != null && outcome.retryable();

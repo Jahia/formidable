@@ -90,7 +90,13 @@ A check module provides both, and nothing else:
   submission, to say why a check has no outcome. The file it passes has its bytes closed, as in the run, and its
   bytes may be gone. A failure of `appliesTo` there changes nothing but the status that the detail shows.
 - A check gives one of three answers:
-  - a verdict, `PASS`, `FAIL` or `INCONCLUSIVE`;
+  - a verdict, `PASS`, `FAIL` or `INCONCLUSIVE`, with a reason code and an optional short text, its `detail`. From
+    version 1.1.0 of the check API, the run stores the detail with the last outcome of the check, and the manager
+    screen shows it as plain text to every manager of the site. The store keeps at most 500 characters
+    (`OutcomeRecord.detailOf`), with each run of white space, control or bidi characters made one space, and keeps
+    no blank detail. The detail stays after the release, until the retention purges the held submission. So a check
+    puts its own result only in it, such as the name of a malware family, and never a submitted value, a file name
+    or a part of the file;
   - a ticket that the run polls later;
   - a failure, retryable or not, when the check could not answer. Its setting `onUnavailable` then decides.
 - The run calls `submit` and `poll` on a thread of a small pool, and waits for each call up to `checkTimeoutSeconds`,
@@ -442,8 +448,8 @@ named `formidableQuarantine(siteKey)`:
   identifier of another site names nothing.
 - A held submission answers its state, the names of its fields, its files, its decision, its audit and
   `allowedOperations`. Each file answers each check of the list of the live form, in its order, then the outcome of
-  each check that the list no longer holds. A check with an outcome has the `status` `RECORDED` and its verdict; a
-  check with none has a null `verdict` and `sha256`, and a `status` that says why: `NOT_APPLICABLE`, `AFTER_STOP`,
+  each check that the list no longer holds. A check with an outcome has the `status` `RECORDED`, its verdict and the
+  `detail` that the check gave with it, if any; a check with none has a null `verdict` and `sha256`, and a `status` that says why: `NOT_APPLICABLE`, `AFTER_STOP`,
   `NOT_RUN`, `WAITING`, `NO_QUALIFIER` or `UNKNOWN`. A check after one that has not passed the file is `AFTER_STOP`;
   a check is `WAITING` while the submission is `held` or `checking`, and `NOT_RUN` once it left them. `allowedOperations` applies the rules of the operations: the state
   machine, then the decision for a release or a resume in `needsReview`.
