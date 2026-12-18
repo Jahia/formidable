@@ -1,6 +1,7 @@
 package org.jahia.modules.formidable.quarantine.ops;
 
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
+import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.QuarantineSites;
@@ -18,8 +19,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.OptionalLong;
+import java.util.Set;
 
 /**
  * The retention of the quarantine tree of a site, an OSGi service: it purges each held submission in a final state,
@@ -43,6 +46,10 @@ public class QuarantineRetention {
     static final int DEFAULT_RETENTION_DAYS = 30;
     /** The scheduled purge runs once a day. */
     static final long DEFAULT_PERIOD_SECONDS = 86_400;
+    /** How far the clock of the server that took a submission in may run ahead of the server that finished it. */
+    static final Duration CLOCK_MARGIN = Duration.ofDays(1);
+    /** The most finished submissions that a purge reads at once. */
+    static final int PAGE_SIZE = 500;
 
     /** Whose limit a pass applied. */
     public enum Limit {
@@ -60,18 +67,26 @@ public class QuarantineRetention {
     public record LimitOfSite(int days, Limit limit) {
     }
 
-    /** What a pass purged, and what it could not purge, under which limit. */
-    public record Report(int retentionDays, Limit limit, List<String> purged, List<String> failed) {
+    /**
+     * What a pass purged, and what it could not purge, under which limit; and the forms whose finished submissions
+     * could not be read, which the pass skipped.
+     */
+    public record Report(int retentionDays, Limit limit, List<String> purged, List<String> failed,
+                         List<String> unreadForms) {
         public Report {
             purged = List.copyOf(purged);
             failed = List.copyOf(failed);
+            unreadForms = List.copyOf(unreadForms);
         }
     }
 
     private final Clock clock;
     private volatile int retentionDays = DEFAULT_RETENTION_DAYS;
+    /** {@link #PAGE_SIZE}; a unit test lowers it. */
+    int pageSize = PAGE_SIZE;
     private QuarantineStore store;
     private CheckStore checkStore;
+    private HeldQueries queries;
     private QuarantineSites sites;
 
     public QuarantineRetention() {
@@ -90,6 +105,12 @@ public class QuarantineRetention {
     @Reference
     public void setCheckStore(CheckStore checkStore) {
         this.checkStore = checkStore;
+    }
+
+    /** The query of the finished submissions, so that a purge reads no submission that it cannot purge. */
+    @Reference
+    public void setQueries(HeldQueries queries) {
+        this.queries = queries;
     }
 
     @Reference
@@ -144,29 +165,54 @@ public class QuarantineRetention {
 
     /**
      * Purges the completed and rejected held submissions of the site whose last change is older than the limit. A
-     * submission that cannot be purged is reported, and the pass goes on.
+     * submission that cannot be purged is reported, and the pass goes on; so is a form whose finished submissions
+     * cannot be read.
      *
      * @param olderThanDays the limit for this pass, in place of {@code retentionDays}; {@code null} keeps the limit of
      *                      the site ({@link #retentionDaysOf})
      */
     public synchronized Report purge(String siteKey, Integer olderThanDays) throws QuarantineStoreException {
+        long started = System.nanoTime();
         LimitOfSite applied = olderThanDays != null ? new LimitOfSite(olderThanDays, Limit.CALL) : limitOf(siteKey);
         int days = applied.days();
         Instant limit = clock.instant().minus(Duration.ofDays(days));
         List<String> purged = new ArrayList<>();
         List<String> failed = new ArrayList<>();
+        List<String> unreadForms = new ArrayList<>();
         for (String form : checkStore.forms(siteKey)) {
-            for (HeldRecord held : store.list(siteKey, form)) {
-                if (isExpired(held, limit)) {
-                    purgeOne(held.path(), purged, failed);
-                }
+            try {
+                purgeForm(siteKey, form, limit, purged, failed);
+            } catch (QuarantineStoreException e) {
+                log.warn("Could not read the finished held submissions of form {} of site {}: {}", form, siteKey,
+                        e.getMessage());
+                unreadForms.add(form);
             }
         }
         if (log.isInfoEnabled()) {
-            log.info("Retention of the quarantine of site {}: {} finished held submissions purged, older than {} days",
-                    siteKey, purged.size(), days);
+            log.info("Retention of the quarantine of site {}: {} finished held submissions purged, older than {} days,"
+                    + " in {} ms", siteKey, purged.size(), days, Duration.ofNanos(System.nanoTime() - started).toMillis());
         }
-        return new Report(days, applied.limit(), purged, failed);
+        return new Report(days, applied.limit(), purged, failed, unreadForms);
+    }
+
+    /**
+     * Purges the expired submissions of one form, page by page. A submission left in place, not expired or not
+     * purged, moves the offset of the next page; a purged one leaves the result of the query.
+     */
+    private void purgeForm(String siteKey, String form, Instant limit, List<String> purged, List<String> failed)
+            throws QuarantineStoreException {
+        Set<String> seen = new HashSet<>();
+        int kept = 0;
+        List<HeldRecord> page;
+        do {
+            page = queries.finished(siteKey, form, limit.plus(CLOCK_MARGIN), kept, pageSize);
+            for (HeldRecord held : page) {
+                boolean gone = seen.add(held.path()) && isExpired(held, limit) && purgeOne(held.path(), purged, failed);
+                if (!gone) {
+                    kept++;
+                }
+            }
+        } while (page.size() == pageSize);
     }
 
     /** A final state, {@code completed} or {@code rejected}, whose last change is older than the limit. */
@@ -176,13 +222,16 @@ public class QuarantineRetention {
                 && held.changedAt().isBefore(limit);
     }
 
-    private void purgeOne(String path, List<String> purged, List<String> failed) {
+    /** @return whether the submission was purged */
+    private boolean purgeOne(String path, List<String> purged, List<String> failed) {
         try {
             store.purge(path);
             purged.add(path);
+            return true;
         } catch (QuarantineStoreException e) {
             log.warn("Could not purge the held submission at {}: {}", path, e.getMessage());
             failed.add(path);
+            return false;
         }
     }
 }

@@ -79,7 +79,8 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     public static final class Held {
         public final String path;
         public final String formId;
-        public final Instant createdAt;
+        /** The time of intake; a test of the retention moves it back with the last change. */
+        public Instant createdAt;
         public String state = HeldStates.HELD;
         public Instant changedAt;
         public int attempts;
@@ -443,6 +444,28 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     public long count(String siteKey, String formId, Set<String> states) {
         return matching(siteKey, formId, states).size();
     }
+
+    /**
+     * The finished submissions as the query of {@code JcrHeldQueries} selects them, whose own test covers the
+     * statement: of the form, in state {@code completed} or {@code rejected}, taken in before {@code createdBefore},
+     * oldest first, a page of them. A form of {@link #finishedRefused} fails as the repository would.
+     */
+    @Override
+    public List<HeldRecord> finished(String siteKey, String formId, Instant createdBefore, int offset, int limit)
+            throws QuarantineStoreException {
+        finishedPages.add(List.of(offset, limit));
+        if (finishedRefused.contains(formId)) {
+            throw new QuarantineStoreException("the index cannot be read");
+        }
+        return matching(siteKey, formId, Set.of(HeldStates.COMPLETED, HeldStates.REJECTED)).stream()
+                .filter(one -> one.createdAt().isBefore(createdBefore))
+                .sorted(Comparator.comparing(HeldRecord::createdAt)).skip(offset).limit(limit).toList();
+    }
+
+    /** The offset and the limit of each call of {@link #finished}. */
+    public final List<List<Integer>> finishedPages = new ArrayList<>();
+    /** The forms whose finished submissions cannot be read. */
+    public final Set<String> finishedRefused = new LinkedHashSet<>();
 
     /** The number of calls of {@link #due}: one per pass. */
     public int dueCalls;

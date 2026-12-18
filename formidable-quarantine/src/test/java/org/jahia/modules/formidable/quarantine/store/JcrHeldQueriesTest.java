@@ -67,11 +67,12 @@ class JcrHeldQueriesTest {
         }
 
         @Override
-        public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int limit)
-                throws RepositoryException {
+        public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int offset,
+                                        int limit) throws RepositoryException {
             statements.add(statement);
             values.add(new LinkedHashMap<>(bound));
             times.add(now);
+            pages.add(new int[]{offset, limit});
             limits.add(limit);
             return found;
         }
@@ -207,6 +208,58 @@ class JcrHeldQueriesTest {
         assertEquals(Map.of("state0", "held"), runner.values.get(0));
     }
 
+    private static final Instant LIMIT = Instant.parse("2026-10-20T12:00:00Z");
+    private static final String FINISHED = "SELECT * FROM [" + QuarantineTree.HELD_TYPE + "] AS held"
+            + " WHERE ISDESCENDANTNODE(held, '/sites/siteA/formidable-quarantine')"
+            + " AND held.[" + QuarantineTree.FORM_ID + "] = $form"
+            + " AND (held.[" + QuarantineTree.STATE + "] = $state0 OR held.[" + QuarantineTree.STATE + "] = $state1)"
+            + " AND held.[" + QuarantineTree.CREATED_AT + "] < $now"
+            + " ORDER BY held.[" + QuarantineTree.CREATED_AT + "] ASC";
+
+    @Test
+    void theFinishedQueryBindsTheFormTheTwoFinalStatesTheTimeOfIntakeAndThePage() throws Exception {
+        RecordingRunner runner = new RecordingRunner();
+
+        new JcrHeldQueries(runner).finished("siteA", FORM, LIMIT, 1000, 500);
+
+        assertEquals(List.of(FINISHED), runner.statements);
+        assertEquals(List.of(Map.of("form", FORM, "state0", HeldStates.COMPLETED, "state1", HeldStates.REJECTED)),
+                runner.values);
+        assertEquals(List.of(LIMIT), runner.times);
+        assertEquals(List.of(List.of(1000, 500)), runner.pages.stream().map(page -> List.of(page[0], page[1])).toList());
+    }
+
+    @Test
+    void aFinishedQueryThatTheRepositoryRefusesIsAnErrorOfTheStoreWithItsCause() {
+        RepositoryException refused = new RepositoryException("the index cannot be read");
+        JcrHeldQueries queries = new JcrHeldQueries(new RecordingRunner() {
+            @Override
+            public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int offset,
+                                            int limit) throws RepositoryException {
+                throw refused;
+            }
+        });
+
+        QuarantineStoreException error = assertThrows(QuarantineStoreException.class,
+                () -> queries.finished("siteA", FORM, LIMIT, 0, 500));
+        assertSame(refused, error.getCause());
+    }
+
+    /** Jahia accepts a site key of any length, and the characters that its configuration adds. */
+    @Test
+    void theFinishedQueryOfASiteKeyThatJahiaAcceptsNamesItsRootWithTheQuotesDoubled() throws Exception {
+        Map<String, String> roots = Map.of("a".repeat(70), "a".repeat(70), "site.a", "site.a", "o'site", "o''site",
+                "a') OR (1=1", "a'') OR (1=1");
+        for (Map.Entry<String, String> key : roots.entrySet()) {
+            RecordingRunner runner = new RecordingRunner();
+
+            new JcrHeldQueries(runner).finished(key.getKey(), FORM, LIMIT, 0, 500);
+
+            assertEquals(List.of(FINISHED.replace("/sites/siteA/", "/sites/" + key.getValue() + "/")),
+                    runner.statements, key.getKey());
+        }
+    }
+
     private static final Instant NOW = Instant.parse("2026-11-19T12:00:00Z");
     private static final String OTHER_FORM = "6a1f0c3e-0000-4000-8000-000000000002";
     private static final String SELECT = "SELECT * FROM [" + QuarantineTree.HELD_TYPE + "] AS held"
@@ -231,9 +284,9 @@ class JcrHeldQueriesTest {
         final List<HeldRecord> stored = new ArrayList<>();
 
         @Override
-        public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int limit)
-                throws RepositoryException {
-            super.records(statement, bound, now, limit);
+        public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int offset,
+                                            int limit) throws RepositoryException {
+            super.records(statement, bound, now, offset, limit);
             boolean byNextAttempt = statement.endsWith(BY_NEXT_ATTEMPT);
             assertTrue(statement.startsWith(SELECT) && (byNextAttempt || statement.endsWith(OLDEST_FIRST)), statement);
             String clauses = statement.substring(SELECT.length(),
@@ -357,8 +410,8 @@ class JcrHeldQueriesTest {
         RepositoryException refused = new RepositoryException("the index cannot be read");
         JcrHeldQueries queries = new JcrHeldQueries(new RecordingRunner() {
             @Override
-            public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int limit)
-                    throws RepositoryException {
+            public List<HeldRecord> records(String statement, Map<String, String> bound, Instant now, int offset,
+                                            int limit) throws RepositoryException {
                 throw refused;
             }
         });

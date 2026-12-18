@@ -378,6 +378,22 @@ tree does not grow without bound.
   `periodSeconds`, once a day by default. A period of 0 turns the scheduled purge off. The first call comes after
   one period, and never later than one hour after the module starts.
 - Each call purges each site that has a quarantine tree, with the limit of the site.
+- A purge reads only the submissions it may delete, form by form. The time of the last change is not in the search
+  index, so a query selects the `completed` and `rejected` submissions taken in before the limit plus one day. The
+  purge then deletes those whose last change is older than the limit. A submission changes only after its intake,
+  so its last change is not earlier than its intake, unless the server that changed it has a clock behind the
+  server that took it in. The extra day covers that gap. A larger gap only delays the purge of that submission, by
+  the gap less one day: the limit moves forward each day, and the time of intake does not. So a purge does not read
+  the submissions taken in within the limit, which are most of the tree.
+- The purge reads the submissions of a form in pages of 500, oldest first, so a backlog of expired submissions
+  holds one page in memory at a time. A purged submission leaves the result of the query. A submission that the
+  purge leaves in place, because it changed since the limit or could not be purged, moves the start of the next
+  page. A submission that another server deletes during the purge moves the result back by one, so the purge may
+  pass over one submission until the next purge.
+- The query names the tree of the site in a string literal of JCR-SQL2, where a quote of the site key is doubled,
+  so it reads the tree of any site, whatever the length and the characters of its key.
+- A form whose submissions the query cannot read is logged and named in the report that `QuarantineRetention.purge`
+  returns, and the purge goes on with the other forms. The mutation `purge` of the GraphQL API does not show it.
 - The limit of the platform is `retentionDays`, 30 days by default. A site can lower it with `retentionDays` of its
   site settings, the mixin `fmdbqmix:quarantineSite`. A value of a site above the limit of the platform is
   ignored, and so is a negative value. A site whose settings cannot be read keeps the limit of the platform, and

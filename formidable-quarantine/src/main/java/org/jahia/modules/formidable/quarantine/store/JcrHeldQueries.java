@@ -29,20 +29,26 @@ import java.util.TreeSet;
 /**
  * The {@link HeldQueries} of the module: JCR-SQL2 queries on {@code fmdbq:heldSubmission} below the quarantine root
  * of the site, in live, with a system session. Every value that the caller gives, the form, the states and the time,
- * enters the query as a bound variable. The path of the root is the one literal: it is built from a site key of letters,
- * digits, dashes and underscores, and refused otherwise. The root of the site scopes the query: the site key that a
+ * enters the query as a bound variable. The path of the root is the one literal, with each quote of the site key
+ * doubled; a key that cannot name a node is refused. The root of the site scopes the query: the site key that a
  * held submission records is not indexed, so no constraint of the query reads it. A record of the page that names
  * another site, which only a damaged tree holds, is left out of the page after the read, as an opening by identifier
  * leaves it out; the counts and the total still count it, and a log line names its path. The due submissions of a
- * pass are not filtered by the site they name: a pass reads and moves a held submission by its path.
+ * pass and the finished submissions that the retention reads are not filtered by the site they name: a pass moves a
+ * held submission by its path, and the retention purges it by its path.
  */
 @Component(service = HeldQueries.class, immediate = true)
 public class JcrHeldQueries implements HeldQueries {
 
     static final String FORM_VARIABLE = "form";
     static final String STATE_VARIABLE = "state";
+    /** The time that a statement compares a date to. */
     static final String NOW_VARIABLE = "now";
     private static final String AND_HELD = " AND held.[";
+    /** The final states that the retention purges, in the order of their variables. */
+    private static final List<String> FINAL = List.of(HeldStates.COMPLETED, HeldStates.REJECTED);
+    /** Taken in before the time bound to {@link #NOW_VARIABLE}. */
+    static final String CREATED_BEFORE = AND_HELD + QuarantineTree.CREATED_AT + "] < $" + NOW_VARIABLE;
     /** The states of a submission that a pass of the run takes. */
     private static final List<String> TAKEN = List.of(HeldStates.CHECKING, HeldStates.HELD);
     /** A next attempt that has come. */
@@ -70,10 +76,10 @@ public class JcrHeldQueries implements HeldQueries {
         List<String> formIds(String statement) throws RepositoryException;
 
         /**
-         * The first records that the statement selects, {@code limit} at most, with {@code now} bound as a date when
-         * it is not null.
+         * A page of the records that the statement selects, {@code limit} at most from {@code offset}, with
+         * {@code now} bound as a date when it is not null.
          */
-        List<HeldRecord> records(String statement, Map<String, String> values, Instant now, int limit)
+        List<HeldRecord> records(String statement, Map<String, String> values, Instant now, int offset, int limit)
                 throws RepositoryException;
     }
 
@@ -127,6 +133,17 @@ public class JcrHeldQueries implements HeldQueries {
         }
     }
 
+    @Override
+    public List<HeldRecord> finished(String siteKey, String formId, Instant createdBefore, int offset, int limit)
+            throws QuarantineStoreException {
+        try {
+            return runner.records(statement(siteKey, true, FINAL.size(), false, CREATED_BEFORE), values(formId, FINAL),
+                    createdBefore, offset, limit);
+        } catch (RepositoryException e) {
+            throw new QuarantineStoreException("Could not query the finished held submissions of site " + siteKey, e);
+        }
+    }
+
     /**
      * The three queries of the due submissions. The first selects a submission whose next attempt has come, or that
      * has a next attempt at all when the schedule is ignored, in the order of the next attempt. Then one query for
@@ -162,7 +179,7 @@ public class JcrHeldQueries implements HeldQueries {
         try {
             for (DueQuery query : dueQueries(siteKey, formId, ignoreSchedule)) {
                 for (HeldRecord held : runner.records(query.statement(), query.values(),
-                        query.bindsNow() ? now : null, limit)) {
+                        query.bindsNow() ? now : null, 0, limit)) {
                     due.putIfAbsent(held.path(), held);
                 }
             }
@@ -326,13 +343,14 @@ public class JcrHeldQueries implements HeldQueries {
         }
 
         @Override
-        public List<HeldRecord> records(String statement, Map<String, String> values, Instant now, int limit)
-                throws RepositoryException {
+        public List<HeldRecord> records(String statement, Map<String, String> values, Instant now, int offset,
+                                        int limit) throws RepositoryException {
             return inLiveSystemSession(session -> {
                 Query query = query(session, statement, values);
                 if (now != null) {
                     query.bindValue(NOW_VARIABLE, session.getValueFactory().createValue(utc(now)));
                 }
+                query.setOffset(offset);
                 query.setLimit(limit);
                 List<HeldRecord> records = new ArrayList<>();
                 NodeIterator nodes = query.execute().getNodes();
