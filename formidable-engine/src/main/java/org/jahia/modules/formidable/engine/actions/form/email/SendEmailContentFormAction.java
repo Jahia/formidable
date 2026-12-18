@@ -26,11 +26,13 @@ import javax.jcr.RepositoryException;
 import javax.mail.util.ByteArrayDataSource;
 import javax.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
@@ -43,7 +45,8 @@ import java.util.stream.Collectors;
  *   - {@code attachFiles}         – whether validated uploaded files should be attached
  *   - {@code maxAttachmentSizeMb} – per-attachment size cap for this email action, never above the server file limit
  *
- * A file over the cap is left out: a WARN line names its field, and the body names the file.
+ * A file over the cap is left out: a WARN line names its field, and the body names the file. Two files whose attachment
+ * names match keep both: the second gets a numbered name.
  *
  * The email subject is derived from the submitted form title.
  */
@@ -251,7 +254,7 @@ public class SendEmailContentFormAction implements FormAction {
     ) {
         long configuredBytes = readMaxAttachmentSizeBytes(actionNode);
         long effectiveMaxBytes = Math.min(configuredBytes, configService.getUploadMaxFileSizeBytes());
-        Map<String, DataHandler> attachments = new LinkedHashMap<>();
+        List<SubmittedFile> kept = new ArrayList<>();
         List<String> leftOut = new ArrayList<>();
 
         for (SubmittedFile file : files) {
@@ -263,19 +266,56 @@ public class SendEmailContentFormAction implements FormAction {
                             file.fieldName(), actionNode.getPath(), file.size(), effectiveMaxBytes);
                 }
                 leftOut.add(file.originalName());
-                continue;
+            } else {
+                kept.add(file);
             }
+        }
+
+        List<String> names = uniqueNames(kept.stream()
+                .map(file -> ContentDispositionUtils.toRfc6266FilenameFallback(file.originalName()))
+                .toList());
+        Map<String, DataHandler> attachments = new LinkedHashMap<>();
+        for (int i = 0; i < kept.size(); i++) {
+            SubmittedFile file = kept.get(i);
             try {
-                String attachmentName = ContentDispositionUtils.toRfc6266FilenameFallback(file.originalName());
                 ByteArrayDataSource dataSource = new ByteArrayDataSource(file.data(), file.mimeType());
-                dataSource.setName(attachmentName);
-                attachments.put(attachmentName, new DataHandler(dataSource));
+                dataSource.setName(names.get(i));
+                attachments.put(names.get(i), new DataHandler(dataSource));
             } catch (Exception e) {
                 log.warn("Could not attach file '{}' to form content email: {}", file.originalName(), e.getMessage());
             }
         }
 
         return new Attachments(attachments, leftOut);
+    }
+
+    /**
+     * One attachment name per name, in order, unique without case: a mail client saves the attachments of one e-mail
+     * side by side, and two with one name would hide one. A repeated name becomes the first free {@code base (n).ext}
+     * from 2 on, and never a name that another file really has.
+     */
+    static List<String> uniqueNames(List<String> names) {
+        Set<String> real = new HashSet<>();
+        names.forEach(name -> real.add(name.toLowerCase(Locale.ROOT)));
+        Set<String> taken = new HashSet<>();
+        List<String> unique = new ArrayList<>(names.size());
+        for (String name : names) {
+            unique.add(taken.add(name.toLowerCase(Locale.ROOT)) ? name : numbered(name, real, taken));
+        }
+        return unique;
+    }
+
+    private static String numbered(String name, Set<String> real, Set<String> taken) {
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String extension = dot > 0 ? name.substring(dot) : "";
+        for (int n = 2; ; n++) {
+            String candidate = base + " (" + n + ")" + extension;
+            String key = candidate.toLowerCase(Locale.ROOT);
+            if (!real.contains(key) && taken.add(key)) {
+                return candidate;
+            }
+        }
     }
 
     private static String joinValues(List<String> values) {

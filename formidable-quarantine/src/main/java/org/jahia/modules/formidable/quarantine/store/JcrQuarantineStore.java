@@ -107,6 +107,7 @@ public class JcrQuarantineStore implements QuarantineStore {
     private static String write(JCRSessionWrapper session, HeldSubmission submission, List<IntakeFile> files,
                                 Instant at) throws RepositoryException {
         JCRNodeWrapper root = rootOf(session, submission.siteKey());
+        QuarantineTree.checkOut(session, root);
         JCRNodeWrapper folder = formFolder(root, submission.formId());
         for (String name : QuarantineTree.dateFolders(at)) {
             folder = child(folder, name, QuarantineTree.DATE_FOLDER_TYPE);
@@ -413,6 +414,7 @@ public class JcrQuarantineStore implements QuarantineStore {
             if (held == null) {
                 throw new PathNotFoundException("No held submission at " + path);
             }
+            QuarantineTree.checkOut(session, held);
             change.apply(held);
             session.save();
             return null;

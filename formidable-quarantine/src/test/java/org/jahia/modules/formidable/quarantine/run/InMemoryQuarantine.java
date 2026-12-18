@@ -79,7 +79,8 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     public static final class Held {
         public final String path;
         public final String formId;
-        public final Instant createdAt;
+        /** The time of intake; a test of the retention moves it back with the last change. */
+        public Instant createdAt;
         public String state = HeldStates.HELD;
         public Instant changedAt;
         public int attempts;
@@ -216,9 +217,7 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
 
     @Override
     public List<HeldRecord> list(String siteKey, String formId) throws QuarantineStoreException {
-        if (formId.equals(unlistable)) {
-            throw new QuarantineStoreException("the held submissions of the form cannot be listed");
-        }
+        listCalls++;
         List<HeldRecord> records = new ArrayList<>();
         for (Held one : held.values()) {
             if (one.formId.equals(formId)) {
@@ -267,8 +266,8 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     /** Runs once, before the next state write: another run or operation that moves the submission first. */
     public Runnable beforeStateWrite;
 
-    /** The form whose held submissions cannot be listed, as a repository that fails mid-pass. */
-    public String unlistable;
+    /** The number of calls of {@link #list}, the walk of every record of a form. */
+    public int listCalls;
 
     /** The time setState writes as the last change. */
     public Instant changedAt = Instant.parse("2026-11-19T12:00:00Z");
@@ -444,6 +443,65 @@ public final class InMemoryQuarantine implements QuarantineStore, CheckStore, He
     @Override
     public long count(String siteKey, String formId, Set<String> states) {
         return matching(siteKey, formId, states).size();
+    }
+
+    /**
+     * The finished submissions as the query of {@code JcrHeldQueries} selects them, whose own test covers the
+     * statement: of the form, in state {@code completed} or {@code rejected}, taken in before {@code createdBefore},
+     * oldest first, a page of them. A form of {@link #finishedRefused} fails as the repository would.
+     */
+    @Override
+    public List<HeldRecord> finished(String siteKey, String formId, Instant createdBefore, int offset, int limit)
+            throws QuarantineStoreException {
+        finishedPages.add(List.of(offset, limit));
+        if (finishedRefused.contains(formId)) {
+            throw new QuarantineStoreException("the index cannot be read");
+        }
+        return matching(siteKey, formId, Set.of(HeldStates.COMPLETED, HeldStates.REJECTED)).stream()
+                .filter(one -> one.createdAt().isBefore(createdBefore))
+                .sorted(Comparator.comparing(HeldRecord::createdAt)).skip(offset).limit(limit).toList();
+    }
+
+    /** The offset and the limit of each call of {@link #finished}. */
+    public final List<List<Integer>> finishedPages = new ArrayList<>();
+    /** The forms whose finished submissions cannot be read. */
+    public final Set<String> finishedRefused = new LinkedHashSet<>();
+
+    /** The number of calls of {@link #due}: one per pass. */
+    public int dueCalls;
+    /** The limit of each call of {@link #due}. */
+    public final List<Integer> dueLimits = new ArrayList<>();
+    /** Set, the query of the due submissions fails, as a repository that cannot run it. */
+    public boolean dueRefused;
+    /**
+     * The paths that {@link #due} returns whatever their state and next attempt, as a search index that has not seen
+     * their last change yet.
+     */
+    public final Set<String> staleInIndex = new HashSet<>();
+
+    /**
+     * The due submissions as the queries of {@code JcrHeldQueries} select them, whose own test covers the statements:
+     * in state {@code held} or {@code checking}, with no next attempt or one not after {@code now} unless the
+     * schedule is ignored; the {@code limit} first with no next attempt, oldest first, then by next attempt.
+     */
+    @Override
+    public List<HeldRecord> due(String siteKey, String formId, Instant now, boolean ignoreSchedule, int limit)
+            throws QuarantineStoreException {
+        dueCalls++;
+        dueLimits.add(limit);
+        if (dueRefused) {
+            throw new QuarantineStoreException("the due held submissions of the site cannot be queried");
+        }
+        List<HeldRecord> due = new ArrayList<>();
+        for (HeldRecord one : matching(siteKey, formId, Set.of())) {
+            boolean taken = HeldStates.HELD.equals(one.state()) || HeldStates.CHECKING.equals(one.state());
+            boolean scheduled = ignoreSchedule || one.nextAttempt() == null || !one.nextAttempt().isAfter(now);
+            if (taken && scheduled || staleInIndex.contains(one.path())) {
+                due.add(one);
+            }
+        }
+        return due.stream().sorted(Comparator.comparing(HeldRecord::nextAttempt,
+                Comparator.nullsFirst(Comparator.<Instant>naturalOrder()))).limit(limit).toList();
     }
 
     /** The folders of the forms that a test made: the forms of its held submissions, and {@link #emptyForms}. */

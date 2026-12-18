@@ -290,6 +290,11 @@ The action leaves out a file over that limit, and still sends the e-mail with th
   in bytes and the path of the action. The warning never gives the content of the file. It reads:
   `File of field '<field>' left out of the e-mail of <action path>: <size> bytes, over the attachment limit of <limit> bytes.`
 
+Two files can have the same attachment name: two fields send `scan.pdf`, or two names differ only by accented
+letters, which the attachment name replaces with `_`. The action attaches both. It numbers the second one before its
+extension, `scan (2).pdf`, then `scan (3).pdf`, in the order of the files. A numbered name is never the name of
+another file of the submission. Names that differ only by case count as the same name.
+
 ## The files of the quarantine module
 
 The module `formidable-quarantine` ships four configuration files of its own. The files exist once that module is
@@ -298,7 +303,7 @@ The module reads each file as it stands: a setting that the file does not contai
 
 | PID and file (`karaf/etc/<PID>.cfg`) | Settings |
 |---|---|
-| `org.jahia.modules.formidable.quarantine.run` | `periodSeconds`, `backoffInitialSeconds`, `backoffFactor`, `backoffCapSeconds`, `maxAttempts`, `lockLeaseSeconds`, `checkTimeoutSeconds`, `allowInProcessFirst` |
+| `org.jahia.modules.formidable.quarantine.run` | `periodSeconds`, `backoffInitialSeconds`, `backoffFactor`, `backoffCapSeconds`, `maxAttempts`, `lockLeaseSeconds`, `checkTimeoutSeconds`, `maxSubmissionsPerPass`, `allowInProcessFirst` |
 | `org.jahia.modules.formidable.quarantine.retention` | `retentionDays`, `periodSeconds` |
 | `org.jahia.modules.formidable.quarantine.digest` | `serverUrl`, `maxEntries` |
 | `org.jahia.modules.formidable.quarantine.files` | `fileAccess` |

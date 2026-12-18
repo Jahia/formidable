@@ -179,8 +179,9 @@ class SiteQuarantineTest {
             }
         }
         return olderThanDays == null
-                ? new QuarantineRetention.Report(30, QuarantineRetention.Limit.PLATFORM, purged, List.of())
-                : new QuarantineRetention.Report(olderThanDays, QuarantineRetention.Limit.CALL, purged, List.of());
+                ? new QuarantineRetention.Report(30, QuarantineRetention.Limit.PLATFORM, purged, List.of(), List.of())
+                : new QuarantineRetention.Report(olderThanDays, QuarantineRetention.Limit.CALL, purged, List.of(),
+                        List.of());
     }
 
     private Held inState(String formId, HeldState state) {
@@ -450,7 +451,7 @@ class SiteQuarantineTest {
     void theFilesCarryTheOutcomesOfTheirChecksWithTheTypeOfEachCheck() {
         Held held = stores.hold(FORM, "VERDICT:PASS\nOne", "VERDICT:FAIL\nTwo");
         held.outcomes.put("item0/remoteCheck", new OutcomeRecord("item0", "remoteCheck", SHA, OutcomeRecord.PASS,
-                "stub.marker", false, null, 0, NOW));
+                "stub.marker", false, null, 0, NOW, "no threat found"));
         held.outcomes.put("item1/goneCheck", new OutcomeRecord("item1", "goneCheck", SHA, OutcomeRecord.PENDING,
                 null, false, "a-ticket", 0, NOW));
 
@@ -460,8 +461,10 @@ class SiteQuarantineTest {
         GqlCheckOutcome passed = files.get(0).getChecks().get(0);
         assertEquals(List.of("remoteCheck", "fmdbquar:remoteStubCheck", "PASS", "stub.marker"),
                 List.of(passed.getName(), passed.getType(), passed.getVerdict(), passed.getReasonCode()));
+        assertEquals("no threat found", passed.getDetail(), "the detail the check gave");
         GqlCheckOutcome pending = files.get(1).getChecks().get(0);
         assertNull(pending.getType(), "a check the form no longer lists");
+        assertNull(pending.getDetail(), "an outcome with no detail");
         assertTrue(pending.isTicketPending(), "a ticket is pending, and never answered");
     }
 
@@ -775,6 +778,18 @@ class SiteQuarantineTest {
                     public List<String> formIds(String siteKey) {
                         throw new NullPointerException(VALUE_MESSAGE);
                     }
+
+                    @Override
+                    public List<HeldRecord> finished(String siteKey, String formId, Instant createdBefore,
+                                                     int offset, int limit) {
+                        throw new NullPointerException(VALUE_MESSAGE);
+                    }
+
+                    @Override
+                    public List<HeldRecord> due(String siteKey, String formId, Instant now, boolean ignoreSchedule,
+                                                int limit) {
+                        throw new NullPointerException(VALUE_MESSAGE);
+                    }
                 }, this::operate, this::purge, managers, (siteKey, formId) -> facts), log);
 
         assertEquals(SiteQuarantine.READ_FAILED,
@@ -812,6 +827,7 @@ class SiteQuarantineTest {
         QuarantineRetention retention = new QuarantineRetention();
         retention.setStore(stores);
         retention.setCheckStore(stores);
+        retention.setQueries(stores);
         retention.setSites(new QuarantineSites() {
             @Override
             public List<String> withTree() {

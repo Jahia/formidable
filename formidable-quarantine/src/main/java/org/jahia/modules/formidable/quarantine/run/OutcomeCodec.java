@@ -62,11 +62,11 @@ final class OutcomeCodec {
         String reason = stored.reason() == null ? "" : stored.reason();
         switch (stored.outcome()) {
             case OutcomeRecord.PASS:
-                return Outcome.pass(reason, null);
+                return Outcome.pass(reason, stored.detail());
             case OutcomeRecord.FAIL:
-                return Outcome.fail(reason, null);
+                return Outcome.fail(reason, stored.detail());
             case OutcomeRecord.INCONCLUSIVE:
-                return Outcome.inconclusive(reason, null);
+                return Outcome.inconclusive(reason, stored.detail());
             case OutcomeRecord.PENDING:
                 return Outcome.PENDING;
             default:
@@ -79,7 +79,7 @@ final class OutcomeCodec {
         Outcome outcome = recorded.outcome();
         if (outcome instanceof Outcome.Result result) {
             return new OutcomeRecord(itemName, checkName, sha256, result.verdict().name(), result.reasonCode(), false,
-                    recorded.ticket(), recorded.attempts(), at);
+                    recorded.ticket(), recorded.attempts(), at, result.detail());
         }
         if (outcome instanceof Outcome.Failed failed) {
             return new OutcomeRecord(itemName, checkName, sha256, OutcomeRecord.FAILED, failed.reason(),

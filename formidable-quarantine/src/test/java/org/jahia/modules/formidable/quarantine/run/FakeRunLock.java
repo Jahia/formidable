@@ -35,20 +35,9 @@ public final class FakeRunLock implements RunLock {
         return Optional.of(new FakeLease(siteKey));
     }
 
-    @Override
-    public boolean isHeld(String siteKey) {
-        return heldElsewhere.contains(siteKey) || held(siteKey);
-    }
-
     private boolean grant(Duration length) {
         leases.add(length);
         return lostAfter < 0 || leases.size() <= lostAfter;
-    }
-
-    /** Whether a lease of the site is held now: taken, and not released since. */
-    public boolean held(String siteKey) {
-        int taken = calls.lastIndexOf("take " + siteKey);
-        return taken >= 0 && calls.lastIndexOf("release " + siteKey) < taken;
     }
 
     private final class FakeLease implements Lease {

@@ -219,7 +219,7 @@ const HELD_FIELDS = `
 	id state createdAt changedAt attempts nextAttempt completedActions fields sensitiveFields valuesPresent
 	files {
 		item fieldName name mimeType size sha256 bytesPresent
-		checks {name status type verdict reasonCode retryable ticketPending attempts sha256 at}
+		checks {name status type verdict reasonCode detail retryable ticketPending attempts sha256 at}
 	}
 	decision {reason item check sha256 failedAction at}
 	audit {operation user from to at}
@@ -253,6 +253,7 @@ export interface GraphqlHeldSubmission {
 			type: string | null;
 			verdict: HeldOutcome['outcome'];
 			reasonCode: string | null;
+			detail: string | null;
 			retryable: boolean;
 			ticketPending: boolean;
 			attempts: number;
@@ -291,6 +292,7 @@ const recordOf = (held: GraphqlHeldSubmission, siteKey: string): HeldSubmissionR
 		check: check.name,
 		outcome: check.verdict,
 		reason: check.reasonCode,
+		detail: check.detail,
 		retryable: check.retryable,
 		ticketPresent: check.ticketPending,
 		attempts: check.attempts,
@@ -319,6 +321,8 @@ export interface HeldOutcome {
 	check: string;
 	outcome: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'PENDING' | 'FAILED';
 	reason: string | null;
+	/** The short text the check gave with its verdict, or null. */
+	detail: string | null;
 	retryable: boolean;
 	ticketPresent: boolean;
 	attempts: number;

@@ -4,6 +4,7 @@ import org.jahia.modules.formidable.engine.api.DeferredActions;
 import org.jahia.modules.formidable.quarantine.api.QuarantineRunException;
 import org.jahia.modules.formidable.quarantine.api.RunnerSettings;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
+import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStore;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,10 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -35,10 +40,13 @@ class QuarantineRunnerTest {
     void aTreeThatCannotBeReadFailsTheRunWithTheExceptionOfTheRunner() throws Exception {
         QuarantineRun run = run();
         CheckStore checkStore = mock(CheckStore.class);
+        when(checkStore.forms(SITE)).thenReturn(List.of("form"));
         QuarantineStoreException unreadable = new QuarantineStoreException("the tree of site " + SITE
                 + " cannot be read");
-        when(checkStore.forms(SITE)).thenThrow(unreadable);
+        HeldQueries queries = mock(HeldQueries.class);
+        when(queries.due(eq(SITE), isNull(), any(), eq(false), anyInt())).thenThrow(unreadable);
         run.setCheckStore(checkStore);
+        run.setQueries(queries);
         run.setStore(mock(QuarantineStore.class));
         run.setActions(mock(DeferredActions.class));
         run.setRunLock(new FakeRunLock());

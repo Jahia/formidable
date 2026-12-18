@@ -30,7 +30,7 @@ import java.util.TimeZone;
  * <pre>
  * checks                 fmdbq:records
  *   ├─ item0             fmdbq:itemOutcomes
- *   │    └─ remoteCheck  fmdbq:outcome    outcome, reason, retryable, at, ticket, attempts, sha256
+ *   │    └─ remoteCheck  fmdbq:outcome    outcome, reason, retryable, at, ticket, attempts, sha256, detail
  *   └─ decision          fmdbq:decision   reason, itemName, checkName, sha256, failedAction, at
  * audit                  fmdbq:records
  *   └─ record1, ...      fmdbq:auditRecord  operation, userName, fromState, toState, at, itemName, reason
@@ -50,8 +50,11 @@ public class JcrCheckStore implements CheckStore {
     static final String REASON = "reason";
     static final String RETRYABLE = "retryable";
     static final String AT = "at";
+    /** Set by the repository on every node of a {@code jnt:content} type, through {@code mix:created}. */
+    static final String CREATED = "jcr:created";
     static final String TICKET = "ticket";
     static final String ATTEMPTS = "attempts";
+    static final String DETAIL = "detail";
     // the properties of a decision; reason, sha256 and at are shared with the outcome
     static final String ITEM_NAME = "itemName";
     static final String CHECK_NAME = "checkName";
@@ -114,7 +117,8 @@ public class JcrCheckStore implements CheckStore {
                 outcomes.add(new OutcomeRecord(item.getName(), check.getName(),
                         string(check, QuarantineTree.SHA256), string(check, OUTCOME), string(check, REASON),
                         check.hasProperty(RETRYABLE) && check.getProperty(RETRYABLE).getBoolean(),
-                        string(check, TICKET), (int) number(check, ATTEMPTS), instant(check, AT)));
+                        string(check, TICKET), (int) number(check, ATTEMPTS), instant(check, AT),
+                        string(check, DETAIL)));
             }
         }
     }
@@ -134,6 +138,7 @@ public class JcrCheckStore implements CheckStore {
             setOrRemove(node, TICKET, outcome.ticket());
             node.setProperty(ATTEMPTS, outcome.attempts());
             node.setProperty(AT, calendar(outcome.at()));
+            setOrRemove(node, DETAIL, outcome.detail());
         });
     }
 
@@ -225,7 +230,8 @@ public class JcrCheckStore implements CheckStore {
 
     /**
      * A stored record: the item and the reason of a download only, and no reason but {@code INTEGRITY_FAILED}. A node
-     * that holds another one reads without it, and a warning names the node and the property, never the value.
+     * that holds another one reads without it, and a warning names the node and the property, never the value. A node
+     * with no {@code at} reads the time the repository created it, with a warning, so that the rest of the audit reads.
      */
     private static AuditRecord auditRecordOf(JCRNodeWrapper node) throws RepositoryException {
         String operation = string(node, OPERATION);
@@ -240,8 +246,14 @@ public class JcrCheckStore implements CheckStore {
             dropped(node, REASON);
             reason = null;
         }
+        Instant at = instant(node, AT);
+        if (at == null) {
+            String path = node.getPath();
+            log.warn("The audit record {} has no {}: it is read with its {}", path, AT, CREATED);
+            at = instant(node, CREATED);
+        }
         return new AuditRecord(operation, string(node, USER_NAME), string(node, FROM_STATE), string(node, TO_STATE),
-                instant(node, AT), item, reason);
+                at, item, reason);
     }
 
     private static void dropped(JCRNodeWrapper node, String property) {
@@ -345,7 +357,9 @@ public class JcrCheckStore implements CheckStore {
 
     private void change(String path, String what, Change change) throws QuarantineStoreException {
         inSession(what + " of the held submission at " + path, session -> {
-            change.apply(held(session, path));
+            JCRNodeWrapper held = held(session, path);
+            QuarantineTree.checkOut(session, held);
+            change.apply(held);
             session.save();
             return null;
         });
@@ -380,7 +394,7 @@ public class JcrCheckStore implements CheckStore {
         return checks != null ? checks : held.addNode(QuarantineTree.CHECKS, QuarantineTree.RECORDS_TYPE);
     }
 
-    /** A null value removes the property: an outcome written again keeps no ticket or reason of the one before. */
+    /** A null value removes the property: an outcome written again keeps no older ticket, reason or detail. */
     private static void setOrRemove(JCRNodeWrapper node, String property, String value) throws RepositoryException {
         if (value != null) {
             node.setProperty(property, value);

@@ -90,7 +90,13 @@ A check module provides both, and nothing else:
   submission, to say why a check has no outcome. The file it passes has its bytes closed, as in the run, and its
   bytes may be gone. A failure of `appliesTo` there changes nothing but the status that the detail shows.
 - A check gives one of three answers:
-  - a verdict, `PASS`, `FAIL` or `INCONCLUSIVE`;
+  - a verdict, `PASS`, `FAIL` or `INCONCLUSIVE`, with a reason code and an optional short text, its `detail`. From
+    version 1.1.0 of the check API, the run stores the detail with the last outcome of the check, and the manager
+    screen shows it as plain text to every manager of the site. The store keeps at most 500 characters
+    (`OutcomeRecord.detailOf`), with each run of white space, control or bidi characters made one space, and keeps
+    no blank detail. The detail stays after the release, until the retention purges the held submission. So a check
+    puts its own result only in it, such as the name of a malware family, and never a submitted value, a file name
+    or a part of the file;
   - a ticket that the run polls later;
   - a failure, retryable or not, when the check could not answer. Its setting `onUnavailable` then decides.
 - The run calls `submit` and `poll` on a thread of a small pool, and waits for each call up to `checkTimeoutSeconds`,
@@ -133,7 +139,9 @@ The module ships one check, the node type `fmdbq:allowListCheck` and its service
   the MIME type of the file are both on the lists. Case does not matter, and neither do the parameters of the MIME
   type.
 - It answers `FAIL` otherwise, with the reason `allowList.extensionRefused` or `allowList.mimeTypeRefused`. The
-  submission is rejected.
+  `onFail` setting of the quarantine policy of the form then decides, as for a `FAIL` of any check. `reject`, the
+  default, rejects the submission. `releaseValues` deletes the files and releases the values alone, when no action
+  after release ran yet.
 - Both lists are mandatory. A check whose list holds no entry is a mistake of the setup, not a refused file. It
   answers a failure that no retry mends, `allowList.notConfigured`, and the submission goes to review with its data.
 
@@ -141,9 +149,21 @@ Its `PASS` means only that the type of the file is allowed. With the allow-list 
 of an allowed type is released with no scan. A scanner therefore comes after the allow-list check. The help text of
 the check says so in the Page Builder and in the content editor.
 
-The check API follows semantic versioning. Jahia implements the types marked `@ProviderType`, and a check module
-implements the types marked `@ConsumerType`. ADR 0003 decides that the build compares the exported package with its
-last release. No pom of the repository configures that comparison.
+The check API follows semantic versioning, and `api/package-info.java` declares the version of the package. A check
+module outside the repository compiles against this package. ADR 0003 decides that the build compares the exported
+package with its last release. The comparison needs a released artifact of the module, and a production tag is not
+one. The first released artifact is the release 0.7.0. No pom of the repository configures the comparison
+yet, so a reviewer checks each change to `org.jahia.modules.formidable.quarantine.api` by hand, with these rules:
+
+- `Qualifier` is marked `@ConsumerType`, because a check module implements it. A new method of `Qualifier` with no
+  default body breaks every check module. The bundle of the check module still resolves, and the run fails with an
+  `AbstractMethodError` when it calls the method.
+- `QuarantinedFile` and `QuarantineRunner` are marked `@ProviderType`, because only Jahia implements them. A new
+  method of these types breaks no check module.
+- A removed or changed public signature of any type of the package breaks a check module that calls or implements it.
+- A change that breaks a check module raises the major version in `package-info.java`.
+- An addition that a check module does not have to implement raises the minor version. A default method and a method
+  of a `@ProviderType` type are such additions.
 
 ## Ownership of a form
 
@@ -216,6 +236,24 @@ sequenceDiagram
 - Each call makes one pass over each site that has a quarantine tree. The scheduler never starts a call while the
   call before runs.
 - A submission is due when its state is `held` or `checking`, with no next attempt or a next attempt reached.
+- A pass reads only the due submissions of the site. Three queries of the search index select them, the same
+  queries that the scheduled run uses to look for a due submission ([The lock of the run](#the-lock-of-the-run)). A
+  "run now" that ignores the schedule runs the same three queries, with any next attempt in place of one that has
+  come. A "run now" of one form adds the form to each query. The pass reads none of the completed or rejected submissions that the retention keeps, so its cost
+  follows the number of due submissions, not the traffic.
+- A pass takes `maxSubmissionsPerPass` due submissions at most, 500 by default. It takes first the submissions with
+  no next attempt, oldest first, then the submissions whose next attempt comes first. Each query reads that many
+  rows at most. A submission that the pass tried and left in `held` or `checking` gets a next attempt in the
+  future, so it comes after the submissions never tried, and the next pass, one period later, takes the rest. This
+  holds for a repeated "run now" that ignores the schedule too. The pass runs its
+  submissions form by form: each form at the place of its first submission in that order, and within a form in
+  that order. Before it runs a submission, the pass checks it again by the rule of a due submission, and skips it
+  when the submission is no longer due.
+- The queries name the tree of a site in a string literal of JCR-SQL2, where a quote of the site key is doubled.
+  So they read the tree of any site, whatever the length and the characters of its key. A run asked for a key that
+  cannot be the name of a node (empty, `.`, `..`, or with one of `/ : [ ] | *`) fails before it takes a lock.
+- The search index of a server sees a submission that another server of the cluster saved only after a moment. A
+  pass that runs in that moment leaves the submission to the next pass, one period later.
 - A pass that brings no new verdict waits for the back-off. The delay after the first attempt is
   `backoffInitialSeconds`, 60 seconds by default. The delay grows by `backoffFactor`, 2 by default, at each
   attempt, up to `backoffCapSeconds`, one hour by default. When the attempts reach `maxAttempts`, 10 by default, the
@@ -248,7 +286,11 @@ compare-and-set of every state move:
 - **The lock of the run in the repository.** A pass takes the lock of the run of the site before it reads the held
   submissions of the site. The lock keeps one pass at a time on a site across the cluster:
   - The lock is the node `runLock` under the root of the quarantine tree of the site. It stores the owner of the
-    lock and the end of its lease.
+    lock and the end of its lease. The lock service grants no lease that it did not write: it refuses the lock of a
+    site with no tree, and a lease whose tree went cannot be extended. It refuses a site key that cannot name a node,
+    and so does "run now": an empty key, `.`, `..`, or a key that holds one of `/ : [ ] | *`.
+  - A pass on a site with no tree, or with no form in its tree, answers an empty report and takes no lock. When an
+    intake creates the tree during that check, that pass ran on nothing, and the next pass takes the lock.
   - The owner is the identifier of the server (`cluster.node.serverId`), a token that each start of the lock
     service draws, and a token of the holder. Each pass is an owner of its own, even in one server.
   - An owner takes the lock when no owner holds it, or when its lease ended. Two owners that take the lock at the
@@ -265,9 +307,9 @@ compare-and-set of every state move:
     stops before its next submission or call. A server that stops with no release keeps the lock until the lease
     ends.
   - A scheduled run takes the lock of a site only when the site holds a due submission, which it finds with no
-    write: three queries of one row at most look for a due submission, because the query engine of Jahia drops an
-    OR that holds a NOT. One finds a submission whose next attempt has come, and one for each state finds a
-    submission with no next attempt. A scheduled run that does not get the lock skips the site until its next
+    write: the three queries of a pass, for one row at most, look for a due submission. There are three queries
+    because the query engine of Jahia drops an OR that holds a NOT. One finds a submission whose next attempt has
+    come, and one for each state finds a submission with no next attempt. A scheduled run that does not get the lock skips the site until its next
     call. "Run now" answers "a run is in progress" instead.
 - **The operations in a cluster.** An operation on another server does not take the lock of the site of this
   server. A release, a resume and a reject that releases the values alone, which run the actions after release, and
@@ -336,6 +378,22 @@ tree does not grow without bound.
   `periodSeconds`, once a day by default. A period of 0 turns the scheduled purge off. The first call comes after
   one period, and never later than one hour after the module starts.
 - Each call purges each site that has a quarantine tree, with the limit of the site.
+- A purge reads only the submissions it may delete, form by form. The time of the last change is not in the search
+  index, so a query selects the `completed` and `rejected` submissions taken in before the limit plus one day. The
+  purge then deletes those whose last change is older than the limit. A submission changes only after its intake,
+  so its last change is not earlier than its intake, unless the server that changed it has a clock behind the
+  server that took it in. The extra day covers that gap. A larger gap only delays the purge of that submission, by
+  the gap less one day: the limit moves forward each day, and the time of intake does not. So a purge does not read
+  the submissions taken in within the limit, which are most of the tree.
+- The purge reads the submissions of a form in pages of 500, oldest first, so a backlog of expired submissions
+  holds one page in memory at a time. A purged submission leaves the result of the query. A submission that the
+  purge leaves in place, because it changed since the limit or could not be purged, moves the start of the next
+  page. A submission that another server deletes during the purge moves the result back by one, so the purge may
+  pass over one submission until the next purge.
+- The query names the tree of the site in a string literal of JCR-SQL2, where a quote of the site key is doubled,
+  so it reads the tree of any site, whatever the length and the characters of its key.
+- A form whose submissions the query cannot read is logged and named in the report that `QuarantineRetention.purge`
+  returns, and the purge goes on with the other forms. The mutation `purge` of the GraphQL API does not show it.
 - The limit of the platform is `retentionDays`, 30 days by default. A site can lower it with `retentionDays` of its
   site settings, the mixin `fmdbqmix:quarantineSite`. A value of a site above the limit of the platform is
   ignored, and so is a negative value. A site whose settings cannot be read keeps the limit of the platform, and
@@ -424,8 +482,8 @@ named `formidableQuarantine(siteKey)`:
   identifier of another site names nothing.
 - A held submission answers its state, the names of its fields, its files, its decision, its audit and
   `allowedOperations`. Each file answers each check of the list of the live form, in its order, then the outcome of
-  each check that the list no longer holds. A check with an outcome has the `status` `RECORDED` and its verdict; a
-  check with none has a null `verdict` and `sha256`, and a `status` that says why: `NOT_APPLICABLE`, `AFTER_STOP`,
+  each check that the list no longer holds. A check with an outcome has the `status` `RECORDED`, its verdict and the
+  `detail` that the check gave with it, if any; a check with none has a null `verdict` and `sha256`, and a `status` that says why: `NOT_APPLICABLE`, `AFTER_STOP`,
   `NOT_RUN`, `WAITING`, `NO_QUALIFIER` or `UNKNOWN`. A check after one that has not passed the file is `AFTER_STOP`;
   a check is `WAITING` while the submission is `held` or `checking`, and `NOT_RUN` once it left them. `allowedOperations` applies the rules of the operations: the state
   machine, then the decision for a release or a resume in `needsReview`.
@@ -474,6 +532,9 @@ named `formidableQuarantine(siteKey)`:
   the counts. A setting or a permission that cannot be read answers an error, never `NONE` or `false`, and no file is
   downloaded.
 - An audit record answers its `item` and its `reason` for a download, and `null` for any other operation.
+- An audit record whose stored node has no `at` answers the time when the repository created that node, its
+  `jcr:created`, and the server logs a warning. The audit lists the records in the order of writing, not by time, so
+  such a record keeps its place.
 - The bytes of a file never go through the API: the download is a servlet of its own
   ([File access by a reviewer](#file-access-by-a-reviewer)).
 
@@ -706,3 +767,34 @@ sequenceDiagram
   the module.
 - The node types of the module use the prefixes `fmdbq` and `fmdbqmix`. The test module keeps `fmdbquar` for its
   stub checks ([CND module ownership](cnd-module-ownership.md)).
+
+### The tree has no version history
+
+The store writes the quarantine tree straight into live, and nothing publishes it. So no type of the tree is
+versionable. Each type takes `jmix:unversionedBasemetadata`, as the users, the groups and the categories of Jahia
+do, in place of `jnt:content`, whose `jmix:basemetadata` adds `mix:versionable`. Each new versionable node costs one
+version history and its root version, each written by a save of its own. Before this change, a completed submission
+had 7 of them, and the time of the writes grew with the version storage. The types keep `mix:referenceable` and
+`mix:created` (`jcr:created`). The containers `checks` and `audit` accept any node type (`+ * (nt:base)`). The
+change deploys over the definitions of the first release: the definitions checker of Jahia counts the swap of
+supertypes as a trivial change, because `jnt:content` declares no property of its own. A list of supertypes that
+names `nt:base` would be a major change, and the deploy would be cancelled.
+
+A node of the tree has no checked-out state of its own. Jackrabbit reads that state on the nearest ancestor that
+carries one, and refuses a write under a checked-in ancestor. On Jahia 8.2.4, the site node in live is not
+versionable, so a new tree has no such ancestor. The checkout is a guard for a tree whose ancestor is versionable:
+each write of the store (a hold, a change of a held submission, a record of the run, the lock of the run, a purge)
+first checks out that ancestor (`QuarantineTree.checkOut`, Jahia's `JCRSessionWrapper.checkout`, which returns at
+once when nothing is checked in).
+
+The nodes written before this change stay as they are:
+
+- Each one keeps `jcr:versionHistory`, `jcr:baseVersion`, `jcr:predecessors` and `jcr:isCheckedOut`, which no
+  longer have a definition. The JCR layer of Jahia skips them when it lists the properties. The repository keeps
+  reading `jcr:isCheckedOut` (`true`, as no node of the tree was ever checked in). A save checks only the mandatory
+  items of the new type, and a removal ignores them. The module never reads these properties.
+- Their version histories stay in `jcr:system/jcr:versionStorage`. Jackrabbit keeps a history when its node is
+  removed, so each node that the module removed, such as a decision that was replaced, values and files after a
+  release, or a purged submission, left an orphan history. Only the orphan purge of the version storage of Jahia
+  removes them (`NodeVersionHistoryHelper.checkOrphaned` with deletion on). It walks the whole version storage: an
+  operator plans it with the customer, after the purge of the old submissions.
