@@ -42,7 +42,7 @@ Specs:
 - `tests/cypress/e2e/quarantine/96-uploads-hold-email.cy.ts` covers Q06, Q63,
   Q67, and the mail of Q14 and of Q15.
 - `tests/cypress/e2e/quarantine/97-quarantine-intake.cy.ts` covers Q01, Q10,
-  Q11 and Q16, with the module hold.
+  Q11, Q16 and Q67, with the module hold.
 - `tests/cypress/e2e/quarantine/98-quarantine-checks.cy.ts` covers Q02, Q03,
   Q04, Q09, Q12, Q13, Q21, Q22, Q23 and Q68: the run of the checks and the
   release.
@@ -189,7 +189,8 @@ there by assertion, never by an error of its setup.
 
 The control build keeps the API, the node types and the test modules of the
 change, so the setup of the scenario still runs. It removes the one guard that
-the scenario proves:
+the scenario proves. When that guard is part of a type definition, such as a
+supertype in Q67, the control build removes that part and keeps the type:
 
 | Scenario | The control build |
 |---|---|
@@ -202,6 +203,7 @@ the scenario proves:
 | Q20, Q32, Q34 | opens the quarantine of a site to any user: in `ManagerApi.open`, `!managers.mayManage(siteKey)` replaced by `false`, and in `QuarantineOperations.applyLocked`, `!managers.mayManage(found.get().siteKey())` replaced by `false`. Q32 fails on the answer for site B, Q34 on the visibility for the editor |
 | Q49 | schedules no run: `RunSchedule.configure` with its body replaced by `job.unschedule();`. Q49 fails on the bound of its wait, the submission still `held` |
 | Q64 | keeps the scheduled run off: spec 86 with the period of its run set to 0. Q64 fails on the bound of its wait, both submissions still `held` |
+| Q67 | exports the quarantine tree with the site: `fmdbq:quarantineRoot` without the supertype `jmix:noImportExport`. Q67 fails by assertion on the types of the tree and on the full name |
 
 ---
 
@@ -473,6 +475,23 @@ says whether a file came.
 - HTTP 503 and `FMDB-014` each time
 - No held submission, no item and no stored submission is written
 - The sample hold reports no call, and the observer action no call
+
+### Q67 — A site export leaves the quarantine tree out — control
+
+**Steps:**
+1. Submit a form whose checks hold the submission, with a file and a full name
+   that no other node of the site holds.
+2. Export the site with its live content, as the server administration does
+   (Groovy, in memory).
+
+**Expected:**
+- The live export holds the page of the form: the export of the live content
+  ran
+- No entry of the export, the nested site zip included, holds a node of a type
+  of the quarantine tree
+- No entry holds the full name of the held submission
+
+**Control build:** see the [control runs](#control-runs).
 
 ---
 
@@ -1417,3 +1436,4 @@ test, and back to `none` at the end.
 | Q63 | the recipient of an e-mail learns that a file was left out of it, and the log says why |
 | Q64 | the product runs alone: its own check and its scheduled run decide a held submission, with no test module but the template set |
 | Q65 | a removed manager loses the quarantine at the next login, with no publication of the site |
+| Q67 | a site export carries no value and no byte of a held submission |

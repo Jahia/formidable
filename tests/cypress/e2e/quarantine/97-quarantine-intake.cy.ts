@@ -106,7 +106,7 @@ const setReadOnlyMode = (enable: boolean): void => {
 };
 
 /**
- * The intake of the hold of formidable-quarantine (tests/scenarios/quarantine.md, Q01, Q10, Q11, Q16). The site
+ * The intake of the hold of formidable-quarantine (tests/scenarios/quarantine.md, Q01, Q10, Q11, Q16, Q67). The site
  * enables the quarantine test module, which depends on formidable-quarantine, so the hold of the module owns a form
  * whose "Checks" list holds a stub check: it stores the submission in
  * the quarantine tree of the site, /sites/<site>/formidable-quarantine/<form>/YYYY/MM/DD/<held>, and returns. Nothing
@@ -321,6 +321,28 @@ describe('Quarantine - 97 The hold of formidable-quarantine stores a submission 
 			});
 			groovy('groovy/assertQuarantineTreeInert.groovy', {__PATH__: quarantineOf(heldFormId), __ITEMS__: '2'})
 				.should('not.contain', '.failed');
+		});
+	});
+
+	it('Q67: a site export with the live content leaves the quarantine tree out', () => {
+		const formName = 'quarantine-export-form';
+		// one word, as the export escapes a space of a multiple value
+		const heldName = 'ExportIntakeQuarantined';
+		createPublishedLiveFormPage(formName, 'Quarantine export form', fields(), undefined, undefined, {
+			qualifiers: [getRemoteStubCheckNode()],
+			deferredActions: [getSaveToJcrActionNode()]
+		}).then(({formId}) => {
+			cy.logout();
+			postDirectMultipartSubmission({formId, body: submissionWithAFile(heldName), headers: withSameOriginHeaders()})
+				.then(expectSuccessResponse);
+
+			cy.login();
+			readHeldSubmissions(formId).should('have.length', 1);
+			groovy('groovy/assertSiteExportOmitsQuarantine.groovy', {
+				__SITE__: FORMIDABLE_TEST_SITE.key,
+				__MARKER__: heldName,
+				__LIVE_SANITY__: formName
+			}).should('not.contain', '.failed');
 		});
 	});
 
