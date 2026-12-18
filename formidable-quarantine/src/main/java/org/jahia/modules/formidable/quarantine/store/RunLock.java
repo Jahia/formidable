@@ -24,13 +24,6 @@ public interface RunLock {
      */
     Optional<Lease> take(String siteKey, Duration length) throws QuarantineStoreException;
 
-    /**
-     * Whether an owner holds the lock of the run of the site now: a lease that has not ended. It writes nothing.
-     *
-     * @throws QuarantineStoreException when the repository cannot be read
-     */
-    boolean isHeld(String siteKey) throws QuarantineStoreException;
-
     /** The lease of one holder of the lock of a site. */
     interface Lease {
 
