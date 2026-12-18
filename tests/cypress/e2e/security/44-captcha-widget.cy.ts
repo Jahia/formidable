@@ -39,7 +39,7 @@ const editCaptchaConfig = (properties: Record<string, string>) => {
 	});
 };
 
-type AuthoringLine = {state: string | null; alert: boolean; text: string};
+type AuthoringLine = {state: string | null; alert: boolean; text: string; body: string};
 
 describe('Security - CAPTCHA widget and verification with the Google reCAPTCHA v2 test keys', () => {
 	useFormidableSite();
@@ -47,18 +47,26 @@ describe('Security - CAPTCHA widget and verification with the Google reCAPTCHA v
 	let captchaFormId: string;
 	let captchaLivePath: string;
 
+	// The two places a contributor looks at the form: the Page Builder (edit mode) and preview.
+	const pageUrl = (servlet: 'editframe' | 'render') => `/cms/${servlet}/default/en/sites/${FORMIDABLE_TEST_SITE.key}/${captchaLivePath}`;
+
 	/**
-	 * The captcha line of the form as the Page Builder renders it, once it shows the state expected: a
-	 * configuration change reaches the engine's service asynchronously, so the page is read until it does.
+	 * The captcha line of the form as the Page Builder or preview renders it, once it shows the state expected: a
+	 * configuration change reaches the engine's service asynchronously, so the page is read until it does. When
+	 * the state does not change, `ready` tells the page rendered with the new configuration from the old one.
 	 */
-	const authoringCaptchaLine = (expectedState: string | null): Cypress.Chainable<AuthoringLine> =>
+	const authoringCaptchaLine = (
+		expectedState: string | null,
+		servlet: 'editframe' | 'render' = 'editframe',
+		ready: (body: string) => boolean = () => true
+	): Cypress.Chainable<AuthoringLine> =>
 		cy.waitUntil(() =>
-			cy.request(`/cms/editframe/default/en/sites/${FORMIDABLE_TEST_SITE.key}/${captchaLivePath}`).its('body').then((body: string) => {
+			cy.request(pageUrl(servlet)).its('body').then((body: string) => {
 				const line = new DOMParser().parseFromString(body, 'text/html').querySelector('[data-fmdb-authoring="captcha"]');
-				if (!line || line.getAttribute('data-fmdb-authoring-state') !== expectedState) {
+				if (!line || line.getAttribute('data-fmdb-authoring-state') !== expectedState || !ready(body)) {
 					return false;
 				}
-				return {state: expectedState, alert: line.classList.contains('fmdb-authoring-captcha-alert'), text: line.textContent ?? ''};
+				return {state: expectedState, alert: line.classList.contains('fmdb-authoring-captcha-alert'), text: line.textContent ?? '', body};
 			}),
 		{timeout: 20000, interval: 1000, errorMsg: `the captcha line never showed the state ${expectedState ?? 'set up'}`}
 		) as unknown as Cypress.Chainable<AuthoringLine>;
@@ -139,6 +147,31 @@ describe('Security - CAPTCHA widget and verification with the Google reCAPTCHA v
 			expect(line.alert, 'the alert class').to.equal(false);
 			expect(line.text).to.contain('Shown in preview and live');
 		});
+		cy.logout();
+	});
+
+	it('warns the contributor in preview when the captcha is not set up on the instance, and shows the widget alone once it is', () => {
+		cy.login();
+		// nothing set: no widget, and the same loud line as in the Page Builder
+		editCaptchaConfig(CAPTCHA_EMPTY_CONFIG);
+		authoringCaptchaLine('unconfigured', 'render').then(line => {
+			expect(line.alert, 'the alert class').to.equal(true);
+			expect(line.text).to.contain('Captcha enabled').and.to.contain('Tell your administrator');
+			expect(line.body, 'the widget is not rendered').not.to.contain(TEST_SITE_KEY);
+		});
+		// the widget set but not its verification: preview renders the widget, which no submission can get past
+		editCaptchaConfig({...CAPTCHA_TEST_CONFIG, captchaSecretKey: '', captchaVerifyUrl: ''});
+		// the line stays as it was: the widget's site key, rendered once the keys are read, is the sign of the change
+		authoringCaptchaLine('unconfigured', 'render', body => body.includes(TEST_SITE_KEY))
+			.its('alert').should('equal', true);
+		// set up end to end: the widget, and no line at all (preview never shows the quiet one)
+		editCaptchaConfig(CAPTCHA_TEST_CONFIG);
+		cy.waitUntil(() =>
+			cy.request(pageUrl('render')).its('body').then((body: string) =>
+				new DOMParser().parseFromString(body, 'text/html').querySelector('[data-fmdb-authoring="captcha"]') === null
+					&& body.includes(TEST_SITE_KEY)),
+		{timeout: 20000, interval: 1000, errorMsg: 'the preview kept a captcha line once the captcha was set up'}
+		);
 		cy.logout();
 	});
 
