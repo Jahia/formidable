@@ -270,6 +270,13 @@ The manager screen shows a warning before each download. Each download writes a 
 submission, with the user, the file and the time. Before it sends a byte, the module computes the SHA-256 of the
 file again. If the file changed since the submission, the module refuses the download.
 
+## The exports
+
+A site export and a whole-platform export leave the quarantine tree out. The export of a single node by root, such as
+the site node with its live content, still holds it. An export file made with an earlier version of the module, with
+its live content, holds the values, the sensitive values and the files of each held submission, and an import of that
+file creates the tree again. Delete such files, or protect them as the quarantine itself.
+
 ## The review digest
 
 After a run that moved submissions of a site to review, the module sends an e-mail to each manager of the site. A

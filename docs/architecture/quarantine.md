@@ -489,8 +489,9 @@ named `formidableQuarantine(siteKey)`:
   - The export of one node, such as a page or the site node from jContent, applies no such filter, and holds what its
     session reads. No site role reads the tree, but root does: an export of the site node by root, with its live
     content, holds the tree.
-  - An import does not read the mixin. An export file made with an earlier version still holds the tree, and an
-    import of that file would create the tree again. Delete such files, or protect them as the quarantine itself.
+  - An import does not read the mixin. An export file made with an earlier version, with its live content, still
+    holds the tree, and an import of that file would create the tree again. Delete such files, or protect them as the
+    quarantine itself.
 - The store computes the SHA-256 again before a release and before a download. The release reads each file once,
   into memory, because the actions of the engine take the bytes of a file as an array. The hash covers exactly the
   bytes that the actions receive:

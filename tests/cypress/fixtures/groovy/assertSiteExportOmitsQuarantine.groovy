@@ -14,22 +14,21 @@ import java.util.zip.ZipInputStream
 def siteKey = "__SITE__"
 def marker = "__MARKER__"
 def liveSanity = "__LIVE_SANITY__"
-def treeTypes = ["fmdbq:quarantineRoot", "fmdbq:runLock", "fmdbq:formQuarantine", "fmdbq:heldSubmission",
-                 "fmdbq:values", "fmdbq:sensitiveValues", "fmdbq:item"]
+def treeTypes = ["fmdbq:quarantineRoot", "fmdbq:runLock", "fmdbq:formQuarantine", "fmdbq:dateFolder",
+                 "fmdbq:heldSubmission", "fmdbq:values", "fmdbq:sensitiveValues", "fmdbq:item", "fmdbq:records",
+                 "fmdbq:itemOutcomes", "fmdbq:outcome", "fmdbq:decision", "fmdbq:auditRecord"]
 
 def bytes = new ByteArrayOutputStream()
 JCRTemplate.getInstance().doExecuteWithSystemSessionAsUser(null, "default", Locale.ENGLISH, new JCRCallback<Object>() {
     Object doInJCR(JCRSessionWrapper session) {
-        def params = [:]
-        params.put(ImportExportService.VIEW_CONTENT, true)
-        params.put(ImportExportService.VIEW_VERSION, false)
-        params.put(ImportExportService.VIEW_ACL, true)
-        params.put(ImportExportService.VIEW_METADATA, true)
-        params.put(ImportExportService.VIEW_WORKFLOW, true)
-        params.put(ImportExportService.INCLUDE_LIVE_EXPORT, true)
-        params.put(ImportExportService.INCLUDE_USERS, false)
-        params.put(ImportExportService.INCLUDE_ROLES, false)
-        params.put(ImportExportService.SERVER_DIRECTORY, null)
+        def params = [(ImportExportService.VIEW_CONTENT)       : true,
+                      (ImportExportService.VIEW_VERSION)       : false,
+                      (ImportExportService.VIEW_ACL)           : true,
+                      (ImportExportService.VIEW_METADATA)      : true,
+                      (ImportExportService.VIEW_WORKFLOW)      : true,
+                      (ImportExportService.INCLUDE_LIVE_EXPORT): true,
+                      (ImportExportService.INCLUDE_USERS)      : false,
+                      (ImportExportService.INCLUDE_ROLES)      : false]
         ImportExportBaseService.getInstance().exportSites(bytes, params, [session.getNode("/sites/${siteKey}")])
         return null
     }

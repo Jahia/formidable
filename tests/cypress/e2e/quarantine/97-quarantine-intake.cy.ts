@@ -337,7 +337,6 @@ describe('Quarantine - 97 The hold of formidable-quarantine stores a submission 
 				.then(expectSuccessResponse);
 
 			cy.login();
-			// the tree holds the submission, so an export without it is the fix and not an empty tree
 			readHeldSubmissions(formId).should('have.length', 1);
 			groovy('groovy/assertSiteExportOmitsQuarantine.groovy', {
 				__SITE__: FORMIDABLE_TEST_SITE.key,

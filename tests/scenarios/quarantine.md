@@ -188,7 +188,8 @@ there by assertion, never by an error of its setup.
 
 The control build keeps the API, the node types and the test modules of the
 change, so the setup of the scenario still runs. It removes the one guard that
-the scenario proves:
+the scenario proves. When that guard is part of a type definition, such as a
+supertype in Q67, the control build removes that part and keeps the type:
 
 | Scenario | The control build |
 |---|---|
@@ -201,7 +202,7 @@ the scenario proves:
 | Q20, Q32, Q34 | opens the quarantine of a site to any user: in `ManagerApi.open`, `!managers.mayManage(siteKey)` replaced by `false`, and in `QuarantineOperations.applyLocked`, `!managers.mayManage(found.get().siteKey())` replaced by `false`. Q32 fails on the answer for site B, Q34 on the visibility for the editor |
 | Q49 | schedules no run: `RunSchedule.configure` with its body replaced by `job.unschedule();`. Q49 fails on the bound of its wait, the submission still `held` |
 | Q64 | keeps the scheduled run off: spec 86 with the period of its run set to 0. Q64 fails on the bound of its wait, both submissions still `held` |
-| Q67 | exports the quarantine tree with the site: `fmdbq:quarantineRoot` without the supertype `jmix:noImportExport` |
+| Q67 | exports the quarantine tree with the site: `fmdbq:quarantineRoot` without the supertype `jmix:noImportExport`. Q67 fails by assertion on the types of the tree and on the full name |
 
 ---
 
@@ -471,9 +472,7 @@ says whether a file came.
   of the quarantine tree
 - No entry holds the full name of the held submission
 
-**Control build:** `formidable-quarantine` with `jmix:noImportExport` removed
-from the supertypes of `fmdbq:quarantineRoot`. Q67 must fail by assertion on
-the types of the tree and on the full name.
+**Control build:** see the [control runs](#control-runs).
 
 ---
 
