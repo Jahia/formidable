@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -353,6 +354,43 @@ class JcrCheckStoreTest {
 
         assertEquals(List.of(new AuditRecord("retry", "quarManager", "needsReview", "checking", AT),
                 new AuditRecord(AuditRecord.RUN, null, "checking", "completed", AT)), store.audit(HELD_PATH));
+    }
+
+    @Test
+    void aRecordWithNoTimeIsReadInItsPlaceWithItsCreationTimeAndTheRestOfTheAuditStillReads() throws Exception {
+        Calendar at = GregorianCalendar.from(AT.atZone(ZoneOffset.UTC));
+        JCRNodeWrapper first = mock(JCRNodeWrapper.class);
+        when(first.isNodeType(JcrCheckStore.AUDIT_TYPE)).thenReturn(true);
+        when(property(first, JcrCheckStore.OPERATION).getString()).thenReturn(AuditRecord.RUN);
+        when(property(first, JcrCheckStore.FROM_STATE).getString()).thenReturn("checking");
+        when(property(first, JcrCheckStore.TO_STATE).getString()).thenReturn("needsReview");
+        when(property(first, JcrCheckStore.AT).getDate()).thenReturn(at);
+        JCRNodeWrapper noTime = mock(JCRNodeWrapper.class);
+        when(noTime.isNodeType(JcrCheckStore.AUDIT_TYPE)).thenReturn(true);
+        when(property(noTime, JcrCheckStore.OPERATION).getString()).thenReturn("retry");
+        when(property(noTime, JcrCheckStore.USER_NAME).getString()).thenReturn("quarManager");
+        when(property(noTime, JcrCheckStore.FROM_STATE).getString()).thenReturn("needsReview");
+        when(property(noTime, JcrCheckStore.TO_STATE).getString()).thenReturn("checking");
+        Instant created = AT.plusSeconds(60);
+        Calendar createdAt = GregorianCalendar.from(created.atZone(ZoneOffset.UTC));
+        when(property(noTime, JcrCheckStore.CREATED).getDate()).thenReturn(createdAt);
+        JCRNodeWrapper last = mock(JCRNodeWrapper.class);
+        when(last.isNodeType(JcrCheckStore.AUDIT_TYPE)).thenReturn(true);
+        when(property(last, JcrCheckStore.OPERATION).getString()).thenReturn(AuditRecord.RUN);
+        when(property(last, JcrCheckStore.FROM_STATE).getString()).thenReturn("checking");
+        when(property(last, JcrCheckStore.TO_STATE).getString()).thenReturn("completed");
+        when(property(last, JcrCheckStore.AT).getDate()).thenReturn(at);
+        JCRNodeWrapper audit = mock(JCRNodeWrapper.class);
+        JCRNodeIteratorWrapper records = children(first, noTime, last);
+        when(audit.getNodes()).thenReturn(records);
+        when(held.hasNode(QuarantineTree.AUDIT)).thenReturn(true);
+        when(held.getNode(QuarantineTree.AUDIT)).thenReturn(audit);
+
+        List<AuditRecord> read = assertDoesNotThrow(() -> store.audit(HELD_PATH));
+
+        assertEquals(List.of(new AuditRecord(AuditRecord.RUN, null, "checking", "needsReview", AT),
+                new AuditRecord("retry", "quarManager", "needsReview", "checking", created),
+                new AuditRecord(AuditRecord.RUN, null, "checking", "completed", AT)), read);
     }
 
     @Test
