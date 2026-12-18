@@ -11,11 +11,12 @@ import org.jahia.modules.formidable.quarantine.api.Scope;
 import org.jahia.modules.formidable.quarantine.api.Submitted;
 import org.jahia.modules.formidable.quarantine.digest.ReviewDigest;
 import org.jahia.modules.formidable.quarantine.run.InMemoryQuarantine.Held;
-import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.annotation.Annotation;
 import java.time.Clock;
@@ -28,12 +29,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * The run takes the lock of its site in the JVM and the lock of the run in the repository before it reads, checks its
@@ -131,6 +131,7 @@ class QuarantineRunLockTest {
         QuarantineRun run = new QuarantineRun(checkList, clock);
         run.setStore(stores);
         run.setCheckStore(stores);
+        run.setQueries(stores);
         run.setActions((submission, from, completed) -> lock.calls.add("actions"));
         run.setRunLock(lock);
         run.setSiteLocks(siteLocks);
@@ -184,6 +185,11 @@ class QuarantineRunLockTest {
             public long checkTimeoutSeconds() {
                 return 120;
             }
+
+            @Override
+            public int maxSubmissionsPerPass() {
+                return 500;
+            }
         };
     }
 
@@ -206,6 +212,37 @@ class QuarantineRunLockTest {
         assertEquals(List.of("take " + SITE, "release " + SITE), lock.calls);
         assertEquals(List.of(Duration.ofMinutes(10)), lock.leases);
         assertFalse(siteLocks.of(SITE).isLocked());
+    }
+
+    @Test
+    void aSiteWithNoQuarantineTreeGivesAnEmptyReportWithNoLockTaken() throws Exception {
+        QuarantineRun run = newRun(600, Duration.ZERO);
+
+        RunReport report = run.runNow(SITE, FORM, true);
+
+        assertTrue(report.processed().isEmpty());
+        assertEquals(List.of(), lock.calls);
+        assertFalse(siteLocks.of(SITE).isLocked());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"siteA/home", "../x", "a/b", "."})
+    void runNowRefusesAKeyThatCannotNameASiteNodeBeforeAnyLock(String key) {
+        QuarantineRun run = newRun(600, Duration.ZERO);
+
+        assertThrows(IllegalArgumentException.class, () -> run.runNow(key, null, false));
+
+        assertEquals(List.of(), lock.calls);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"site.a", "a-site-key-of-seventy-characters-that-jahia-accepts-0123456789-abcdefg"})
+    void runNowRunsASiteKeyThatJahiaAccepts(String key) {
+        QuarantineRun run = newRun(600, Duration.ZERO);
+
+        RunReport report = assertDoesNotThrow(() -> run.runNow(key, null, false));
+
+        assertTrue(report.processed().isEmpty());
     }
 
     @Test
@@ -252,11 +289,11 @@ class QuarantineRunLockTest {
     }
 
     @Test
-    void theLocksAreReleasedWhenTheTreeCannotBeRead() throws Exception {
+    void theLocksAreReleasedWhenTheTreeCannotBeRead() {
         QuarantineRun run = newRun(600, Duration.ZERO);
-        CheckStore unreadable = mock(CheckStore.class);
-        when(unreadable.forms(SITE)).thenThrow(new QuarantineStoreException("the tree cannot be read"));
-        run.setCheckStore(unreadable);
+        // the site has a form before the lock; the read under the lock fails
+        stores.hold(FORM, "VERDICT:PASS\nA note");
+        stores.dueRefused = true;
 
         assertThrows(QuarantineStoreException.class, () -> run.tryRun(SITE, null, false));
 
@@ -266,6 +303,7 @@ class QuarantineRunLockTest {
 
     @Test
     void theLeaseIsTheSettingOfTheRunAndANonPositiveOneFallsBackToTheDefault() throws Exception {
+        holdSubmissions(1);
         newRun(120, Duration.ZERO).tryRun(SITE, null, false);
         newRun(0, Duration.ZERO).tryRun(SITE, null, false);
 
@@ -418,11 +456,9 @@ class QuarantineRunLockTest {
     }
 
     @Test
-    void aPassThatFailsOnAStoreErrorSendsTheDigestOfWhatItMovedBeforeTheFailure() {
-        Held moved = stores.hold(FORM, "VERDICT:PASS\nA note");
-        String unreadableForm = "6a1f0c3e-0000-4000-8000-000000000002";
-        stores.hold(unreadableForm, "VERDICT:PASS\nA note");
-        stores.unlistable = unreadableForm;
+    void aPassWhoseQueryFailsMovesNothingSendsAnEmptyDigestAndReleasesItsLock() {
+        Held waiting = stores.hold(FORM, "VERDICT:PASS\nA note");
+        stores.dueRefused = true;
         QuarantineRun run = newRun(600, Duration.ZERO);
         List<RunReport> digests = new ArrayList<>();
         run.setDigest(digests::add);
@@ -431,9 +467,9 @@ class QuarantineRunLockTest {
                 () -> run.tryRun(SITE, null, false));
 
         assertFalse(failed instanceof PassStoppedException, "the pass did not stop on its lease");
-        assertEquals(HeldStates.NEEDS_REVIEW, moved.state);
+        assertEquals(HeldStates.HELD, waiting.state);
         assertEquals(1, digests.size());
-        assertEquals(List.of(moved.path), digests.get(0).processed().stream().map(RunReport.Processed::path).toList());
+        assertTrue(digests.get(0).processed().isEmpty());
         assertEquals("release " + SITE, lock.calls.get(lock.calls.size() - 1));
     }
 

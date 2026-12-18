@@ -21,6 +21,8 @@ import org.jahia.modules.formidable.quarantine.state.HeldState;
 import org.jahia.modules.formidable.quarantine.store.AuditRecord;
 import org.jahia.modules.formidable.quarantine.store.CheckStore;
 import org.jahia.modules.formidable.quarantine.store.DecisionRecord;
+import org.jahia.modules.formidable.quarantine.store.HeldIds;
+import org.jahia.modules.formidable.quarantine.store.HeldQueries;
 import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
@@ -50,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -66,7 +69,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * move ({@link Transitions}): a submission moved by another run or an operation is skipped.</p>
  *
  * <p>A submission is due when its state is {@code held} or {@code checking}, with no next attempt or a next attempt
- * that is not in the future. A run that ignores the schedule takes every submission in one of these two states.</p>
+ * that is not in the future. A run that ignores the schedule takes every submission in one of these two states. A pass
+ * reads only these, the first ones up to its cap, by the queries of {@link HeldQueries#due}, runs them form by form,
+ * and checks each again before it runs it.</p>
  *
  * <p>Once a pass released its locks, it hands its report to the {@link ReviewDigest}, a pass that stopped on a lost
  * lease or failed included: only the server that ran the pass sends its digest.</p>
@@ -82,6 +87,8 @@ public class QuarantineRun implements QuarantineRunner {
     public static final String PID = "org.jahia.modules.formidable.quarantine.run";
     /** How long the lock of the run of a site stays held after a server stopped without releasing it. */
     static final Duration DEFAULT_LEASE = Duration.ofMinutes(10);
+    /** The most due submissions that one pass takes, in the order of {@link HeldQueries#due}. */
+    static final int DEFAULT_MAX_PER_PASS = 500;
 
     private final CheckList checkList;
     private final FormPolicies policies;
@@ -89,8 +96,10 @@ public class QuarantineRun implements QuarantineRunner {
     private final Map<String, Qualifier> qualifiers = new ConcurrentHashMap<>();
     private final AtomicReference<RunSettings> settings = new AtomicReference<>(RunSettings.DEFAULT);
     private final AtomicReference<Duration> lease = new AtomicReference<>(DEFAULT_LEASE);
+    private final AtomicInteger maxPerPass = new AtomicInteger(DEFAULT_MAX_PER_PASS);
     private QuarantineStore store;
     private CheckStore checkStore;
+    private HeldQueries queries;
     private DeferredActions actions;
     private RunLock runLock;
     private SiteLocks siteLocks = new SiteLocks();
@@ -121,6 +130,12 @@ public class QuarantineRun implements QuarantineRunner {
     @Reference
     public void setCheckStore(CheckStore checkStore) {
         this.checkStore = checkStore;
+    }
+
+    /** The query of the due submissions of a pass, so that a pass reads no record that it does not take. */
+    @Reference
+    public void setQueries(HeldQueries queries) {
+        this.queries = queries;
     }
 
     @Reference
@@ -208,10 +223,19 @@ public class QuarantineRun implements QuarantineRunner {
             }
             lease.set(DEFAULT_LEASE);
         }
+        if (config.maxSubmissionsPerPass() > 0) {
+            maxPerPass.set(config.maxSubmissionsPerPass());
+        } else {
+            if (log.isWarnEnabled()) {
+                log.warn("maxSubmissionsPerPass={} is not positive: a pass takes {} submissions at most",
+                        config.maxSubmissionsPerPass(), DEFAULT_MAX_PER_PASS);
+            }
+            maxPerPass.set(DEFAULT_MAX_PER_PASS);
+        }
         if (log.isInfoEnabled()) {
             log.info("Run of the quarantine configured: allowInProcessFirst={}, maxAttempts={}, lease={}, "
-                    + "checkTimeout={}", configured.allowInProcessFirst(), configured.backoff().maxAttempts(),
-                    lease.get(), configured.checkTimeout());
+                    + "checkTimeout={}, maxSubmissionsPerPass={}", configured.allowInProcessFirst(),
+                    configured.backoff().maxAttempts(), lease.get(), configured.checkTimeout(), maxPerPass.get());
         }
     }
 
@@ -240,6 +264,9 @@ public class QuarantineRun implements QuarantineRunner {
 
     @Override
     public RunReport runNow(String siteKey, String formId, boolean ignoreSchedule) throws QuarantineRunException {
+        if (!HeldIds.isNodeName(siteKey)) {
+            throw new IllegalArgumentException("Not a site key");
+        }
         try {
             return run(siteKey, formId, ignoreSchedule);
         } catch (RunLockedException e) {
@@ -284,16 +311,21 @@ public class QuarantineRun implements QuarantineRunner {
      * @param formId         the identifier of the one form to run, or {@code null} for every form of the site
      * @param ignoreSchedule true to take every submission in state {@code held} or {@code checking}, whatever its next
      *                       attempt says
-     * @return the submissions processed, with the state of each after the run; empty when another run holds the lock
-     *         of the site, in this JVM for longer than {@link SiteLocks#OPERATION_WAIT} or in the repository, and
-     *         nothing was read
+     * @return the submissions processed, with the state of each after the run, or none with no lock of the run taken
+     *         when the site has no quarantine tree or no form in it; empty when another run holds the lock of the
+     *         site, in this JVM for longer than {@link SiteLocks#OPERATION_WAIT} or in the repository, and nothing
+     *         was read
      * @throws PassStoppedException when the pass lost the lock of the run of its site and stopped: it carries the
      *                              report of the submissions processed before the stop
      * @throws QuarantineStoreException when the pass failed: the digest of the submissions it processed before the
-     *                                  failure still goes out
+     *                                  failure still goes out; or, before any lock and any read, when the site key
+     *                                  cannot name a site node ({@link HeldIds#isNodeName})
      */
     public Optional<RunReport> tryRun(String siteKey, String formId, boolean ignoreSchedule)
             throws QuarantineStoreException {
+        if (!HeldIds.isNodeName(siteKey)) {
+            throw new QuarantineStoreException("Not the name of a site node: " + siteKey);
+        }
         List<RunReport.Processed> processed = new ArrayList<>();
         Optional<RunReport> report;
         try {
@@ -328,6 +360,11 @@ public class QuarantineRun implements QuarantineRunner {
             return Optional.empty();
         }
         try {
+            if (checkStore.forms(siteKey).isEmpty()) {
+                log.info("Run of the quarantine of site {}: no quarantine tree or no form in it, no lock taken",
+                        siteKey);
+                return Optional.of(new RunReport(siteKey, formId, List.of()));
+            }
             Duration leaseLength = lease.get();
             Optional<RunLock.Lease> taken = runLock.take(siteKey, leaseLength);
             if (taken.isEmpty()) {
@@ -348,18 +385,18 @@ public class QuarantineRun implements QuarantineRunner {
     /** Runs the pass, adding each submission it processed to {@code processed}, which a caller reads after a failure. */
     private RunReport pass(String siteKey, String formId, boolean ignoreSchedule, LeaseKeeper runLease,
             List<RunReport.Processed> processed) throws QuarantineStoreException {
+        long started = System.nanoTime();
         Instant now = clock.instant();
         RunSettings current = settings.get();
         SubmissionRun submissionRun = new SubmissionRun(store, checkStore, checkList, qualifiers::get, release(),
                 new SubmissionRun.PassContext(current, clock, runLease::kept, checkCalls));
-        List<String> forms = formId == null ? checkStore.forms(siteKey) : List.of(formId);
+        int cap = maxPerPass.get();
+        List<HeldRecord> due = queries.due(siteKey, formId, now, ignoreSchedule, cap);
         try {
-            for (String form : forms) {
-                for (HeldRecord heldRecord : store.list(siteKey, form)) {
-                    runLease.keptOrStop();
-                    if (isDue(heldRecord, now, ignoreSchedule)) {
-                        processed.add(process(submissionRun, heldRecord));
-                    }
+            for (HeldRecord heldRecord : byForm(due)) {
+                runLease.keptOrStop();
+                if (isDue(heldRecord, now, ignoreSchedule)) {
+                    processed.add(process(submissionRun, heldRecord));
                 }
             }
         } catch (RunStoppedException e) {
@@ -369,8 +406,21 @@ public class QuarantineRun implements QuarantineRunner {
             }
             throw new PassStoppedException(e.getMessage(), new RunReport(siteKey, formId, processed));
         }
-        log.info("Run of the quarantine of site {}: {} held submissions processed", siteKey, processed.size());
+        if (log.isInfoEnabled()) {
+            log.info("Run of the quarantine of site {}: {} held submissions processed in {} ms{}", siteKey,
+                    processed.size(), Duration.ofNanos(System.nanoTime() - started).toMillis(),
+                    due.size() < cap ? "" : ", the cap of the pass reached: the next pass takes the rest");
+        }
         return new RunReport(siteKey, formId, processed);
+    }
+
+    /** The submissions form by form, each form at the place of its first submission, each in the order given. */
+    static List<HeldRecord> byForm(List<HeldRecord> ordered) {
+        Map<String, List<HeldRecord>> forms = new LinkedHashMap<>();
+        for (HeldRecord held : ordered) {
+            forms.computeIfAbsent(held.formId(), form -> new ArrayList<>()).add(held);
+        }
+        return forms.values().stream().flatMap(List::stream).toList();
     }
 
     static boolean isDue(HeldRecord held, Instant now, boolean ignoreSchedule) {

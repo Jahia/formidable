@@ -34,11 +34,6 @@ public enum HeldState {
         return value;
     }
 
-    /** @return true when no transition leaves the state */
-    public boolean isFinal() {
-        return this == COMPLETED || this == REJECTED;
-    }
-
     /**
      * @param value the value a held submission stores
      * @return the state

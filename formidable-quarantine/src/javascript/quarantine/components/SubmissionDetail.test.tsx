@@ -15,9 +15,9 @@ const SUBMISSION: HeldDetail = {
     attempts: 1, reason: null,
     files: [
         {item: 'item0', name: 'cv.pdf', mimeType: 'application/pdf', size: 10, bytesPresent: true, checksListed: true,
-            checks: [{name: 'remoteCheck', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'PASS', reasonCode: null}]},
+            checks: [{name: 'remoteCheck', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'PASS', reasonCode: null, detail: null}]},
         {item: 'item1', name: null, mimeType: null, size: null, bytesPresent: true, checksListed: true,
-            checks: [{name: 'remoteCheck', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'PASS', reasonCode: null}]}
+            checks: [{name: 'remoteCheck', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'PASS', reasonCode: null, detail: null}]}
     ],
     decision: null, audit: [], publicValues: null, sensitiveFields: [], allowedOperations: [], fileAccess: 'NONE',
     canAccessFiles: false
@@ -58,9 +58,9 @@ describe('SubmissionDetail', () => {
 
     it('lists every check of the list, and says why a check has no verdict instead of showing one', () => {
         const submission: HeldDetail = {...SUBMISSION, files: [{...SUBMISSION.files[0], checks: [
-            {name: 'virusScan', status: 'NOT_APPLICABLE', type: 'fmdbqnt:check', verdict: null, reasonCode: null},
-            {name: 'allowedFiles', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'FAIL', reasonCode: 'allowList.extensionRefused'},
-            {name: 'sandbox', status: 'AFTER_STOP', type: 'fmdbqnt:check', verdict: null, reasonCode: null}
+            {name: 'virusScan', status: 'NOT_APPLICABLE', type: 'fmdbqnt:check', verdict: null, reasonCode: null, detail: null},
+            {name: 'allowedFiles', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'FAIL', reasonCode: 'allowList.extensionRefused', detail: null},
+            {name: 'sandbox', status: 'AFTER_STOP', type: 'fmdbqnt:check', verdict: null, reasonCode: null, detail: null}
         ]}]};
         const dom = domOf(render(submission));
 
@@ -73,6 +73,29 @@ describe('SubmissionDetail', () => {
             .map(verdict => verdict.dataset.verdict)).toEqual(['FAIL']);
     });
 
+    it('shows the detail a check gave as plain text, under its reason code, and nothing for a check with none', () => {
+        const DETAIL = '[data-sel-role="quarantine-check-detail"]';
+        const detail = '<img src=x onerror="alert(1)"> **malware** family X';
+        const submission: HeldDetail = {...SUBMISSION, files: [{...SUBMISSION.files[0], checks: [
+            {name: 'remoteCheck', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'FAIL', reasonCode: 'scan.malware', detail},
+            {name: 'allowedFiles', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'PASS', reasonCode: null, detail: 'no threat'},
+            {name: 'sandbox', status: 'RECORDED', type: 'fmdbqnt:check', verdict: 'PASS', reasonCode: 'scan.clean', detail: null}
+        ]}]};
+        const dom = domOf(render(submission));
+
+        const shown = Array.from(dom.querySelectorAll<HTMLElement>(DETAIL));
+        expect(shown.map(one => one.textContent)).toEqual([
+            `quarantine.detail.checkDetail ${detail}`, 'quarantine.detail.checkDetail no threat'
+        ]);
+        // the text stays text: no element comes out of it, and it is isolated from the label
+        expect(dom.querySelector('img')).toBeNull();
+        expect(dom.querySelector('strong')).toBeNull();
+        expect(shown[0].querySelector('bdi')?.textContent).toBe(detail);
+        // under the code of its reason, in the same cell
+        expect(shown[0].closest('td')?.querySelector('code')?.textContent).toBe('scan.malware');
+        expect(dom.querySelectorAll('td code').length).toBe(2);
+    });
+
     it('says when the list of checks could not be read, so that the recorded outcomes are not taken for the list', () => {
         const NOT_LISTED = '[data-sel-role="quarantine-checks-not-listed"]';
         expect(domOf(render(SUBMISSION)).querySelector(NOT_LISTED)).toBeNull();
@@ -82,7 +105,7 @@ describe('SubmissionDetail', () => {
 
     it('marks a recorded check that the form no longer lists, but not when the whole list is not available', () => {
         const UNLISTED = '[data-sel-role="quarantine-check-unlisted"]';
-        const removed = {name: 'oldScan', status: 'RECORDED', type: null, verdict: 'PASS', reasonCode: null};
+        const removed = {name: 'oldScan', status: 'RECORDED', type: null, verdict: 'PASS', reasonCode: null, detail: null};
         const listed = {...SUBMISSION, files: [{...SUBMISSION.files[0], checks: [...SUBMISSION.files[0].checks, removed]}]};
         expect(Array.from(domOf(render(listed)).querySelectorAll(UNLISTED)).map(note => note.textContent))
             .toEqual(['quarantine.detail.checkUnlisted']);

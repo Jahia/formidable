@@ -34,6 +34,13 @@ ${MODAL} :focus-visible {
 ${R} .fmdbq-secondary {
     color: var(--color-gray_dark);
 }
+/* A Moonstone cell is a flex row: this stacks its parts in their order instead. */
+${R} .fmdbq-cell-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+}
 ${R} .fmdbq-sr-only,
 ${MODAL} .fmdbq-sr-only,
 .fmdbq-filter-editor .fmdbq-sr-only {

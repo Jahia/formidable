@@ -1,7 +1,8 @@
 import org.jahia.services.content.JCRSessionFactory
 
 // Asserts, in live, that the quarantine tree of a form is inert: exactly __ITEMS__ items, each with its binary, and
-// no file node, no resource node, no extracted text and no thumbnail anywhere under it.
+// no file node, no resource node, no extracted text, no thumbnail and no versionable node or version history
+// anywhere under it.
 // cy.executeGroovy only surfaces installed/failed, so a violation throws and the caller sees ".failed".
 def path = "__PATH__"
 def expectedItems = "__ITEMS__".toInteger()
@@ -21,6 +22,9 @@ visit = { node ->
         if (node.isNodeType(type)) {
             problems << "${node.getPath()} is a ${type}"
         }
+    }
+    if (node.isNodeType("mix:versionable") || node.hasProperty("jcr:versionHistory")) {
+        problems << "${node.getPath()} is versionable or has a version history"
     }
     if (node.hasProperty("j:extractedText")) {
         problems << "${node.getPath()} holds j:extractedText"

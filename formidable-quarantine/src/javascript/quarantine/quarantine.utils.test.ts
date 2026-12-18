@@ -11,6 +11,10 @@ import {
     visibleFileNames
 } from './quarantine.utils';
 
+const NBSP = String.fromCodePoint(0xa0);
+// how Intl joins a number and its unit in some locales, by the ICU version
+const NARROW_NBSP = String.fromCodePoint(0x202f);
+
 describe('buttonsFor', () => {
     it('gives a button to each allowed operation alone, in the fixed order, Reject last', () => {
         expect(buttonsFor(['REJECT', 'RELEASE', 'RETRY'])).toEqual(['RETRY', 'RELEASE', 'REJECT']);
@@ -55,8 +59,8 @@ describe('formatSize', () => {
         expect(formatSize(500, 'en')).toBe('500 bytes');
         expect(formatSize(2048, 'en')).toBe('2 kB');
         expect(formatSize(1.5 * 1024 * 1024, 'en')).toBe('1.5 MB');
-        // French writes a narrow no-break space before the unit
-        expect(formatSize(1.5 * 1024 * 1024, 'fr')).toBe('1,5 Mo');
+        // French joins the number and the unit with a no-break space, narrow or not by the ICU version
+        expect(formatSize(1.5 * 1024 * 1024, 'fr').replaceAll(NARROW_NBSP, NBSP)).toBe(`1,5${NBSP}Mo`);
     });
 
     it('writes a size under one kilobyte with the plural of the language', () => {

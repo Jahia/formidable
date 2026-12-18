@@ -6,6 +6,7 @@ import {
 	createFormNode,
 	createPublishedLiveFormPage,
 	getAllowListCheckNode,
+	getLatestLiveSubmissionValues,
 	getSaveToJcrActionNode
 } from '../../support/fixtures';
 import {expectSuccessResponse, postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
@@ -62,7 +63,8 @@ const holdAndRun = (formName: string, extensions: string[], mimeTypes: string[],
 		return theHeldSubmission(formId);
 	});
 
-const ALONE_WARNING = 'Passes a file only when both its extension and its MIME type are on the lists, and rejects the submission otherwise. '
+const ALONE_WARNING = 'Passes a file only when both its extension and its MIME type are on the lists, and fails it otherwise. '
+	+ 'On a fail, the quarantine policy of the form decides: reject the submission, the default, or delete the files and release the values. '
 	+ 'It reads the name and the type of the file, never its content: an allowed file is not scanned. Put a scanner after this check.';
 
 type EditFormAnswer = {forms: {editForm: {sections: Array<{fieldSets: Array<{name: string; description: string | null}>}>}}};
@@ -80,7 +82,8 @@ const editorDescriptionOf = (path: string, fieldSetName: string): Cypress.Chaina
 /**
  * The allow-list check of formidable-quarantine (fmdbq:allowListCheck), alone in the "Checks" list of a form, on a
  * site with the module. The check reads the name and the MIME type of the file, never a byte: an allowed type is
- * released at the first run, a refused one is rejected. The spec starts the run through "run now" of the quarantine
+ * released at the first run, a refused one is rejected, or released without its file under the policy
+ * onFail=releaseValues of the form. The spec starts the run through "run now" of the quarantine
  * test module, and reads the held submission through the GraphQL API, as root.
  */
 describe('Quarantine - 93 The allow-list check releases an allowed type and rejects any other', () => {
@@ -117,6 +120,28 @@ describe('Quarantine - 93 The allow-list check releases an allowed type and reje
 			expect(held.decision?.reason, 'reason of the decision').to.eq('CHECK_FAILED');
 			expect(held.checks.map(check => [check.check, check.outcome, check.reason]), 'outcomes')
 				.to.deep.equal([['allowList', 'FAIL', 'allowList.mimeTypeRefused']]);
+		});
+	});
+
+	it('a refused file under the policy releaseValues is deleted, and the values are released alone', () => {
+		const formName = 'allow-list-release-values-form';
+		createPublishedLiveFormPage(formName, `Allow-list ${formName}`, fields(), undefined, undefined, {
+			mixins: ['fmdbqmix:quarantinePolicy'],
+			properties: [{name: 'onFail', value: 'releaseValues'}],
+			qualifiers: [getAllowListCheckNode(['pdf'], TEXT_FILE.mimeTypes)],
+			deferredActions: [getSaveToJcrActionNode()]
+		}).then(({formId}) => {
+			submitAsGuest(formId);
+			runOnce(formId, 'completed');
+			theHeldSubmission(formId).then(held => {
+				expect(held.decision?.reason, 'the decision keeps the failed verdict').to.eq('CHECK_FAILED');
+				expect(held.checks.map(check => [check.check, check.outcome, check.reason]), 'outcomes')
+					.to.deep.equal([['allowList', 'FAIL', 'allowList.extensionRefused']]);
+				expect(held.items[0].binaryPresent, 'bytes of the item').to.eq(false);
+				expect(held.valuesPresent, 'held values').to.eq(false);
+				expect(held.completedActions, 'actions after release that ran').to.eq(1);
+			});
+			getLatestLiveSubmissionValues(formName).its('fullName').should('eq', 'Ada');
 		});
 	});
 

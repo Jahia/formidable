@@ -171,6 +171,8 @@ describe('Quarantine - 98 The run of the checks releases, rejects or withholds a
 				expect(held.state, 'state').to.eq('rejected');
 				expect(held.checks.map(check => [check.check, check.outcome, check.reason]), 'outcome and reason')
 					.to.deep.equal([['remoteCheck', 'FAIL', 'stub.marker']]);
+				// the stub check gives the name of its verdict as its detail
+				expect(held.checks[0].detail, 'detail the check gave').to.eq('FAIL');
 				expect(held.decision?.reason, 'decision').to.eq('CHECK_FAILED');
 				expect(held.decision?.check, 'check of the decision').to.eq('remoteCheck');
 				expect(held.valuesPresent, 'values of the held submission').to.eq(false);
@@ -207,6 +209,30 @@ describe('Quarantine - 98 The run of the checks releases, rejects or withholds a
 				expect(held.checks[0].attempts, 'failures of the check in a row').to.eq(2);
 				expect(held.valuesPresent, 'values of the held submission').to.eq(true);
 				expect(held.items[0].binaryPresent, 'bytes of the item').to.eq(true);
+			});
+			readStubCalls('remoteCheck').its('length').should('eq', 2);
+		});
+	});
+
+	it('Q68: a run on schedule takes a checking submission whose next attempt has come', () => {
+		createPublishedLiveFormPage('quarantine-due-form', 'Quarantine due form', fields(), undefined, undefined, {
+			qualifiers: [getRemoteStubCheckNode()],
+			deferredActions: [getSaveToJcrActionNode()]
+		}).then(({formId}) => {
+			submitAsGuest(formId, STUB_FILE.down);
+			readQuarantineRunSettings().its('maxAttempts').should('be.greaterThan', 2);
+			runOnce(formId, 'checking');
+			// the next attempt is ahead: a run on schedule leaves the submission alone
+			runQuarantine(formId).its('processed').should('deep.equal', []);
+
+			theHeldSubmission(formId).then(held => {
+				groovy('groovy/dueQuarantineSubmission.groovy', {__PATH__: held.path}).should('not.contain', '.failed');
+			});
+			// the same run on schedule, with no ignoreSchedule: the query compares the next attempt to the time of the run
+			runOnce(formId, 'checking');
+			theHeldSubmission(formId).then(held => {
+				expect(held.attempts, 'attempts after the run on schedule').to.eq(2);
+				expect(held.checks[0].attempts, 'failures of the check in a row').to.eq(2);
 			});
 			readStubCalls('remoteCheck').its('length').should('eq', 2);
 		});
