@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -108,6 +109,49 @@ class QuarantineSubmissionHoldTest {
 
         verify(lowerHold, never()).hold(any());
         verify(store, never()).hold(any());
+    }
+
+    @Test
+    void aFormOfASiteThatHasTheModuleIsAdmittedWithoutAskingTheNextHold() throws Exception {
+        QuarantineSubmissionHold hold = hold(true);
+        hold.addOtherHold(lowerHold, ranked(0, 10L));
+
+        hold.admit(FORM_ID);
+
+        verify(lowerHold, never()).admit(any());
+        verify(store, never()).hold(any());
+    }
+
+    @Test
+    void aFormOfASiteWithoutTheModuleIsAdmittedByTheNextHold() throws Exception {
+        QuarantineSubmissionHold hold = hold(false);
+        hold.addOtherHold(lowerHold, ranked(0, 10L));
+        doThrow(new SubmissionHoldException("not mine either")).when(lowerHold).admit(FORM_ID);
+
+        SubmissionHoldException refused = assertThrows(SubmissionHoldException.class, () -> hold.admit(FORM_ID));
+
+        assertEquals("not mine either", refused.getMessage());
+    }
+
+    @Test
+    void aFormOfASiteWithoutTheModuleIsRefusedAtAdmitWhenNoOtherHoldIsRegistered() {
+        QuarantineSubmissionHold hold = hold(false);
+
+        SubmissionHoldException refused = assertThrows(SubmissionHoldException.class, () -> hold.admit(FORM_ID));
+
+        assertTrue(refused.getMessage().contains("no other hold ranks below it"), refused.getMessage());
+    }
+
+    @Test
+    void aFormWhoseSiteCannotBeReadIsRefusedAtAdmitAndAsksNoOtherHold() throws Exception {
+        QuarantineSubmissionHold hold = new QuarantineSubmissionHold(formId -> {
+            throw new RepositoryException("the form is not in live");
+        });
+        hold.addOtherHold(lowerHold, ranked(0, 10L));
+
+        assertThrows(SubmissionHoldException.class, () -> hold.admit(FORM_ID));
+
+        verify(lowerHold, never()).admit(any());
     }
 
     @Test

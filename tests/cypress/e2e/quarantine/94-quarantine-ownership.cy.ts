@@ -41,9 +41,10 @@ describe('Quarantine - 94 The hold of formidable-quarantine owns the held forms 
 		resetUploadObservations();
 	});
 
-	it('Q27: on a site without the module, a held form that no other hold claims is refused with FMDB-018', () => {
+	it('Q27: on a site without the module, a held form that no other hold claims is refused with FMDB-018 before any action', () => {
 		createPublishedLiveFormPage('ownership-no-module-form', 'Ownership no module form', fields(), undefined, undefined, {
 			qualifiers: [],
+			actions: [getUploadObserverActionNode('onSubmission')],
 			deferredActions: [getUploadObserverActionNode('afterRelease')]
 		}).then(({formId}) => {
 			cy.logout();
@@ -54,10 +55,11 @@ describe('Quarantine - 94 The hold of formidable-quarantine owns the held forms 
 			readHeldSubmissions(formId).should('deep.equal', []);
 		});
 
-		// No hold ran the actions after release: the sample hold did not claim the form, and nothing released it.
+		// The hold was asked before the first action: the action on submission did not run, so FMDB-018 left nothing
+		// stored and nothing sent. No hold ran the actions after release: the sample hold did not claim the form.
 		readUploadObservations().then(seen => {
 			expect(seen.hold, 'claims of the sample hold').to.deep.equal([]);
-			expect(seen.observer, 'calls of the observer action after release').to.deep.equal([]);
+			expect(seen.observer, 'calls of the observer, on submission and after release').to.deep.equal([]);
 		});
 	});
 

@@ -133,6 +133,22 @@ class FormSubmissionPipelineHoldTest {
         }
     }
 
+    /** A hold that takes no form: its question fails with the given exception, and it records each call. */
+    private final class RefusingHold implements SubmissionHold {
+        final Exception refusal;
+        RefusingHold(Exception refusal) { this.refusal = refusal; }
+        @Override public void admit(String formId) throws SubmissionHoldException {
+            ran.add("admit");
+            if (refusal instanceof SubmissionHoldException holdException) {
+                throw holdException;
+            }
+            throw (RuntimeException) refusal;
+        }
+        @Override public void hold(HeldSubmission submission) {
+            ran.add("hold");
+        }
+    }
+
     private static FormDataParser.FormFile file(String fieldName, String name) {
         return new FormDataParser.FormFile(fieldName, name, "application/pdf", new byte[] {1});
     }
@@ -336,6 +352,55 @@ class FormSubmissionPipelineHoldTest {
         assertEquals(ErrorCode.FMDB_018, error.errorCode);
         assertEquals(503, error.httpStatus());
         assertEquals(List.of(), ran);
+    }
+
+    @Test
+    void aHoldThatTakesNoSubmissionOfTheFormRefusesItBeforeAnyActionRuns() throws Exception {
+        // Verifies FMDB-018 means that nothing happened when the hold refuses the form, as for a site without the
+        // quarantine module: the hold is asked before the first action, so no result is stored and no e-mail is sent.
+        PlainAction mail = new PlainAction("t:mail");
+        RefusingHold hold = new RefusingHold(new SubmissionHoldException("the site of the form does not have the module"));
+        FormSubmissionPipeline pipeline = pipeline(true, List.of(mail), List.of("t:mail"), List.of(),
+                List.of(file("cv", "cv.pdf")));
+        pipeline.useSubmissionHold(hold);
+
+        SubmissionException error = assertThrows(SubmissionException.class, () -> dispatch(pipeline));
+
+        assertEquals(ErrorCode.FMDB_018, error.errorCode);
+        assertEquals(503, error.httpStatus());
+        assertEquals("The hold service takes no submission of form " + FORM_ID
+                + ": the site of the form does not have the module", error.getMessage());
+        assertEquals(List.of("admit"), ran);
+    }
+
+    @Test
+    void aHoldThatFailsToAnswerRefusesTheSubmissionBeforeAnyActionRuns() throws Exception {
+        // Verifies a runtime failure of the question refuses the submission as a refusal does: no action ran.
+        PlainAction mail = new PlainAction("t:mail");
+        RefusingHold hold = new RefusingHold(new IllegalStateException("the repository is down"));
+        FormSubmissionPipeline pipeline = pipeline(true, List.of(mail), List.of("t:mail"), List.of(),
+                List.of(file("cv", "cv.pdf")));
+        pipeline.useSubmissionHold(hold);
+
+        SubmissionException error = assertThrows(SubmissionException.class, () -> dispatch(pipeline));
+
+        assertEquals(ErrorCode.FMDB_018, error.errorCode);
+        assertEquals(List.of("admit"), ran);
+    }
+
+    @Test
+    void aSubmissionWithNoUploadDoesNotAskTheHold() throws Exception {
+        // Verifies the question bears on a submission to hold alone: with no file, both lists run, and a hold that
+        // would refuse the form is not asked.
+        PlainAction mail = new PlainAction("t:mail");
+        PlainAction store = new PlainAction("t:store");
+        FormSubmissionPipeline pipeline = pipeline(true, List.of(mail, store), List.of("t:mail"), List.of("t:store"),
+                List.of());
+        pipeline.useSubmissionHold(new RefusingHold(new SubmissionHoldException("not this form")));
+
+        dispatch(pipeline);
+
+        assertEquals(List.of("t:mail", "t:store"), ran);
     }
 
     @Test

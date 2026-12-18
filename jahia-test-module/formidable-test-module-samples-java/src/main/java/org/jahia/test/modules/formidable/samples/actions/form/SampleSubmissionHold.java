@@ -82,14 +82,19 @@ public class SampleSubmissionHold implements SubmissionHold {
         lowerHolds.remove(hold);
     }
 
+    /** Takes a form with a sample check, and asks the next hold down for any other form. */
+    @Override
+    public void admit(String formId) throws SubmissionHoldException {
+        if (!claims(formId)) {
+            next(formId).admit(formId);
+        }
+    }
+
     @Override
     public void hold(HeldSubmission submission) throws SubmissionHoldException {
         String formId = submission.formId();
         if (!claims(formId)) {
-            SubmissionHold next = lowerHolds.nextBelow(boundRanking.get()).orElseThrow(() -> new SubmissionHoldException(
-                    "Form " + formId + " has no " + SampleChecks.SAMPLE_CHECK + " in its checks, and no other hold "
-                            + "ranks below the sample hold"));
-            next.hold(submission);
+            next(formId).hold(submission);
             return;
         }
         UploadObservations.hold(submission.files().size());
@@ -99,6 +104,12 @@ public class SampleSubmissionHold implements SubmissionHold {
         } catch (DeferredActionException e) {
             throw new SubmissionHoldException("The sample hold could not release the submission: " + e.getMessage(), e);
         }
+    }
+
+    private SubmissionHold next(String formId) throws SubmissionHoldException {
+        return lowerHolds.nextBelow(boundRanking.get()).orElseThrow(() -> new SubmissionHoldException(
+                "Form " + formId + " has no " + SampleChecks.SAMPLE_CHECK + " in its checks, and no other hold "
+                        + "ranks below the sample hold"));
     }
 
     private boolean claims(String formId) throws SubmissionHoldException {

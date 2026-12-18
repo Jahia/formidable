@@ -82,6 +82,14 @@ public class QuarantineSubmissionHold implements SubmissionHold {
         otherHolds.remove(hold);
     }
 
+    /** Takes a form of a site that has the module, and asks the next hold down for any other form. */
+    @Override
+    public void admit(String formId) throws SubmissionHoldException {
+        if (!owns(formId)) {
+            next(formId).admit(formId);
+        }
+    }
+
     @Override
     public void hold(HeldSubmission submission) throws SubmissionHoldException {
         String formId = submission.formId();
@@ -89,11 +97,15 @@ public class QuarantineSubmissionHold implements SubmissionHold {
             store(submission);
             return;
         }
-        SubmissionHold next = otherHolds.nextBelow(boundRanking.get()).orElseThrow(() -> new SubmissionHoldException(
-                "The site of form " + formId + " does not have the module " + JcrFormSites.MODULE_ID
-                        + ", and no other hold ranks below it"));
+        SubmissionHold next = next(formId);
         log.debug("The site of form {} does not have the module: handed to {}", formId, next.getClass().getName());
         next.hold(submission);
+    }
+
+    private SubmissionHold next(String formId) throws SubmissionHoldException {
+        return otherHolds.nextBelow(boundRanking.get()).orElseThrow(() -> new SubmissionHoldException(
+                "The site of form " + formId + " does not have the module " + JcrFormSites.MODULE_ID
+                        + ", and no other hold ranks below it"));
     }
 
     private boolean owns(String formId) throws SubmissionHoldException {

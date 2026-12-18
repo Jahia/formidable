@@ -83,8 +83,9 @@ import static org.jahia.modules.formidable.engine.util.FormidableJcrConstants.WO
  *   11b. runFieldActions         — the blocking field actions run again server-side (FMDB-015 with messages)
  *   12. dispatchActions          — execute fmdb:actionList nodes in order; a ContextualFormAction may answer the browser
  *                                  (redirect, message). On a form that holds its uploads (fmdbmix:quarantine), no action
- *                                  of the list receives a file: the submission goes to the SubmissionHold service, or,
- *                                  with no upload, its actions after release run here
+ *                                  of the list receives a file: the submission goes to the SubmissionHold service, which
+ *                                  is asked before the first action whether it takes the form, or, with no upload, its
+ *                                  actions after release run here
  */
 class FormSubmissionPipeline {
 
@@ -778,8 +779,9 @@ class FormSubmissionPipeline {
      * Step 12. On a form that holds its uploads ({@code fmdbmix:quarantine}), who receives the uploads is decided
      * here, once, before the first action runs: no action of the request does, whatever its place in the list and
      * whatever its code. A submission with an upload goes to the hold service once the actions of the request ran, and
-     * is refused before any action when no hold service is installed. A submission with no upload has nothing to
-     * hold: its actions after release run here, after the actions of the request.
+     * is refused before any action when no hold service is installed or when the hold takes no submission of the form.
+     * A submission with no upload has nothing to hold: its actions after release run here, after the actions of the
+     * request.
      */
     private void dispatchActions(HttpServletRequest req) throws SubmissionException {
         List<ResolvedAction> actions = actions();
@@ -794,6 +796,9 @@ class FormSubmissionPipeline {
         if (held && submissionHold == null) {
             throw new SubmissionException(ErrorCode.FMDB_018, "Form " + formId + " holds its uploads in quarantine and "
                     + "no hold service is installed: a submission with an upload is refused.");
+        }
+        if (held) {
+            admit();
         }
         // read before the first action runs, for a held submission too: a list that the engine refuses is found
         // here, and not at the release of a submission that the visitor believes accepted
@@ -835,6 +840,22 @@ class FormSubmissionPipeline {
             }
         }
         return holdsUploads;
+    }
+
+    /**
+     * Asks the hold service whether it takes a submission of the form, before any action runs: a form that no hold
+     * takes is refused with nothing stored and nothing sent. The call carries no value, so its text is kept.
+     */
+    private void admit() throws SubmissionException {
+        try {
+            submissionHold.admit(formId);
+        } catch (SubmissionHoldException e) {
+            throw new SubmissionException(ErrorCode.FMDB_018,
+                    "The hold service takes no submission of form " + formId + ": " + e.getMessage(), e);
+        } catch (RuntimeException e) {
+            throw new SubmissionException(ErrorCode.FMDB_018,
+                    "The hold service could not say whether it takes a submission of form " + formId, e);
+        }
     }
 
     /**
