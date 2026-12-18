@@ -33,6 +33,10 @@
 					"fields": [
 						{ "name": "placeholder", "rank": 1.0 },
 						{ "name": "defaultValue", "rank": 2.0 },
+						{ "name": "countrySelector", "rank": 2.1 },
+						{ "name": "defaultCountry", "rank": 2.2 },
+						{ "name": "topCountries", "rank": 2.3 },
+						{ "name": "allowedCountries", "rank": 2.4 },
 						{ "name": "checkFormat", "rank": 3.0 },
 						{ "name": "pattern", "rank": 4.0 },
 						{ "name": "autocomplete", "rank": 5.0 }

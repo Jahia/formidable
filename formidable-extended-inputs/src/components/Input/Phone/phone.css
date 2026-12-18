@@ -1,0 +1,9 @@
+/* intl-tel-input wraps the input in its own block: it takes the width of the field, as the plain input does. */
+.fmdbext-phone .fmdbext-phone-iti {
+  display: block;
+  width: 100%;
+}
+
+.fmdbext-phone .fmdbext-phone-iti .fmdbext-phone-input {
+  width: 100%;
+}
