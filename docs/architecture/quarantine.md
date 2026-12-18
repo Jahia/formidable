@@ -174,9 +174,12 @@ repository to decide whether it owns a form. The check services that are registe
 |---|---|
 | The site of the form has the module. | It owns the form and stores the submission, whatever the "Quarantine checks" list holds. |
 | The site of the form does not have the module, and another hold ranks below it. | It hands the submission to the next hold below its ranking. |
-| The site of the form does not have the module, and no other hold ranks below it. | It refuses the submission with FMDB-018. |
-| The hold cannot read the form or its site. | It refuses the submission. |
+| The site of the form does not have the module, and no other hold ranks below it. | It refuses the submission with FMDB-018, before any action of the request runs. |
+| The hold cannot read the form or its site. | It refuses the submission, before any action of the request runs. |
 
+- The engine asks the hold whether it takes the form (`admit`) before the first action of the request, and hands
+  it the submission (`hold`) once the actions ran. Both calls apply the rows of this table, so a form that no hold
+  takes is refused with nothing stored and nothing sent. A hold can still refuse in `hold` when its store fails.
 - An empty list sends the submission to review at the run. So does a check type that no check service serves at
   the time of the run, because the run never skips a check type.
 - A check module that redeploys changes the owner of no form. Its submissions stay held, and a manager retries them

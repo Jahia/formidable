@@ -167,6 +167,7 @@ Step 12 reads the switch once, before it runs the first action, and then decides
 | The switch is off, and `uploadsRequireQuarantine=true` | No action. The pipeline logs one warning for a submission that carries an upload. |
 | The switch is on, and the submission carries an upload | The `SubmissionHold` service, once the actions of `actions` ran with no file. |
 | The switch is on, the submission carries an upload, and no `SubmissionHold` service is installed | Nobody. The pipeline refuses the submission with FMDB-018 before it runs an action. |
+| The switch is on, the submission carries an upload, and the `SubmissionHold` service takes no submission of the form | Nobody. The pipeline refuses the submission with FMDB-018 before it runs an action. |
 | The switch is on, and the submission carries no upload | Nobody. The actions of `deferredActions` run in the request, after the actions of `actions`. |
 
 - No action of `actions` receives an upload of a form with the switch on, whatever its place in the list and
@@ -187,6 +188,9 @@ one with the highest service ranking.
 module. That module is `formidable-quarantine`, which [Quarantine of the uploads](quarantine.md) designs. The service receives a `HeldSubmission`: the identifier of the form, the key
 of its site, the locale, the public values, the sensitive values, the uploads, and the `SubmissionOrigin`.
 
+- `admit` says whether the hold takes a submission of the form. The pipeline calls it before the first action of
+  `actions`, and refuses the submission with FMDB-018 when it throws, so nothing is stored and nothing is sent. Its
+  default takes every form. A hold that hands some forms to another hold passes the call to that hold too.
 - `hold` stores the submission and returns. The request waits for the call, so no check runs in it.
 - The hold keeps the bytes where no reader, no parser and no action reaches them until every check passed them,
   or until a manager with an explicit permission releases them. The engine cannot enforce that duty.
@@ -194,8 +198,8 @@ of its site, the locale, the public values, the sensitive values, the uploads, a
   ([File access by a reviewer](quarantine.md#file-access-by-a-reviewer)).
 - The sensitive values wait with the others, because the actions that consume them run after release. The hold
   returns them through no read API, and deletes them when the submission is released or rejected.
-- A hold that fails refuses the submission with FMDB-018. The engine removes the text of an exception that the
-  hold did not write, because the hold was handed every value.
+- A hold that fails refuses the submission with FMDB-018, once the actions of `actions` ran. The engine removes the
+  text of an exception that the hold did not write, because the hold was handed every value.
 
 #### The actions after release
 

@@ -85,7 +85,8 @@ Specs:
   every held form of a site that has the quarantine module, whatever the list
   "Checks" of the form holds. It stores the submissions of that form in the
   quarantine tree. It hands a form of any other site to the next hold below its
-  ranking. When no hold ranks below it, it refuses the submission with FMDB-018.
+  ranking. When no hold ranks below it, it refuses the submission with FMDB-018,
+  before any action on submission runs.
 - **Sample hold**: the hold of the samples module. It ranks 200. It claims
   only a form whose list "Checks" holds `fmdbsample:sampleCheck`, and hands
   every other form down to the module hold. The fixtures put a sample check in
@@ -746,13 +747,14 @@ without the quarantine module and without the quarantine test module.
 
 **Steps:**
 1. Create and publish a form with the switch on, an empty list "Checks", and
-   the observer action in "Actions after release".
+   the observer action in "Actions" and in "Actions after release".
 2. Submit the form as a guest, with a file.
 
 **Expected:**
 - The submission answers 503 with the code `FMDB-018`.
 - The GraphQL API answers no held submission for the form.
-- The sample hold and the observer action report no call.
+- The sample hold and the observer action report no call: the engine asked
+  the hold before the first action, so no action on submission ran.
 
 ### Q28 — A form with no check is held, then sent to review
 

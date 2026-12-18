@@ -44,7 +44,7 @@ The module needs `formidable-engine` and `graphql-dxm-provider` on the platform.
    the [review digest](#the-review-digest).
 
 A form with the switch on refuses a submission with a file when the module cannot keep it. The visitor gets the
-error [FMDB-018](error-codes.md) in these cases:
+error [FMDB-018](error-codes.md) in these cases, and no action of the form ran:
 
 - The module is not installed on the platform.
 - The module is installed, but the site of the form does not have it.
