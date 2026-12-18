@@ -29,6 +29,7 @@ import org.jahia.modules.formidable.quarantine.store.HeldRecord;
 import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.ItemRecord;
 import org.jahia.modules.formidable.quarantine.store.OutcomeRecord;
+import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
 import org.jahia.modules.formidable.quarantine.store.Sha256;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -86,6 +87,8 @@ class QuarantineRunTest {
     private DeferredActions actions;
     private final FakeRunLock runLock = new FakeRunLock();
     private QuarantineRun run;
+    /** The cap of a pass that the next {@link #newRun} configures. */
+    private int maxPerPass = QuarantineRun.DEFAULT_MAX_PER_PASS;
     /** The policy of every form, as the run reads it when it concludes. */
     private FormPolicy policy = FormPolicy.DEFAULT;
 
@@ -111,15 +114,16 @@ class QuarantineRunTest {
         }, formId -> policy, Clock.fixed(NOW, ZoneOffset.UTC));
         created.setStore(stores);
         created.setCheckStore(stores);
+        created.setQueries(stores);
         created.setActions((submission, from, completed) -> actions.run(submission, from, completed));
         created.addQualifier(MarkerQualifier.remote(calls, outage));
         created.addQualifier(MarkerQualifier.inProcess(calls, outage));
         created.setRunLock(runLock);
-        created.configure(config(settings));
+        created.configure(config(settings, maxPerPass));
         return created;
     }
 
-    private static RunConfig config(RunSettings settings) {
+    private static RunConfig config(RunSettings settings, int maxPerPass) {
         return new RunConfig() {
             @Override
             public Class<? extends Annotation> annotationType() {
@@ -164,6 +168,11 @@ class QuarantineRunTest {
             @Override
             public long checkTimeoutSeconds() {
                 return settings.checkTimeout().toSeconds();
+            }
+
+            @Override
+            public int maxSubmissionsPerPass() {
+                return maxPerPass;
             }
         };
     }
@@ -1310,6 +1319,166 @@ class QuarantineRunTest {
         held.nextAttempt = NOW.plusSeconds(1);
         assertFalse(QuarantineRun.isDue(recordOf(held), NOW, false));
         assertTrue(QuarantineRun.isDue(recordOf(held), NOW, true), "run now ignores the schedule");
+    }
+
+    /** A submission of the form in that state, with that next attempt or none. */
+    private Held inState(String formId, String state, Instant nextAttempt) {
+        Held held = stores.hold(formId, "VERDICT:PASS");
+        held.state = state;
+        held.nextAttempt = nextAttempt;
+        return held;
+    }
+
+    /** One submission of each state that is never due, with a next attempt that has come and with none. */
+    private void neverDue(String formId) {
+        for (String state : List.of(HeldStates.RELEASING, HeldStates.COMPLETED, HeldStates.REJECTED,
+                HeldStates.NEEDS_REVIEW)) {
+            inState(formId, state, NOW.minusSeconds(60));
+            inState(formId, state, null);
+        }
+    }
+
+    private static List<String> paths(RunReport report) {
+        return report.processed().stream().map(RunReport.Processed::path).toList();
+    }
+
+    @Test
+    void aScheduledPassTakesTheDueSubmissionsOfEachFormOldestFirstAndNoOther() throws Exception {
+        lists.put(OTHER_FORM, List.of(remote("remoteCheck")));
+        Held held = inState(FORM, HeldStates.HELD, null);
+        neverDue(FORM);
+        Held stuck = inState(FORM, HeldStates.CHECKING, null);
+        inState(FORM, HeldStates.CHECKING, NOW.plusSeconds(1));
+        inState(OTHER_FORM, HeldStates.HELD, NOW.plusSeconds(60));
+        Held came = inState(OTHER_FORM, HeldStates.CHECKING, NOW);
+        Held heldAgain = inState(OTHER_FORM, HeldStates.HELD, NOW.minusSeconds(60));
+        neverDue(OTHER_FORM);
+
+        RunReport report = runNow();
+
+        assertEquals(List.of(held.path, stuck.path, heldAgain.path, came.path), paths(report),
+                "a checking submission with no next attempt, as a retry of a manager leaves it, is due");
+    }
+
+    @Test
+    void aPassThatIgnoresTheScheduleTakesEveryHeldOrCheckingSubmissionOfEachForm() throws Exception {
+        lists.put(OTHER_FORM, List.of(remote("remoteCheck")));
+        neverDue(FORM);
+        Held ahead = inState(FORM, HeldStates.CHECKING, NOW.plusSeconds(60));
+        Held held = inState(OTHER_FORM, HeldStates.HELD, null);
+        Held heldAhead = inState(OTHER_FORM, HeldStates.HELD, NOW.plusSeconds(60));
+        neverDue(OTHER_FORM);
+
+        assertEquals(List.of(held.path, heldAhead.path, ahead.path), paths(runIgnoringSchedule()),
+                "no next attempt first, then the next attempt that comes first, form by form");
+    }
+
+    @Test
+    void aPassReadsItsDueSubmissionsByAQueryAndNeverWalksTheRecordsThatTheRetentionKeeps() throws Exception {
+        for (int i = 0; i < 100; i++) {
+            inState(FORM, i % 2 == 0 ? HeldStates.COMPLETED : HeldStates.REJECTED, null);
+        }
+        Held due = inState(FORM, HeldStates.HELD, null);
+
+        RunReport report = runNow();
+
+        assertEquals(List.of(due.path), paths(report));
+        assertEquals(0, stores.listCalls, "the pass walked every record of the form");
+    }
+
+    @Test
+    void aPassSelectsTheDueSubmissionsOfTheSiteOnceWhateverItsNumberOfForms() throws Exception {
+        for (String form : List.of(FORM, OTHER_FORM, "6a1f0c3e-0000-4000-8000-000000000003")) {
+            inState(form, HeldStates.HELD, null);
+        }
+
+        assertEquals(3, runNow().processed().size());
+        assertEquals(1, stores.dueCalls, "one selection for the site, not one for each form");
+    }
+
+    @Test
+    void aPassRunsTheSubmissionsFormByFormEachFormInTheOrderOfItsOldestSubmission() throws Exception {
+        lists.put(OTHER_FORM, List.of(remote("remoteCheck")));
+        Held first = inState(FORM, HeldStates.HELD, null);
+        Held other = inState(OTHER_FORM, HeldStates.HELD, null);
+        Held second = inState(FORM, HeldStates.HELD, null);
+
+        assertEquals(List.of(first.path, second.path, other.path), paths(runNow()));
+    }
+
+    @Test
+    void aPassTakesTheOldestDueSubmissionsUpToItsCapAndTheNextPassTakesTheRest() throws Exception {
+        maxPerPass = 2;
+        run = newRun(RunSettings.DEFAULT);
+        List<Held> due = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            due.add(inState(FORM, HeldStates.HELD, null));
+        }
+
+        assertEquals(List.of(due.get(0).path, due.get(1).path), paths(runNow()));
+        assertEquals(List.of(due.get(2).path, due.get(3).path), paths(runNow()));
+        assertEquals(List.of(due.get(4).path), paths(runNow()));
+        assertEquals(List.of(2, 2, 2), stores.dueLimits, "the cap bounds the query, not only the loop");
+    }
+
+    @Test
+    void aRepeatedRunThatIgnoresTheScheduleReachesTheSubmissionsBeyondItsCap() throws Exception {
+        maxPerPass = 2;
+        run = newRun(RunSettings.DEFAULT);
+        Held first = stores.hold(FORM, "DOWN");
+        Held second = stores.hold(FORM, "DOWN");
+        Held third = stores.hold(FORM, "DOWN");
+
+        assertEquals(List.of(first.path, second.path), paths(runIgnoringSchedule()));
+        assertEquals(HeldStates.CHECKING, first.state, "tried, and still checking");
+
+        assertEquals(List.of(third.path, first.path), paths(runIgnoringSchedule()),
+                "the submission never tried first, then the one whose next attempt comes first");
+    }
+
+    @Test
+    void aNonPositiveCapFallsBackToTheDefault() throws Exception {
+        maxPerPass = 0;
+        run = newRun(RunSettings.DEFAULT);
+        inState(FORM, HeldStates.HELD, null);
+
+        runNow();
+
+        assertEquals(List.of(QuarantineRun.DEFAULT_MAX_PER_PASS), stores.dueLimits);
+    }
+
+    /** A search index that has not seen the last change yet hands the pass a submission that is no longer due. */
+    @Test
+    void aPassSkipsASubmissionThatTheQueryReturnedButThatIsNoLongerDue() throws Exception {
+        Held completed = inState(FORM, HeldStates.COMPLETED, null);
+        Held ahead = inState(FORM, HeldStates.CHECKING, NOW.plusSeconds(60));
+        stores.staleInIndex.addAll(List.of(completed.path, ahead.path));
+        Held due = inState(FORM, HeldStates.HELD, null);
+
+        assertEquals(List.of(due.path), paths(runNow()));
+        assertEquals(HeldStates.COMPLETED, completed.state);
+        assertEquals(HeldStates.CHECKING, ahead.state);
+        assertTrue(ahead.outcomes.isEmpty(), "no check ran on a submission whose next attempt is ahead");
+    }
+
+    /** Jahia accepts a site key of any length, and the characters that its configuration adds. */
+    @Test
+    void aSiteKeyThatJahiaAcceptsIsRunAndItsDueSubmissionsAreRead() throws Exception {
+        stores.hold(FORM, "VERDICT:PASS\nA note");
+        for (String key : List.of("a".repeat(70), "site.a", "o'site")) {
+            run.run(key, null, false);
+        }
+
+        assertEquals(3, stores.dueCalls, "one selection for each site");
+        assertFalse(runLock.calls.isEmpty(), "the lock of each site taken");
+    }
+
+    @Test
+    void aSiteKeyThatCannotNameASiteNodeFailsTheRunBeforeAnyLockOrRead() {
+        assertThrows(QuarantineStoreException.class, () -> run.run("a/b", null, false));
+
+        assertTrue(runLock.calls.isEmpty(), "no lock taken");
+        assertEquals(0, stores.dueCalls, "nothing read");
     }
 
     @Test
