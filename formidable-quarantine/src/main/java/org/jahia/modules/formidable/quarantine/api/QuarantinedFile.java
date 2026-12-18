@@ -34,7 +34,11 @@ public interface QuarantinedFile {
     /** @return the MIME type recorded at intake */
     String mimeType();
 
-    /** @return the name of the file as the visitor sent it */
+    /**
+     * @return the sanitized original name of the file, the {@code originalName} of the engine's {@code SubmittedFile}:
+     *         the engine's {@code FormDataParser.sanitizeFilename} keeps the last path segment of the name the visitor
+     *         sent, escapes it as a JCR node name, and answers {@code upload} for a blank name
+     */
     String fileName();
 
     /**

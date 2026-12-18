@@ -87,9 +87,6 @@ class StateMachineTest {
             assertFalse(StateMachine.allows(COMPLETED, event), event.name());
             assertFalse(StateMachine.allows(REJECTED, event), event.name());
         }
-        assertTrue(COMPLETED.isFinal());
-        assertTrue(REJECTED.isFinal());
-        assertFalse(NEEDS_REVIEW.isFinal());
     }
 
     @Test

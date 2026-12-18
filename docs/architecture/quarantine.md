@@ -90,7 +90,13 @@ A check module provides both, and nothing else:
   submission, to say why a check has no outcome. The file it passes has its bytes closed, as in the run, and its
   bytes may be gone. A failure of `appliesTo` there changes nothing but the status that the detail shows.
 - A check gives one of three answers:
-  - a verdict, `PASS`, `FAIL` or `INCONCLUSIVE`;
+  - a verdict, `PASS`, `FAIL` or `INCONCLUSIVE`, with a reason code and an optional short text, its `detail`. From
+    version 1.1.0 of the check API, the run stores the detail with the last outcome of the check, and the manager
+    screen shows it as plain text to every manager of the site. The store keeps at most 500 characters
+    (`OutcomeRecord.detailOf`), with each run of white space, control or bidi characters made one space, and keeps
+    no blank detail. The detail stays after the release, until the retention purges the held submission. So a check
+    puts its own result only in it, such as the name of a malware family, and never a submitted value, a file name
+    or a part of the file;
   - a ticket that the run polls later;
   - a failure, retryable or not, when the check could not answer. Its setting `onUnavailable` then decides.
 - The run calls `submit` and `poll` on a thread of a small pool, and waits for each call up to `checkTimeoutSeconds`,
@@ -133,7 +139,9 @@ The module ships one check, the node type `fmdbq:allowListCheck` and its service
   the MIME type of the file are both on the lists. Case does not matter, and neither do the parameters of the MIME
   type.
 - It answers `FAIL` otherwise, with the reason `allowList.extensionRefused` or `allowList.mimeTypeRefused`. The
-  submission is rejected.
+  `onFail` setting of the quarantine policy of the form then decides, as for a `FAIL` of any check. `reject`, the
+  default, rejects the submission. `releaseValues` deletes the files and releases the values alone, when no action
+  after release ran yet.
 - Both lists are mandatory. A check whose list holds no entry is a mistake of the setup, not a refused file. It
   answers a failure that no retry mends, `allowList.notConfigured`, and the submission goes to review with its data.
 
@@ -141,9 +149,21 @@ Its `PASS` means only that the type of the file is allowed. With the allow-list 
 of an allowed type is released with no scan. A scanner therefore comes after the allow-list check. The help text of
 the check says so in the Page Builder and in the content editor.
 
-The check API follows semantic versioning. Jahia implements the types marked `@ProviderType`, and a check module
-implements the types marked `@ConsumerType`. ADR 0003 decides that the build compares the exported package with its
-last release. No pom of the repository configures that comparison.
+The check API follows semantic versioning, and `api/package-info.java` declares the version of the package. A check
+module outside the repository compiles against this package. ADR 0003 decides that the build compares the exported
+package with its last release. The comparison needs a released artifact of the module, and a production tag is not
+one. The first released artifact is the release 0.7.0. No pom of the repository configures the comparison
+yet, so a reviewer checks each change to `org.jahia.modules.formidable.quarantine.api` by hand, with these rules:
+
+- `Qualifier` is marked `@ConsumerType`, because a check module implements it. A new method of `Qualifier` with no
+  default body breaks every check module. The bundle of the check module still resolves, and the run fails with an
+  `AbstractMethodError` when it calls the method.
+- `QuarantinedFile` and `QuarantineRunner` are marked `@ProviderType`, because only Jahia implements them. A new
+  method of these types breaks no check module.
+- A removed or changed public signature of any type of the package breaks a check module that calls or implements it.
+- A change that breaks a check module raises the major version in `package-info.java`.
+- An addition that a check module does not have to implement raises the minor version. A default method and a method
+  of a `@ProviderType` type are such additions.
 
 ## Ownership of a form
 
@@ -248,7 +268,11 @@ compare-and-set of every state move:
 - **The lock of the run in the repository.** A pass takes the lock of the run of the site before it reads the held
   submissions of the site. The lock keeps one pass at a time on a site across the cluster:
   - The lock is the node `runLock` under the root of the quarantine tree of the site. It stores the owner of the
-    lock and the end of its lease.
+    lock and the end of its lease. The lock service grants no lease that it did not write: it refuses the lock of a
+    site with no tree, and a lease whose tree went cannot be extended. It refuses a site key that cannot name a node,
+    and so does "run now": an empty key, `.`, `..`, or a key that holds one of `/ : [ ] | *`.
+  - A pass on a site with no tree, or with no form in its tree, answers an empty report and takes no lock. When an
+    intake creates the tree during that check, that pass ran on nothing, and the next pass takes the lock.
   - The owner is the identifier of the server (`cluster.node.serverId`), a token that each start of the lock
     service draws, and a token of the holder. Each pass is an owner of its own, even in one server.
   - An owner takes the lock when no owner holds it, or when its lease ended. Two owners that take the lock at the
@@ -424,8 +448,8 @@ named `formidableQuarantine(siteKey)`:
   identifier of another site names nothing.
 - A held submission answers its state, the names of its fields, its files, its decision, its audit and
   `allowedOperations`. Each file answers each check of the list of the live form, in its order, then the outcome of
-  each check that the list no longer holds. A check with an outcome has the `status` `RECORDED` and its verdict; a
-  check with none has a null `verdict` and `sha256`, and a `status` that says why: `NOT_APPLICABLE`, `AFTER_STOP`,
+  each check that the list no longer holds. A check with an outcome has the `status` `RECORDED`, its verdict and the
+  `detail` that the check gave with it, if any; a check with none has a null `verdict` and `sha256`, and a `status` that says why: `NOT_APPLICABLE`, `AFTER_STOP`,
   `NOT_RUN`, `WAITING`, `NO_QUALIFIER` or `UNKNOWN`. A check after one that has not passed the file is `AFTER_STOP`;
   a check is `WAITING` while the submission is `held` or `checking`, and `NOT_RUN` once it left them. `allowedOperations` applies the rules of the operations: the state
   machine, then the decision for a release or a resume in `needsReview`.
@@ -474,6 +498,9 @@ named `formidableQuarantine(siteKey)`:
   the counts. A setting or a permission that cannot be read answers an error, never `NONE` or `false`, and no file is
   downloaded.
 - An audit record answers its `item` and its `reason` for a download, and `null` for any other operation.
+- An audit record whose stored node has no `at` answers the time when the repository created that node, its
+  `jcr:created`, and the server logs a warning. The audit lists the records in the order of writing, not by time, so
+  such a record keeps its place.
 - The bytes of a file never go through the API: the download is a servlet of its own
   ([File access by a reviewer](#file-access-by-a-reviewer)).
 

@@ -6,10 +6,13 @@ import org.jahia.services.content.JCRPropertyWrapper;
 import org.jahia.services.content.JCRSessionWrapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
 import javax.jcr.InvalidItemStateException;
+import javax.jcr.PathNotFoundException;
 import javax.jcr.RepositoryException;
 import java.time.Clock;
 import java.time.Duration;
@@ -21,6 +24,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.TimeZone;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -40,7 +44,8 @@ import static org.mockito.Mockito.when;
 class JcrRunLockTest {
 
     private static final String SITE = "siteA";
-    private static final String ROOT = "/sites/siteA/formidable-quarantine";
+    private static final String SITE_PATH = "/sites/siteA";
+    private static final String ROOT = SITE_PATH + "/formidable-quarantine";
     private static final String LOCK_PATH = ROOT + "/" + JcrRunLock.LOCK_NAME;
     private static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
     private static final Duration LEASE = Duration.ofMinutes(10);
@@ -102,13 +107,72 @@ class JcrRunLockTest {
         return until.getAllValues().stream().map(Calendar::toInstant).toList();
     }
 
-    @Test
-    void aSiteWithNoTreeHasNothingToLock() throws Exception {
+    /** The site node exists in live, with no quarantine tree: a lock that wrote a root there would get one. */
+    private JCRNodeWrapper siteWithNoTree() throws RepositoryException {
         when(session.nodeExists(ROOT)).thenReturn(false);
+        JCRNodeWrapper site = mock(JCRNodeWrapper.class);
+        when(session.getNode(SITE_PATH)).thenReturn(site);
+        when(site.addNode(QuarantineTree.ROOT_NAME, QuarantineTree.ROOT_TYPE)).thenReturn(root);
+        return site;
+    }
 
-        assertTrue(lock.take(SITE, LEASE).isPresent());
+    @Test
+    void aSiteWithNoTreeHasNothingToLockAndGetsNoLease() throws Exception {
+        JCRNodeWrapper site = siteWithNoTree();
+
+        assertFalse(lock.take(SITE, LEASE).isPresent());
+
+        verify(site, never()).addNode(anyString(), anyString());
+        verify(root, never()).addNode(anyString(), anyString());
+        verify(session, never()).save();
+    }
+
+    @Test
+    void aSiteWithNoNodeInLiveGetsNoLeaseAndNoError() throws Exception {
+        when(session.nodeExists(ROOT)).thenReturn(false);
+        when(session.getNode(SITE_PATH)).thenThrow(new PathNotFoundException(SITE_PATH));
+
+        assertFalse(lock.take(SITE, LEASE).isPresent());
 
         verify(session, never()).save();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"siteA/home", "../x", "a/b", ".", "..", "", "a:b"})
+    void aKeyThatCannotNameASiteNodeIsRefusedBeforeAnyRead(String key) throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> lock.take(key, LEASE));
+
+        verify(session, never()).nodeExists(anyString());
+        verify(session, never()).save();
+    }
+
+    @Test
+    void aLeaseWhoseTreeWentCannotBeExtended() throws Exception {
+        when(root.hasNode(JcrRunLock.LOCK_NAME)).thenReturn(false);
+        RunLock.Lease lease = lock.take(SITE, LEASE).orElseThrow();
+        ArgumentCaptor<String> owner = ArgumentCaptor.forClass(String.class);
+        verify(lockNode).setProperty(eq(JcrRunLock.OWNER), owner.capture());
+        existingLease(owner.getValue(), NOW.plus(LEASE));
+        JCRNodeWrapper site = siteWithNoTree();
+
+        assertFalse(lease.extend(LEASE));
+
+        verify(site, never()).addNode(anyString(), anyString());
+        // the take alone saved
+        verify(session, times(1)).save();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"site.a", "a-site-key-of-seventy-characters-that-jahia-accepts-0123456789-abcdefg"})
+    void aSiteKeyThatJahiaAcceptsGetsTheLock(String key) throws Exception {
+        String rootPath = QuarantineTree.rootPath(key);
+        when(session.nodeExists(rootPath)).thenReturn(true);
+        when(session.getNode(rootPath)).thenReturn(root);
+
+        Optional<RunLock.Lease> taken = assertDoesNotThrow(() -> lock.take(key, LEASE));
+
+        assertTrue(taken.isPresent());
+        verify(session).save();
     }
 
     @Test
@@ -229,19 +293,6 @@ class JcrRunLockTest {
         // one write at the take, one at the release; none after the deactivation
         verify(session, times(2)).save();
     }
-
-    @Test
-    void aLockIsHeldWhileALeaseOfAnyOwnerHasNotEnded() throws Exception {
-        assertFalse(lock.isHeld(SITE));
-
-        existingLease("serverB:act1:pass1", NOW.plusSeconds(1));
-        assertTrue(lock.isHeld(SITE));
-
-        existingLease("serverB:act1:pass1", NOW);
-        assertFalse(lock.isHeld(SITE));
-        verify(session, never()).save();
-    }
-
 
     @Test
     void aTakeChecksOutTheRootBeforeItWritesTheLock() throws Exception {

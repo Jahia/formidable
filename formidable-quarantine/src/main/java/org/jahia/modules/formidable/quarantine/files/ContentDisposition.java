@@ -1,5 +1,7 @@
 package org.jahia.modules.formidable.quarantine.files;
 
+import org.jahia.modules.formidable.quarantine.store.BidiControls;
+
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -39,13 +41,7 @@ final class ContentDisposition {
     }
 
     private static boolean isRemoved(int point) {
-        return Character.isISOControl(point) || point == '/' || point == '\\' || isBidiControl(point);
-    }
-
-    /** The marks and the embeddings, overrides and isolates of the bidi algorithm: they can hide the extension. */
-    private static boolean isBidiControl(int point) {
-        return point == 0x200E || point == 0x200F || point == 0x061C
-                || (point >= 0x202A && point <= 0x202E) || (point >= 0x2066 && point <= 0x2069);
+        return Character.isISOControl(point) || point == '/' || point == '\\' || BidiControls.isBidiControl(point);
     }
 
     /**

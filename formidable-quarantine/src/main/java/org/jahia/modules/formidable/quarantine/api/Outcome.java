@@ -17,17 +17,29 @@ public sealed interface Outcome permits Outcome.Pending, Outcome.Result, Outcome
     /** The engine has not answered yet: the ticket is polled later. */
     Pending PENDING = new Pending();
 
-    /** @return the result {@code PASS} with the reason code and the detail given */
+    /**
+     * @param detail the check's own short result, or null; stored and shown to managers, so never submitted data (see
+     *               {@link Result#detail()})
+     * @return the result {@code PASS} with the reason code and the detail given
+     */
     static Result pass(String reasonCode, String detail) {
         return new Result(Verdict.PASS, reasonCode, detail);
     }
 
-    /** @return the result {@code FAIL} with the reason code and the detail given */
+    /**
+     * @param detail the check's own short result, or null; stored and shown to managers, so never submitted data (see
+     *               {@link Result#detail()})
+     * @return the result {@code FAIL} with the reason code and the detail given
+     */
     static Result fail(String reasonCode, String detail) {
         return new Result(Verdict.FAIL, reasonCode, detail);
     }
 
-    /** @return the result {@code INCONCLUSIVE} with the reason code and the detail given */
+    /**
+     * @param detail the check's own short result, or null; stored and shown to managers, so never submitted data (see
+     *               {@link Result#detail()})
+     * @return the result {@code INCONCLUSIVE} with the reason code and the detail given
+     */
     static Result inconclusive(String reasonCode, String detail) {
         return new Result(Verdict.INCONCLUSIVE, reasonCode, detail);
     }
@@ -41,7 +53,12 @@ public sealed interface Outcome permits Outcome.Pending, Outcome.Result, Outcome
      *
      * @param verdict    the verdict
      * @param reasonCode a short code that names the reason, such as {@code stub.marker}; never a value of the file
-     * @param detail     a short text for the audit, or null
+     * @param detail     the check's own short result, such as the name of a malware family, or null. Since 1.1.0 the
+     *                   module stores it with the last outcome of the check and shows it, as plain text, to every
+     *                   manager of the site. It keeps it after the release, until the retention purges the held
+     *                   submission. It stores at most 500 characters, with each run of white space, control or bidi
+     *                   characters made one space, and drops a blank text. So it must hold no submitted data: no
+     *                   value of the form, no file name and no file content
      */
     record Result(Verdict verdict, String reasonCode, String detail) implements Outcome {
         public Result {

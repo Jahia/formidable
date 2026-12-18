@@ -1,6 +1,8 @@
 import {
 	createPublishedLiveFormPage,
 	getEmailContentActionNode,
+	getInputFileNode,
+	getInputTextNode,
 	getSaveToJcrActionNode
 } from '../../support/fixtures';
 import {postDirectMultipartSubmission, withSameOriginHeaders} from '../security/support';
@@ -29,6 +31,40 @@ const mailSentTo = (address: string): Cypress.Chainable<{attachments: string[]; 
 		html: mail.HTML
 	}));
 };
+
+/** The name and the size in bytes of each attachment of the one mail sent to the address, in the order of the mail. */
+const attachmentsSentTo = (address: string): Cypress.Chainable<Array<{name: string; size: number}>> => {
+	const query = `to:${address}`;
+	cy.mailpitHasEmailsBySearch(query, 0, 1, MAIL_DELAY);
+	return cy.mailpitSearchEmails(query).then(found => {
+		expect(found.messages, `mails sent to ${address}`).to.have.length(1);
+		return cy.mailpitGetMail(found.messages[0].ID);
+	}).then(mail => mail.Attachments.map(attachment => ({name: attachment.FileName, size: attachment.Size})));
+};
+
+/**
+ * Four text files whose attachment names collide two by two: the same name twice, and two names that differ only by
+ * an accented letter, which the attachment name turns into '_'. Each file has a length of its own, so the size of an
+ * attachment tells which file it carries.
+ */
+const SAME_NAME_FILES = [
+	{field: 'firstScan', name: 'scan.txt', text: 'A'.repeat(11)},
+	{field: 'secondScan', name: 'scan.txt', text: 'B'.repeat(22)},
+	{field: 'firstStatement', name: 'relev\u00e9.txt', text: 'C'.repeat(33)},
+	{field: 'secondStatement', name: 'relev\u00e8.txt', text: 'D'.repeat(44)}
+];
+const SAME_NAME_BOUNDARY = '----FormidableSameNameBoundary';
+
+/** A submission of the text field and of each file of SAME_NAME_FILES in its own field, as a browser posts it. */
+const submissionWithSameNames = (fullName: string): string =>
+	`--${SAME_NAME_BOUNDARY}\r\n`
+	+ 'Content-Disposition: form-data; name="fullName"\r\n\r\n'
+	+ `${fullName}\r\n`
+	+ SAME_NAME_FILES.map(file => `--${SAME_NAME_BOUNDARY}\r\n`
+		+ `Content-Disposition: form-data; name="${file.field}"; filename="${file.name}"\r\n`
+		+ 'Content-Type: text/plain\r\n\r\n'
+		+ `${file.text}\r\n`).join('')
+	+ `--${SAME_NAME_BOUNDARY}--\r\n`;
 
 /** A text file of 2 MiB: over an attachment limit of 1 MB, and under the server file limit. */
 const TWO_MIB_TEXT = 'A'.repeat(2 * 1024 * 1024);
@@ -147,6 +183,37 @@ describe('Quarantine - 96 The e-mail of a form carries its uploads only after re
 				expect(mail.text, 'line of the text part').to.include(text);
 				expect(mail.html, 'line of the HTML part').to.include(html);
 				expect(mail.html, 'no link in the HTML part').not.to.include('href');
+			});
+		});
+	});
+
+	it('Q67: files with the same attachment name are all attached after release, each under a name of its own', () => {
+		const to = recipient('q67-same-names');
+		// Q15 leaves the quarantine mandatory until the end of the spec: this form hands its files to the action.
+		setUploadsRequireQuarantine(false);
+		const sameNameFields = [
+			getInputTextNode({name: 'fullName', title: 'Full name'}),
+			...SAME_NAME_FILES.map(file => getInputFileNode({name: file.field, title: file.field}))
+		];
+		createPublishedLiveFormPage('same-names-mail-form', 'Same names mail form', sameNameFields, undefined, undefined, {
+			deferredActions: [getEmailContentActionNode({name: 'mailAfterRelease', to, attachFiles: true})]
+		}).then(({formId}) => {
+			cy.logout();
+			postDirectMultipartSubmission({formId, body: submissionWithSameNames('Ada'), headers: withSameOriginHeaders()})
+				.its('status').should('eq', 200);
+		});
+
+		attachmentsSentTo(to).then(attachments => {
+			const names = attachments.map(attachment => attachment.name);
+			expect(names, 'attachments of the mail after release').to.have.length(SAME_NAME_FILES.length);
+			expect(new Set(names.map(name => name.toLowerCase())).size, 'distinct attachment names').to.eq(names.length);
+			expect(names.slice(0, 2), 'the two scan.txt files').to.deep.equal(['scan.txt', 'scan (2).txt']);
+			// The accented letter becomes '_', or one '_' per byte if the server reads the name in another charset:
+			// either way both names collide, and the second one is numbered.
+			expect(names[2], 'the first statement').to.match(/^relev_+\.txt$/);
+			expect(names[3], 'the second statement').to.eq(names[2].replace(/\.txt$/, ' (2).txt'));
+			attachments.forEach((attachment, index) => {
+				expect(attachment.size, `size of ${attachment.name}`).to.eq(SAME_NAME_FILES[index].text.length);
 			});
 		});
 	});
