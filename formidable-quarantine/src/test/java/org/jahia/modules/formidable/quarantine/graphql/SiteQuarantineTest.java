@@ -179,8 +179,9 @@ class SiteQuarantineTest {
             }
         }
         return olderThanDays == null
-                ? new QuarantineRetention.Report(30, QuarantineRetention.Limit.PLATFORM, purged, List.of())
-                : new QuarantineRetention.Report(olderThanDays, QuarantineRetention.Limit.CALL, purged, List.of());
+                ? new QuarantineRetention.Report(30, QuarantineRetention.Limit.PLATFORM, purged, List.of(), List.of())
+                : new QuarantineRetention.Report(olderThanDays, QuarantineRetention.Limit.CALL, purged, List.of(),
+                        List.of());
     }
 
     private Held inState(String formId, HeldState state) {
@@ -779,6 +780,12 @@ class SiteQuarantineTest {
                     }
 
                     @Override
+                    public List<HeldRecord> finished(String siteKey, String formId, Instant createdBefore,
+                                                     int offset, int limit) {
+                        throw new NullPointerException(VALUE_MESSAGE);
+                    }
+
+                    @Override
                     public List<HeldRecord> due(String siteKey, String formId, Instant now, boolean ignoreSchedule,
                                                 int limit) {
                         throw new NullPointerException(VALUE_MESSAGE);
@@ -820,6 +827,7 @@ class SiteQuarantineTest {
         QuarantineRetention retention = new QuarantineRetention();
         retention.setStore(stores);
         retention.setCheckStore(stores);
+        retention.setQueries(stores);
         retention.setSites(new QuarantineSites() {
             @Override
             public List<String> withTree() {
