@@ -16,6 +16,8 @@ import org.jahia.modules.formidable.quarantine.store.HeldStates;
 import org.jahia.modules.formidable.quarantine.store.QuarantineStoreException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.annotation.Annotation;
 import java.time.Clock;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -209,6 +212,37 @@ class QuarantineRunLockTest {
     }
 
     @Test
+    void aSiteWithNoQuarantineTreeGivesAnEmptyReportWithNoLockTaken() throws Exception {
+        QuarantineRun run = newRun(600, Duration.ZERO);
+
+        RunReport report = run.runNow(SITE, FORM, true);
+
+        assertTrue(report.processed().isEmpty());
+        assertEquals(List.of(), lock.calls);
+        assertFalse(siteLocks.of(SITE).isLocked());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"siteA/home", "../x", "a/b", "."})
+    void runNowRefusesAKeyThatCannotNameASiteNodeBeforeAnyLock(String key) {
+        QuarantineRun run = newRun(600, Duration.ZERO);
+
+        assertThrows(IllegalArgumentException.class, () -> run.runNow(key, null, false));
+
+        assertEquals(List.of(), lock.calls);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"site.a", "a-site-key-of-seventy-characters-that-jahia-accepts-0123456789-abcdefg"})
+    void runNowRunsASiteKeyThatJahiaAccepts(String key) {
+        QuarantineRun run = newRun(600, Duration.ZERO);
+
+        RunReport report = assertDoesNotThrow(() -> run.runNow(key, null, false));
+
+        assertTrue(report.processed().isEmpty());
+    }
+
+    @Test
     void aSiteWhoseLockAnotherRunHoldsIsSkippedAndNothingIsMoved() throws Exception {
         Held held = stores.hold(FORM, "VERDICT:PASS\nA note");
         lock.heldElsewhere.add(SITE);
@@ -255,7 +289,9 @@ class QuarantineRunLockTest {
     void theLocksAreReleasedWhenTheTreeCannotBeRead() throws Exception {
         QuarantineRun run = newRun(600, Duration.ZERO);
         CheckStore unreadable = mock(CheckStore.class);
-        when(unreadable.forms(SITE)).thenThrow(new QuarantineStoreException("the tree cannot be read"));
+        // the site has a form before the lock; the read under the lock fails
+        when(unreadable.forms(SITE)).thenReturn(List.of(FORM))
+                .thenThrow(new QuarantineStoreException("the tree cannot be read"));
         run.setCheckStore(unreadable);
 
         assertThrows(QuarantineStoreException.class, () -> run.tryRun(SITE, null, false));
@@ -266,6 +302,7 @@ class QuarantineRunLockTest {
 
     @Test
     void theLeaseIsTheSettingOfTheRunAndANonPositiveOneFallsBackToTheDefault() throws Exception {
+        holdSubmissions(1);
         newRun(120, Duration.ZERO).tryRun(SITE, null, false);
         newRun(0, Duration.ZERO).tryRun(SITE, null, false);
 
