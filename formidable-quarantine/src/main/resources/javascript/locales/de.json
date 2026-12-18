@@ -125,6 +125,7 @@
 			"checksTable": "{{name}}: Prüfungen",
 			"verdict": "Ergebnis",
 			"reason": "Grund",
+			"checkDetail": "Detail der Prüfung:",
 			"decision": "Entscheidung",
 			"decisionFile": "Datei",
 			"at": "Am",

@@ -141,6 +141,9 @@ describe('Quarantine - 89 The manager screen in jContent', () => {
 		byRole('quarantine-detail').within(() => {
 			cy.get('h2').should('contain.text', FORM_TITLE);
 			byRole('quarantine-file').should('contain.text', 'claim-note.txt');
+			// the text the stub check gave with its verdict, after its label, as plain text
+			byRole('quarantine-check-detail').should('have.text', 'Detail from the check: INCONCLUSIVE')
+				.find('bdi').should('have.text', 'INCONCLUSIVE');
 			// the buttons are those of allowedOperations, in the fixed order
 			cy.get('[data-sel-role^="quarantine-action-"]').then($buttons => {
 				expect([...$buttons].map(button => button.dataset.selRole)).to.deep.equal(

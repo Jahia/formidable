@@ -125,6 +125,7 @@
 			"checksTable": "{{name}}: controles",
 			"verdict": "Veredicto",
 			"reason": "Motivo",
+			"checkDetail": "Detalle del control:",
 			"decision": "Decisión",
 			"decisionFile": "Archivo",
 			"at": "El",
