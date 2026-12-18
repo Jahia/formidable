@@ -12,6 +12,7 @@ Formidable is based on Jahia standard technologies:
 
 ## Prerequisites
 - Jahia 8.2.2+
+- app-shell 4.0+
 - JavaScript modules 1.2.0+
 - jContent 3.6+
 
