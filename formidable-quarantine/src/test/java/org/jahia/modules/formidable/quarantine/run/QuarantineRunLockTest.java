@@ -255,7 +255,7 @@ class QuarantineRunLockTest {
     }
 
     @Test
-    void theLocksAreReleasedWhenTheTreeCannotBeRead() throws Exception {
+    void theLocksAreReleasedWhenTheTreeCannotBeRead() {
         QuarantineRun run = newRun(600, Duration.ZERO);
         stores.dueRefused = true;
 

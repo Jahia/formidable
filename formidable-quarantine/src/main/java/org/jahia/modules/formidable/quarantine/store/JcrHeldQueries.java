@@ -42,14 +42,15 @@ public class JcrHeldQueries implements HeldQueries {
     static final String FORM_VARIABLE = "form";
     static final String STATE_VARIABLE = "state";
     static final String NOW_VARIABLE = "now";
+    private static final String AND_HELD = " AND held.[";
     /** The states of a submission that a pass of the run takes. */
     private static final List<String> TAKEN = List.of(HeldStates.CHECKING, HeldStates.HELD);
     /** A next attempt that has come. */
-    static final String ATTEMPT_CAME = " AND held.[" + QuarantineTree.NEXT_ATTEMPT + "] <= $" + NOW_VARIABLE;
+    static final String ATTEMPT_CAME = AND_HELD +QuarantineTree.NEXT_ATTEMPT + "] <= $" + NOW_VARIABLE;
     /** No next attempt; never inside an OR: the query engine of Jahia drops the whole OR that holds a NOT. */
     static final String NO_ATTEMPT = " AND NOT held.[" + QuarantineTree.NEXT_ATTEMPT + "] IS NOT NULL";
     /** A next attempt, come or not. */
-    static final String ANY_ATTEMPT = " AND held.[" + QuarantineTree.NEXT_ATTEMPT + "] IS NOT NULL";
+    static final String ANY_ATTEMPT = AND_HELD +QuarantineTree.NEXT_ATTEMPT + "] IS NOT NULL";
     /** The next attempt that comes first, then the oldest: the order of a pass among the submissions tried. */
     static final String BY_NEXT_ATTEMPT = " ORDER BY held.[" + QuarantineTree.NEXT_ATTEMPT + "] ASC, held.["
             + QuarantineTree.CREATED_AT + "] ASC";
@@ -213,7 +214,7 @@ public class JcrHeldQueries implements HeldQueries {
         StringBuilder sql = new StringBuilder("SELECT * FROM [").append(QuarantineTree.HELD_TYPE)
                 .append("] AS held WHERE ISDESCENDANTNODE(held, '").append(root).append("')");
         if (byForm) {
-            sql.append(" AND held.[").append(QuarantineTree.FORM_ID).append("] = $").append(FORM_VARIABLE);
+            sql.append(AND_HELD).append(QuarantineTree.FORM_ID).append("] = $").append(FORM_VARIABLE);
         }
         for (int index = 0; index < states; index++) {
             sql.append(index == 0 ? " AND (" : " OR ").append("held.[").append(QuarantineTree.STATE).append("] = $")
