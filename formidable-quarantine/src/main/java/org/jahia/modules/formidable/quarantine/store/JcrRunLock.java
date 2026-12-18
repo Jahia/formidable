@@ -30,7 +30,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * The {@link RunLock} of the module: a lock node {@code runLock} of the type {@code fmdbq:runLock} under the root of
  * the quarantine tree of a site, in live, written with a system session. It stores the server that holds the lock and
  * the end of its lease. Two owners that take the lock at the same moment both write the node; the repository saves
- * the first write and refuses the second as stale, so the second owner does not get the lock.
+ * the first write and refuses the second as stale, so the second owner does not get the lock. The lock writes no
+ * root: on a site with no quarantine tree, a take is refused and a lease whose root went is lost.
  *
  * <p>The owner of a lease is the server, named by {@code cluster.node.serverId} of its settings ({@value #STANDALONE}
  * when it has none), a token drawn for each activation of this component (Declarative Services creates a new
@@ -90,6 +91,9 @@ public class JcrRunLock implements RunLock {
 
     @Override
     public Optional<Lease> take(String siteKey, Duration length) throws QuarantineStoreException {
+        if (!HeldIds.isNodeName(siteKey)) {
+            throw new IllegalArgumentException("Not a site key");
+        }
         if (deactivated.get()) {
             log.info("The lock of the run of site {} is refused: the module stopped", siteKey);
             return Optional.empty();
@@ -170,7 +174,8 @@ public class JcrRunLock implements RunLock {
         private boolean write(JCRSessionWrapper session, Instant end) throws RepositoryException {
             String rootPath = QuarantineTree.rootPath(siteKey);
             if (!session.nodeExists(rootPath)) {
-                return true;
+                log.info("The lock of the run of site {} is refused: the site has no quarantine tree", siteKey);
+                return false;
             }
             JCRNodeWrapper root = session.getNode(rootPath);
             JCRNodeWrapper lock = root.hasNode(LOCK_NAME) ? root.getNode(LOCK_NAME) : null;
