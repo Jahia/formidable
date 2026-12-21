@@ -33,7 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.invocation.Invocation;
 import org.slf4j.Logger;
 
@@ -54,6 +54,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -248,7 +249,7 @@ class SiteQuarantineTest {
 
     /** The run holds and checks the submissions of every site whose key names a node: its managers open them too. */
     @ParameterizedTest
-    @ValueSource(strings = {"site.a", "o'site", "with space"})
+    @MethodSource("keysThatNameANode")
     void theApiOpensASiteWhoseKeyNamesANodeToItsManagers(String siteKey) {
         ManagerApi api = api(managers);
         managers.managedSites.add(siteKey);
@@ -257,13 +258,9 @@ class SiteQuarantineTest {
         assertNotNull(api.open(siteKey, GraphQLContext.newContext().build()), siteKey);
     }
 
-    @Test
-    void theApiOpensASiteWithAKeyOfMoreThanSixtyFourCharactersToItsManagers() {
-        ManagerApi api = api(managers);
-        String siteKey = "a".repeat(70);
-        managers.managedSites.add(siteKey);
-
-        assertNotNull(api.open(siteKey));
+    /** A dot, a quote, a space, more than 64 characters. */
+    static Stream<String> keysThatNameANode() {
+        return Stream.of("site.a", "o'site", "with space", "a".repeat(70));
     }
 
     @Test
