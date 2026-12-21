@@ -612,7 +612,9 @@ named `formidableQuarantine(siteKey)`:
   `additionalAccordionAccess` and privileged access to it. A role of an earlier version, granted on a form, becomes a
   site role once, and loses its privileged access then.
 - Each field `formidableQuarantine(siteKey)` checks the permission on the site node of the live workspace, under the
-  session of the user, before it reads anything. A site with no live node has no manager. A grant and a removal of
+  session of the user, before it reads anything. A site with no live node has no manager. The API, the download
+  and the run accept the same site keys: any key that can name a node, so a key with a dot, a quote or more than 64
+  characters too. A key that cannot name a node, such as `..` or `a/b`, opens nothing and is not checked. A grant and a removal of
   the role both apply from the next login of the user, with no publication: the platform writes the role of a site
   to the live workspace too.
 - A failure of the repository during the check answers an error, never the answer of a user who does not manage the

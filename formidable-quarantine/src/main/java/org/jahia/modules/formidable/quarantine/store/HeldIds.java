@@ -9,8 +9,6 @@ import java.util.regex.Pattern;
  */
 public final class HeldIds {
 
-    /** A site key: no path separator, so the key names one child of {@code /sites}. */
-    private static final Pattern SITE_KEY = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     /** The characters that a JCR name with no prefix cannot hold. */
     private static final String NOT_IN_A_NAME = "/:[]|*";
     /** A JCR identifier of a form: no path separator. */
@@ -24,15 +22,12 @@ public final class HeldIds {
 
     /**
      * Whether the value can name one node of JCR with no prefix: not empty, not {@code .} or {@code ..}, and none of
-     * {@code / : [ ] | *}. The name of a site node always is.
+     * {@code / : [ ] | *}. The name of a site node always is, so a site key that passes names one child of
+     * {@code /sites}.
      */
     public static boolean isNodeName(String value) {
         return value != null && !value.isEmpty() && !".".equals(value) && !"..".equals(value)
                 && value.chars().noneMatch(c -> NOT_IN_A_NAME.indexOf(c) >= 0);
-    }
-
-    public static boolean isSiteKey(String siteKey) {
-        return siteKey != null && SITE_KEY.matcher(siteKey).matches();
     }
 
     public static boolean isFormId(String formId) {
@@ -41,7 +36,7 @@ public final class HeldIds {
 
     /** @return the path of the held submission below the root of the site, or {@code null} for any other value */
     public static String pathOf(String siteKey, String id) {
-        if (!isSiteKey(siteKey) || id == null || !HELD_ID.matcher(id).matches()) {
+        if (!isNodeName(siteKey) || id == null || !HELD_ID.matcher(id).matches()) {
             return null;
         }
         return QuarantineTree.rootPath(siteKey) + "/" + id;

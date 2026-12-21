@@ -32,6 +32,8 @@ import org.jahia.modules.graphql.provider.dxm.DataFetchingException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.invocation.Invocation;
 import org.slf4j.Logger;
 
@@ -231,6 +233,57 @@ class SiteQuarantineTest {
         assertNull(api.open(null), "no key");
         managers.managedSites.clear();
         assertNull(api.open(SITE), "a user who manages no site");
+    }
+
+    /** The API with its services, for the user that the managers answer for. */
+    private ManagerApi api(Managers users) {
+        ManagerApi api = new ManagerApi(users, (key, formId) -> facts);
+        api.setStore(stores);
+        api.setCheckStore(stores);
+        api.setQueries(stores);
+        api.setOperations(new QuarantineOperations());
+        api.setRetention(new QuarantineRetention());
+        return api;
+    }
+
+    /** The run holds and checks the submissions of every site whose key names a node: its managers open them too. */
+    @ParameterizedTest
+    @ValueSource(strings = {"site.a", "o'site", "with space"})
+    void theApiOpensASiteWhoseKeyNamesANodeToItsManagers(String siteKey) {
+        ManagerApi api = api(managers);
+        managers.managedSites.add(siteKey);
+
+        assertNotNull(api.open(siteKey), siteKey);
+        assertNotNull(api.open(siteKey, GraphQLContext.newContext().build()), siteKey);
+    }
+
+    @Test
+    void theApiOpensASiteWithAKeyOfMoreThanSixtyFourCharactersToItsManagers() {
+        ManagerApi api = api(managers);
+        String siteKey = "a".repeat(70);
+        managers.managedSites.add(siteKey);
+
+        assertNotNull(api.open(siteKey));
+    }
+
+    @Test
+    void theApiAsksNoPermissionForAKeyThatNamesNoNode() {
+        List<String> asked = new ArrayList<>();
+        Managers recording = new FakeManagers() {
+            @Override
+            public boolean mayManage(String siteKey) {
+                asked.add(siteKey);
+                return true;
+            }
+        };
+        ManagerApi api = api(recording);
+
+        assertNull(api.open(".."));
+        assertNull(api.open(""));
+        assertNull(api.open("a/b"));
+        assertNull(api.open("a:b"));
+        assertNull(api.open(null, GraphQLContext.newContext().build()));
+        assertEquals(List.of(), asked);
     }
 
     @Test

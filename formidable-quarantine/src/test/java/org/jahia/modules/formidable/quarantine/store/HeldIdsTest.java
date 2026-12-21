@@ -1,6 +1,10 @@
 package org.jahia.modules.formidable.quarantine.store;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -20,6 +24,20 @@ class HeldIdsTest {
         assertEquals(ID, HeldIds.idOf("siteA", path));
     }
 
+    /** Keys that Jahia accepts for a site, as the run reads them: a dot, a quote, more than 64 characters. */
+    static Stream<String> keysThatJahiaAccepts() {
+        return Stream.of("site.a", "o'site", "a".repeat(70));
+    }
+
+    @ParameterizedTest
+    @MethodSource("keysThatJahiaAccepts")
+    void everyKeyThatNamesASiteNodeHasItsIdentifiers(String siteKey) {
+        String path = "/sites/" + siteKey + "/formidable-quarantine/" + ID;
+
+        assertEquals(path, HeldIds.pathOf(siteKey, ID));
+        assertEquals(ID, HeldIds.idOf(siteKey, path));
+    }
+
     @Test
     void anyOtherValueNamesNothing() {
         assertNull(HeldIds.pathOf("siteA", "../siteB/formidable-quarantine/" + ID));
@@ -27,6 +45,8 @@ class HeldIdsTest {
         assertNull(HeldIds.pathOf("siteA", ID.replace("/2026/", "/../")));
         assertNull(HeldIds.pathOf("siteA", "/" + ID));
         assertNull(HeldIds.pathOf("site/A", ID));
+        assertNull(HeldIds.pathOf("..", ID));
+        assertNull(HeldIds.pathOf("", ID));
         assertNull(HeldIds.pathOf(null, ID));
         assertNull(HeldIds.pathOf("siteA", null));
     }
