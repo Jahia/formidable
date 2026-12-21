@@ -151,7 +151,22 @@ class RunAndStubServletTest {
                 call(runServlet(true), "POST", null, Map.of("site", "../users")).status());
         assertEquals(HttpServletResponse.SC_BAD_REQUEST,
                 call(runServlet(true), "POST", null, Map.of("site", SITE, "form", FORM_ID + "/2026")).status());
+        assertEquals(HttpServletResponse.SC_BAD_REQUEST,
+                call(runServlet(true), "POST", null, Map.of("site", "..")).status());
+        assertEquals(HttpServletResponse.SC_BAD_REQUEST,
+                call(runServlet(true), "POST", null, Map.of("site", "a:b")).status());
         verify(run, never()).runNow(anyString(), any(), anyBoolean());
+    }
+
+    /** The run of the product accepts every key that names a site node: a dot, a quote, more than 64 characters. */
+    @Test
+    void theRunRunsEverySiteWhoseKeyNamesANode() throws Exception {
+        for (String siteKey : List.of("site.a", "o'site", "a".repeat(70))) {
+            Call post = call(runServlet(true), "POST", null, Map.of("site", siteKey));
+
+            assertEquals(HttpServletResponse.SC_OK, post.status(), siteKey);
+            verify(run).runNow(siteKey, null, false);
+        }
     }
 
     @Test

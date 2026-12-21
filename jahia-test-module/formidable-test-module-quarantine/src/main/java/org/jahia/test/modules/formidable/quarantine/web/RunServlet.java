@@ -49,9 +49,10 @@ public class RunServlet extends HttpServlet {
     static final String SITE_PARAMETER = "site";
     static final String FORM_PARAMETER = "form";
     static final String IGNORE_SCHEDULE_PARAMETER = "ignoreSchedule";
-    /** A site key, and a JCR identifier: no path separator, so the parameters name one folder of the tree. */
-    private static final Pattern SITE_KEY = Pattern.compile("[A-Za-z0-9_-]{1,64}");
+    /** A JCR identifier: no path separator, so the parameter names one folder of the tree. */
     private static final Pattern FORM_ID = Pattern.compile("[A-Fa-f0-9-]{1,64}");
+    /** The characters that a JCR name with no prefix cannot hold: the rule of the run for a site key. */
+    private static final String NOT_IN_A_NAME = "/:[]|*";
 
     private final transient ServerAdministrators administrators;
     private final transient LongSupplier scheduledPeriod;
@@ -101,7 +102,7 @@ public class RunServlet extends HttpServlet {
         }
         String site = req.getParameter(SITE_PARAMETER);
         String form = req.getParameter(FORM_PARAMETER);
-        if (site == null || !SITE_KEY.matcher(site).matches() || (form != null && !FORM_ID.matcher(form).matches())) {
+        if (!namesANode(site) || (form != null && !FORM_ID.matcher(form).matches())) {
             JsonAnswers.answer(resp, HttpServletResponse.SC_BAD_REQUEST,
                     JsonAnswers.error("the parameter site is required, and form names one form"));
             return;
@@ -133,6 +134,12 @@ public class RunServlet extends HttpServlet {
             JsonAnswers.answer(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     JsonAnswers.error("the run failed"));
         }
+    }
+
+    /** Whether the site key can name one site node: not empty, not {@code .} or {@code ..}, none of {@code / : [ ] | *}. */
+    static boolean namesANode(String siteKey) {
+        return siteKey != null && !siteKey.isEmpty() && !".".equals(siteKey) && !"..".equals(siteKey)
+                && siteKey.chars().noneMatch(c -> NOT_IN_A_NAME.indexOf(c) >= 0);
     }
 
     static JSONObject report(RunReport report, RunnerSettings settings) {
