@@ -547,6 +547,15 @@ named `formidableQuarantine(siteKey)`:
   inheritance of the ACL and has no entry, so no site role reads it.
 - The bytes of a file are a binary property of the item. They are never `jcr:data` of a file node, so no file
   servlet serves them, and no text extraction or listener reads them.
+- A site export and a whole-platform export leave the tree out. Its root type extends `jmix:noImportExport`, and
+  Jahia skips a node of that type with its subtree. Without the mixin, the export of a site with its live content
+  would hold the values, the sensitive values and the bytes of each held submission, the bytes in base64.
+  - The export of one node, such as a page or the site node from jContent, applies no such filter, and holds what its
+    session reads. No site role reads the tree, but root does: an export of the site node by root, with its live
+    content, holds the tree.
+  - An import does not read the mixin. An export file made with an earlier version, with its live content, still
+    holds the tree, and an import of that file would create the tree again. Delete such files, or protect them as the
+    quarantine itself.
 - The store computes the SHA-256 again before a release and before a download. The release reads each file once,
   into memory, because the actions of the engine take the bytes of a file as an array. The hash covers exactly the
   bytes that the actions receive:

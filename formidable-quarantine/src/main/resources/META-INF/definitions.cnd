@@ -12,8 +12,9 @@
 
 // The root of the tree of a site, named formidable-quarantine. It cuts the ACL inheritance (j:acl with
 // j:inherit=false) and holds no access control entry: a role granted on the site gives nothing here. runLock is the
-// lock of the run of the checks of the site, across the cluster.
-[fmdbq:quarantineRoot] > jmix:nodenameInfo, jmix:observable, jmix:unversionedBasemetadata, jmix:searchable, jmix:accessControlled
+// lock of the run of the checks of the site, across the cluster. jmix:noImportExport keeps the tree out of a site
+// export and a whole-platform export: Jahia skips such a node with its subtree.
+[fmdbq:quarantineRoot] > jmix:nodenameInfo, jmix:observable, jmix:unversionedBasemetadata, jmix:searchable, jmix:accessControlled, jmix:noImportExport
  + * (fmdbq:formQuarantine) = fmdbq:formQuarantine
  + runLock (fmdbq:runLock) = fmdbq:runLock
 
