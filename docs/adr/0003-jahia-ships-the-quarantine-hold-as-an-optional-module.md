@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-24
 decision-makers: the Formidable maintainers
 ---
@@ -43,4 +43,4 @@ Chosen option: "Jahia ships the hold as an optional module of the Formidable rep
 
 ### Confirmation
 
-An end-to-end scenario installs the engine, the hold module and one check module on a site with no test module, and asserts that a held file is checked on schedule, then released or sent to review. The test module runs the whole quarantine suite as a client of the public check API, with no hold of its own. The build compares the exported check API with its last release, and fails on an incompatible change that keeps the same major version.
+An end-to-end scenario installs the engine, the hold module and one check module on a site with no test module, and asserts that a held file is checked on schedule, then released or sent to review. The test module runs the whole quarantine suite as a client of the public check API, with no hold of its own. From the first release of the hold module, the build compares the exported check API with the last release and fails on an incompatible change that keeps the same major version, and before that release a reviewer checks each change to the check API.
