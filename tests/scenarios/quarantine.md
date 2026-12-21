@@ -1192,6 +1192,28 @@ test site.
 - The sensitive fields name the password field
 - The form does not show its values, so the detail has no value section
 
+### Q69 — A manager of a site with a long key releases its submission — control
+
+Jahia limits the characters of a site key, by default, and not its length.
+
+**Steps:**
+1. As root, create a site whose key has 70 characters, enable the quarantine
+   on it, grant the manager role to a user, and publish the site.
+2. As root, create a form on that site with the stub check, submit it with a
+   file that the run sends to review, and run the quarantine of the site.
+3. As the manager, open the screen of that site, open the submission, press
+   Release, then confirm.
+4. As root, read the held submissions of the form.
+
+**Expected:**
+- The list holds the one submission of the site
+- After the confirmation, the status region says "Submission released"
+- The submission is `releasing` or `completed`, and its audit names the
+  manager for the release
+
+**Control:** on a build where the manager side allows site keys of 64
+characters at most, the screen shows no row.
+
 ---
 
 ## The review digest
@@ -1439,3 +1461,4 @@ test, and back to `none` at the end.
 | Q64 | the product runs alone: its own check and its scheduled run decide a held submission, with no test module but the template set |
 | Q65 | a removed manager loses the quarantine at the next login, with no publication of the site |
 | Q67 | a site export carries no value and no byte of a held submission |
+| Q69 | every site whose submissions the run holds has managers who can release them |

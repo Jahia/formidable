@@ -455,16 +455,17 @@ export interface QuarantineRunReport {
 }
 
 /**
- * "Run now": one pass of the checks over the due held submissions of the test site, or of one form. A submission that
- * waits for its back-off is not due; ignoreSchedule takes it anyway, so a spec never waits for time. Server
- * administrators only: the spec runs it logged in as root.
+ * "Run now": one pass of the checks over the due held submissions of a site, the test site by default, or of one form.
+ * A submission that waits for its back-off is not due; ignoreSchedule takes it anyway, so a spec never waits for time.
+ * Server administrators only: the spec runs it logged in as root.
  */
-export const runQuarantine = (formId?: string, ignoreSchedule = false): Cypress.Chainable<QuarantineRunReport> =>
+export const runQuarantine = (formId?: string, ignoreSchedule = false, siteKey: string = FORMIDABLE_TEST_SITE.key):
+	Cypress.Chainable<QuarantineRunReport> =>
 	cy.request<QuarantineRunReport>({
 		method: 'POST',
 		url: QUARANTINE_RUN_PATH,
 		headers: QUARANTINE_POST_HEADERS,
-		qs: {site: FORMIDABLE_TEST_SITE.key, ...(formId ? {form: formId} : {}), ...(ignoreSchedule ? {ignoreSchedule: 'true'} : {})}
+		qs: {site: siteKey, ...(formId ? {form: formId} : {}), ...(ignoreSchedule ? {ignoreSchedule: 'true'} : {})}
 	}).its('body');
 
 /** The settings the next run applies. */
