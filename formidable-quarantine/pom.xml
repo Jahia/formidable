@@ -197,7 +197,7 @@
                         <Export-Package>org.jahia.modules.formidable.quarantine.api</Export-Package>
                         <!-- The engine's api from 0.7, the version this module was split out of. -->
                         <Import-Package>
-                            org.jahia.modules.formidable.engine.api;version="[0.7,1)",
+                            org.jahia.modules.formidable.engine.api;version="[0.7,2)",
                             <!-- what the platform exports, whichever version: the save check uses the 1.1 API only -->
                             javax.validation;version="[1.1,3)",
                             *
