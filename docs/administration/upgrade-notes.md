@@ -7,7 +7,7 @@ are in-place module installs; only the transitions listed here need attention.
 
 | From | To | How |
 |---|---|---|
-| 0.6.x | 1.0.0 | In-place module install. Then redeploy each module that declares its own form content types, after `formidable-elements`, so that their items get the conditional display rules (see below). To be verified on a real 0.6.x instance before the release |
+| 0.6.x | 1.0.0 | In-place module install. Then redeploy each module that declares its own form content types, after `formidable-elements`, so that their items get the conditional display rules (see below). The quarantine of the uploads, `formidable-quarantine`, is a new and optional module. Install it next to the engine, and enable it on each site that uses it (see below). The upload limits are enforced, and each upload refusal has its own code (see below). To be verified on a real 0.6.x instance before the release |
 | 0.5.x | 0.6.0 | In-place module install of the engine and the JavaScript modules. New and optional: `formidable-forms-import`, the import of the forms and results of Jahia Forms, a module of its own to install next to the engine and enable on the site that migrates, on it alone (see below). To be verified on a real 0.5.0 instance before the release |
 | 0.4.x | 0.5.0 | In-place module install. At the first start the configuration moves to five files, one per theme, the settings carried over, and the 0.5.0 wave of startup migrations renames the prefixed properties (see below). Verified on a real 0.4.0 instance (2026-09-10) |
 | 0.3.x | 0.4.0 | The reinstall procedure below (formidable-elements changed identity), then the 0.4.0 wave of startup migrations runs at the first start. Verified on a real 0.3.0 instance (2026-09-02) |
@@ -32,6 +32,8 @@ the settings it adds, file by file, so that you know which lines to review after
 
 | Version | File (`karaf/etc/`) | Settings added |
 |---|---|---|
+| 1.0.0 | `org.jahia.modules.formidable.uploads.cfg` | `uploadsRequireQuarantine`, at `false`: nothing changes until you set it — [A mandatory quarantine](configuration.md#a-mandatory-quarantine). `uploadMaxPartCount`, at `1000`: a request with more parts is refused — [Upload limits](configuration.md#upload-limits) |
+| 1.0.0 | `org.jahia.modules.formidable.quarantine.run.cfg`, `….retention.cfg`, `….digest.cfg`, `….files.cfg` | Four new files, shipped by `formidable-quarantine` and present only where that module is installed. The module reads them as they stand, and appends nothing to them at start. See [The files of the quarantine module](configuration.md#the-files-of-the-quarantine-module) |
 | 0.6.0 | `org.jahia.modules.formidable.formsImport.cfg` | A new file, shipped by `formidable-forms-import` and present only where that module is installed: `maxFileSizeMb`. Read as it stands — the module appends nothing to it at start |
 | 0.5.0 | — | None: the five files are new in this version and ship every setting |
 
@@ -51,6 +53,92 @@ The developer of a module whose own types declare `fmdbmix:formContent`. A type 
 when its module registered it, as [Startup migrations](#startup-migrations) measured for the field actions. Until
 that module is redeployed after `formidable-elements`, or Jahia restarts, the editor of its items shows no
 **Conditional display** section. The types of `formidable-elements` take the new supertype when it deploys.
+
+## 0.6.x → 1.0.0: the quarantine of the uploads is a module of its own, optional
+
+Nothing to migrate. Install the module only on a platform whose forms keep their uploads in quarantine.
+
+### What changes
+
+1.0.0 adds the module `formidable-quarantine`. The module keeps the files of a form whose switch **Hold uploads in
+quarantine** is on. It runs checks on the files, then releases or rejects each submission. The module also adds the manager
+screen of the quarantine to jContent.
+
+The engine works without the module. A site uses the module once you enable the module on the
+site. See [The quarantine of the uploads](quarantine.md).
+
+### Who is affected
+
+Nobody by default. A form whose switch is off submits, stores, mails and forwards as before. A form whose switch is
+on needs the module on its site, or it refuses a submission with a file with [FMDB-018](error-codes.md).
+
+The module creates its two site roles, `formidable-quarantine-manager` and `formidable-quarantine-file-access`, only
+when a role is missing. A role that exists keeps its access, and the upgrade migrates nothing. The module adds back
+only `formidableQuarantineManage` to the manager role when the role lacks it. It never adds `jContentAccess`,
+`additionalAccordionAccess` or privileged access to an existing role, and it never changes the file access role.
+
+The download of a held file is off by default. The setting `fileAccess` of
+`org.jahia.modules.formidable.quarantine.files` is `none`, so no reviewer downloads a file until a server
+administrator sets `download` ([The file access](quarantine.md#the-file-access)).
+
+### An earlier build of the quarantine module left version histories
+
+This applies only to an instance that ran a build of `formidable-quarantine` from before 1.0.0. The types of its
+tree then extended `jnt:content`, which is versionable. So each node of the tree got a version history in the
+version storage (`jcr:system/jcr:versionStorage`), and a removed node left its history behind. From 1.0.0, no node
+of the tree is versionable, and no step is needed to deploy: the module deploys over the earlier definitions, and
+the nodes written before keep working.
+
+The nodes written before keep four version properties that no longer have a definition: `jcr:baseVersion`,
+`jcr:isCheckedOut`, `jcr:predecessors` and `jcr:versionHistory`. This has two visible effects, both expected and
+harmless:
+
+- The first write or removal of an old node logs one warning for each of these properties:
+  `ItemManager - Fallback to nt:unstructured due to unknown property definition`. Two new outcomes of the run on
+  old submissions log about 16 lines, and a purge of 17 old submissions about 1,100. The warnings change no data,
+  and they stop once the retention has purged the old submissions.
+- On the `values` and `sensitive` nodes of an old submission, `jcr:versionHistory` stays visible as a property,
+  because their residual definition `- * (string)` matches it. The module reads only the fields that the submission
+  names, so the property never reaches a manager or an action.
+
+The histories already written stay until an administrator removes them:
+
+1. Let the scheduled purge, or the mutation `purge`, delete the old submissions first. A history whose node still
+   exists is not an orphan, and stays.
+2. Run the orphan purge of the version storage of Jahia: `NodeVersionHistoryHelper.checkOrphaned` with deletion on
+   (`org.jahia.services.history`). It reads the whole version storage of the platform, not only the quarantine, so
+   its time grows with the size of that storage. Run it at a quiet time, after a backup, and plan it with the
+   owner of the platform.
+
+## 0.6.x → 1.0.0: the upload limits are enforced, and each refusal has its own code
+
+Nothing to migrate. Check the forms that take files.
+
+### What changes
+
+- The server now enforces `uploadMaxFileCount`. Before, the setting was read but never checked, so a form took any
+  number of files. A request with more files gets `FMDB-021`.
+- The server accepts a file only when its content and its last extension both match the types of the field. A file
+  with no extension, a file whose last extension is not one of the types (`report.pdf.exe`), and a file whose
+  content Tika does not know (`random.pdf`) are refused with `FMDB-010`, on a field whose types are not `*/*`.
+  See [Allowed file types](configuration.md#allowed-file-types).
+- A new setting, `uploadMaxPartCount` (default 1000), bounds the parts of a request: one per value of a field,
+  one per file, declared or not. A request with more parts gets HTTP 413 and `FMDB-022`.
+- `FMDB-007` now means a broken or unreadable body only. A file over `uploadMaxFileSizeBytes` gets HTTP 413 and
+  `FMDB-019`, and a request that grows over `uploadMaxRequestSizeBytes` while it is read gets HTTP 413 and
+  `FMDB-003`. The answer of these refusals carries an `upload` object: [Formidable Error Codes](error-codes.md).
+- A file field whose **Multiple files** is off takes one file. A request with a second file in that field gets
+  `FMDB-020`.
+- A file field can lower the size and the number of its files. The save refuses a value above the server limit:
+  [Upload limits of a file field](configuration.md#upload-limits-of-a-file-field).
+
+### Who is affected
+
+- A form whose visitors send more files than `uploadMaxFileCount`, all file fields together, or more than 1000
+  values and files. Raise the setting if that is expected.
+- A form that took files with no extension, or files named after another type than their content.
+- A client or a script that reads `FMDB-007` for a size refusal, or that compares the whole body of a refusal.
+- A client or a script that sends several files to a field whose **Multiple files** is off.
 
 ## 0.5.x → 0.6.0: the import of Jahia Forms is a module of its own, optional
 

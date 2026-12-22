@@ -17,6 +17,7 @@ public @interface UploadsConfig {
     long DEFAULT_UPLOAD_MAX_FILE_SIZE_BYTES = 10_485_760L;
     long DEFAULT_UPLOAD_MAX_REQUEST_SIZE_BYTES = 52_428_800L;
     int DEFAULT_UPLOAD_MAX_FILE_COUNT = 10;
+    int DEFAULT_UPLOAD_MAX_PART_COUNT = 1000;
     /** Tika's registry of the version the engine embeds: which MIME type an extension stands for. */
     String TIKA_REGISTRY = "https://github.com/apache/tika/blob/3.3.2/tika-core/src/main/resources/org/apache/tika/mime/tika-mimetypes.xml";
 
@@ -43,6 +44,14 @@ public @interface UploadsConfig {
     int uploadMaxFileCount() default DEFAULT_UPLOAD_MAX_FILE_COUNT;
 
     @AttributeDefinition(
+            name = "Max part count per request",
+            description = "Maximum number of parts in a single multipart request: one per value of a field, one per " +
+                    "file, declared or not. Bounds a flood of tiny parts within the request size. Default: 1000.",
+            type = AttributeType.INTEGER
+    )
+    int uploadMaxPartCount() default DEFAULT_UPLOAD_MAX_PART_COUNT;
+
+    @AttributeDefinition(
             name = "Allowed file types",
             description = "The file types a file field may accept, comma-separated: an extension (pdf, docx), a MIME " +
                     "type (application/pdf), a wildcard (image/*) or */* for any file. An extension stands for the " +
@@ -55,4 +64,13 @@ public @interface UploadsConfig {
             type = AttributeType.STRING
     )
     String uploadAllowedTypes() default "jpg,png,gif,webp,pdf,doc,docx,xls,xlsx,odt,ods,txt,csv,mp4,webm,ogv,mkv";
+
+    @AttributeDefinition(
+            name = "Uploads require a quarantine",
+            description = "When true, a form whose option 'Hold uploads in quarantine' is off hands its uploads to " +
+                    "no action: it keeps its values and drops its files. Applies to every form of the platform. " +
+                    "Default: false.",
+            type = AttributeType.BOOLEAN
+    )
+    boolean uploadsRequireQuarantine() default false;
 }

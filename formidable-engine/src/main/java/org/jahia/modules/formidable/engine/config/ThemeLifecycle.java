@@ -33,7 +33,8 @@ import java.util.function.Function;
  * migration still has to carry would read, to the migration, as a value the administrator chose.
  *
  * @param <C> the theme's definition
- * @param <S> the theme's snapshot, an immutable record of what its getters serve
+ * @param <S> the theme's snapshot, an immutable record of what its getters serve; it may hold a component that
+ *            replaces itself between two callbacks, such as the CAPTCHA HTTP client after a failed request
  */
 public final class ThemeLifecycle<C extends Annotation, S> {
 

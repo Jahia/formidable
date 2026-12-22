@@ -40,6 +40,7 @@ described in [Custom validation](../architecture/custom-validation.md) and
 | `--fmdb-field-action-checking-gap` | `0.375em` | Space between the glyph and the text |
 | `--fmdb-field-action-checking-glyph-size` | `1em` | Size of the turning glyph (follows the font size) |
 | `--fmdb-field-action-checking-turn` | `1s` | Duration of one turn of the glyph (none under `prefers-reduced-motion`) |
+| `--fmdb-file-selection-problem-indent` | `1rem` | Indent of each problem line in the region of a file field that says which files were not added |
 
 A softer look, for instance:
 
@@ -246,7 +247,7 @@ and dashed; these variables are the intended surface for a site that wants it to
 
 | Variable | Default | Description |
 |---|---|---|
-| `--fmdb-zone-actions-margin` | `1rem` | Space between the buttons row and the zone (set on the row, so the zone's Page Builder frame hugs the zone) |
+| `--fmdb-zone-actions-margin` | `1rem` | Space between the buttons row and the zone (set on the row, so the zone's Page Builder frame hugs the zone), and space above the **Quarantine checks** and **Actions after release** zones of a form that holds its uploads (set on those zones, `fmdb-authoring-checks` and `fmdb-authoring-deferred-actions`) |
 | `--fmdb-zone-actions-padding` | `0.75rem` | Inner spacing of the zone |
 | `--fmdb-zone-actions-border` | `1px dashed #b8bcc4` | Border of the zone |
 | `--fmdb-zone-actions-radius` | `4px` | Corner radius of the zone |
@@ -261,7 +262,7 @@ and dashed; these variables are the intended surface for a site that wants it to
 | `--fmdb-zone-actions-warning-bg` | `#fff7ed` | Background of the "no action" warning, and of the warning of a redirect card |
 | `--fmdb-zone-actions-warning-border` | `#f59e0b` | Left border of both warnings |
 | `--fmdb-zone-actions-warning-color` | `#9a3412` | Text colour of both warnings |
-| `--fmdb-zone-actions-error-bg` | `#fef2f2` | Background of the captcha line while the instance has no captcha set up (the form cannot be sent), and of a field zone's call-out while the site has no field-action type enabled (nothing can be added) |
+| `--fmdb-zone-actions-error-bg` | `#fef2f2` | Background of the captcha line while the instance has no captcha set up (the form cannot be sent), and of the call-out of a field zone or of the checks zone while the site has no type of that list enabled (nothing can be added) |
 | `--fmdb-zone-actions-error-border` | `#dc2626` | Border colour of that line, left border of that call-out |
 | `--fmdb-zone-actions-error-color` | `#991b1b` | Text colour of both |
 | `--fmdb-zone-field-actions-margin` | `0.5rem 0 0 1.25rem` | Margin of a field's zone, inset under the field |

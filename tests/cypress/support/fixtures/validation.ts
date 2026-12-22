@@ -18,10 +18,17 @@ export interface RangeValidationMessages extends BaseValidationMessages {
 	msgBadInput?: string;
 }
 
+/** The messages of a file field's upload limits; each may hold {{name}} and {{limit}}, or {{count}}. */
+export interface FileValidationMessages extends BaseValidationMessages {
+	msgFileTooLarge?: string;
+	msgTooManyFiles?: string;
+}
+
 export type ValidationMessages =
 	| BaseValidationMessages
 	| TextValidationMessages
-	| RangeValidationMessages;
+	| RangeValidationMessages
+	| FileValidationMessages;
 
 const toValidationProperties = (messages: ValidationMessages): NodeProperty[] => {
 	const entries: Array<[string, string | undefined]> = [
@@ -34,6 +41,8 @@ const toValidationProperties = (messages: ValidationMessages): NodeProperty[] =>
 		['msgRangeOverflow', (messages as RangeValidationMessages).msgRangeOverflow],
 		['msgStepMismatch', (messages as RangeValidationMessages).msgStepMismatch],
 		['msgBadInput', (messages as RangeValidationMessages).msgBadInput],
+		['msgFileTooLarge', (messages as FileValidationMessages).msgFileTooLarge],
+		['msgTooManyFiles', (messages as FileValidationMessages).msgTooManyFiles],
 	];
 
 	return entries

@@ -1,6 +1,7 @@
 package org.jahia.modules.formidable.engine.servlet;
 
 import org.jahia.modules.formidable.engine.servlet.FormDataParser;
+import org.jahia.modules.formidable.engine.files.FileFieldLimits;
 import org.jahia.modules.formidable.engine.logic.ConditionalLogicRule;
 import org.jahia.modules.formidable.engine.migration.RemovedIn;
 import org.jahia.modules.formidable.engine.options.FormidableOptionsSourceService;
@@ -537,7 +538,8 @@ class FormFieldMetadataCollector {
                 choices,
                 choicesUnresolvable,
                 acceptedTypes,
-                constraints
+                constraints,
+                fileField ? FileFieldLimits.of(node) : FileFieldLimits.NONE
         );
     }
 

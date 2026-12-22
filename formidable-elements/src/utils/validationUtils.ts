@@ -79,7 +79,8 @@ const buildMessageId = (input: FormInputElement, prefix: string): string => {
 const buildErrorId = (input: FormInputElement): string => buildMessageId(input, ERROR_CLASS);
 const buildWarningId = (input: FormInputElement): string => buildMessageId(input, WARNING_CLASS);
 
-const updateDescribedBy = (
+/** Adds an id to the control's aria-describedby, or removes it, and keeps every other id there. */
+export const updateDescribedBy = (
 	input: FormInputElement,
 	errorId: string,
 	add: boolean
@@ -137,6 +138,11 @@ export interface ShowFieldErrorOptions {
 	 * A constraint message stays text.
 	 */
 	html?: boolean;
+	/**
+	 * False when the caller announces the message itself, in a region that stays in the page or through the focus:
+	 * a role=status inserted with its text is often not read, and one read on top of the focus is read twice.
+	 */
+	live?: boolean;
 }
 
 export const showFieldError = (
@@ -154,7 +160,9 @@ export const showFieldError = (
 	const errorEl = document.createElement('div');
 	errorEl.id = buildErrorId(input);
 	errorEl.className = ERROR_CLASS;
-	errorEl.setAttribute('role', 'status');
+	if (options.live !== false) {
+		errorEl.setAttribute('role', 'status');
+	}
 	if (options.html) {
 		errorEl.innerHTML = message;
 	} else {

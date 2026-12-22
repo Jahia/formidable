@@ -69,6 +69,17 @@ describe('accepts', () => {
 		expect(accepts(file('cv.pdf'), types)).toBe(true);
 		expect(accepts(file('run.exe', 'application/x-msdownload'), types)).toBe(false);
 	});
+
+	it('reads the last extension only, without case, as the server does', () => {
+		const pdfOnly: FileTypes = {tokens: ['application/pdf'], shown: {'application/pdf': ['.pdf']}, recognised: {'application/pdf': ['.pdf']}};
+
+		expect(accepts(file('test.pdf.exe'), pdfOnly)).toBe(false);
+		expect(accepts(file('test.pdf.exe', 'application/x-msdownload'), pdfOnly)).toBe(false);
+		expect(accepts(file('test.docx.exe'), pdfOnly)).toBe(false);
+		expect(accepts(file('test.exe.pdf'), pdfOnly)).toBe(true);
+		expect(accepts(file('test.PDF'), pdfOnly)).toBe(true);
+		expect(accepts(file('test.pdf.'), pdfOnly)).toBe(false);
+	});
 });
 
 describe('getDisplayFormats', () => {

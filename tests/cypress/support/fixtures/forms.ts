@@ -4,6 +4,7 @@ import {JContent} from '@jahia/jcontent-cypress/dist/page-object/jcontent';
 import {FORMIDABLE_TEST_SITE} from "./site";
 import {Form, FORM_HYDRATION_TIMEOUT_MS, isFormHydrated} from '../../page-object';
 import {JahiaNode, NodeProperty} from './types';
+import {getSampleCheckNode} from './quarantine';
 
 interface CreateFormNodeOptions {
 	actions?: JahiaNode[];
@@ -11,6 +12,18 @@ interface CreateFormNodeOptions {
 	fieldListProperties?: NodeProperty[];
 	/** Properties of the 'actions' list node; only created when actions are given. */
 	actionListProperties?: NodeProperty[];
+	/**
+	 * Turns the switch "Hold uploads in quarantine" of the form on (fmdbmix:quarantine), with these nodes in its
+	 * "Actions after release" list; an empty array turns the switch on with an empty list.
+	 */
+	deferredActions?: JahiaNode[];
+	/**
+	 * The nodes of the "Checks" list of a form, which turns the switch on (fmdbmix:quarantine) as deferredActions does:
+	 * each a type that carries fmdbmix:qualifier, such as the samples' fmdbsample:sampleCheck or the stub checks of the
+	 * quarantine test module. A form with the switch on and no list given gets one sample check, so the sample hold
+	 * claims it (getSampleCheckNode); an empty array gives an empty list.
+	 */
+	qualifiers?: JahiaNode[];
 	mixins?: string[];
 	/** Parent of the form node; the site's contents folder by default. */
 	parentPath?: string;
@@ -68,7 +81,9 @@ const buildFormChildren = (
 	formElements: JahiaNode[],
 	actions: JahiaNode[] = [],
 	fieldListProperties: NodeProperty[] = [],
-	actionListProperties: NodeProperty[] = []
+	actionListProperties: NodeProperty[] = [],
+	deferredActions?: JahiaNode[],
+	qualifiers?: JahiaNode[]
 ): JahiaNode[] => ([
 	{
 		name: 'fields',
@@ -83,6 +98,22 @@ const buildFormChildren = (
 			properties: actionListProperties,
 			children: actions
 		}]
+		: []),
+	...(deferredActions
+		? [{
+			name: 'deferredActions',
+			primaryNodeType: 'fmdb:deferredActionList',
+			properties: [],
+			children: deferredActions
+		}]
+		: []),
+	...(qualifiers
+		? [{
+			name: 'qualifiers',
+			primaryNodeType: 'fmdb:qualifierList',
+			properties: [],
+			children: qualifiers
+		}]
 		: [])
 ]);
 
@@ -92,16 +123,20 @@ export const createFormNode = (
 	formElements: JahiaNode[] = [],
 	options: CreateFormNodeOptions = {}
 ) => {
+	// the sample hold claims only a form whose list holds a sample check; any other form goes to formidable-quarantine
+	const qualifiers = options.qualifiers ?? (options.deferredActions ? [getSampleCheckNode()] : undefined);
 	return addNode({
 		parentPathOrId: options.parentPath ?? CONTENT_PATH,
 		name: formName,
 		primaryNodeType: 'fmdb:form',
-		mixins: options.mixins || [],
+		// either list of the switch turns it on: without the mixin, fmdb:form accepts neither child
+		mixins: [...(options.mixins || []), ...(options.deferredActions || qualifiers ? ['fmdbmix:quarantine'] : [])],
 		properties: [
 			{name: 'jcr:title', value: formTitle, language: 'en'},
 			...(options.properties || [])
 		],
-		children: buildFormChildren(formElements, options.actions, options.fieldListProperties, options.actionListProperties)
+		children: buildFormChildren(formElements, options.actions, options.fieldListProperties, options.actionListProperties,
+			options.deferredActions, qualifiers)
 	});
 };
 
