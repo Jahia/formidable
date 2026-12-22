@@ -7,8 +7,7 @@ are in-place module installs; only the transitions listed here need attention.
 
 | From | To | How |
 |---|---|---|
-| 0.6.x | 1.0.0 | In-place module install. Then redeploy each module that declares its own form content types, after `formidable-elements`, so that their items get the conditional display rules (see below). To be verified on a real 0.6.x instance before the release |
-| 0.6.x | 0.7.0 | In-place module install. The quarantine of the uploads, `formidable-quarantine`, is a new and optional module. Install it next to the engine, and enable it on each site that uses it (see below). The upload limits are enforced, and each upload refusal has its own code (see below) |
+| 0.6.x | 1.0.0 | In-place module install. Then redeploy each module that declares its own form content types, after `formidable-elements`, so that their items get the conditional display rules (see below). The quarantine of the uploads, `formidable-quarantine`, is a new and optional module. Install it next to the engine, and enable it on each site that uses it (see below). The upload limits are enforced, and each upload refusal has its own code (see below). To be verified on a real 0.6.x instance before the release |
 | 0.5.x | 0.6.0 | In-place module install of the engine and the JavaScript modules. New and optional: `formidable-forms-import`, the import of the forms and results of Jahia Forms, a module of its own to install next to the engine and enable on the site that migrates, on it alone (see below). To be verified on a real 0.5.0 instance before the release |
 | 0.4.x | 0.5.0 | In-place module install. At the first start the configuration moves to five files, one per theme, the settings carried over, and the 0.5.0 wave of startup migrations renames the prefixed properties (see below). Verified on a real 0.4.0 instance (2026-09-10) |
 | 0.3.x | 0.4.0 | The reinstall procedure below (formidable-elements changed identity), then the 0.4.0 wave of startup migrations runs at the first start. Verified on a real 0.3.0 instance (2026-09-02) |
@@ -33,8 +32,8 @@ the settings it adds, file by file, so that you know which lines to review after
 
 | Version | File (`karaf/etc/`) | Settings added |
 |---|---|---|
-| 0.7.0 | `org.jahia.modules.formidable.uploads.cfg` | `uploadsRequireQuarantine`, at `false`: nothing changes until you set it — [A mandatory quarantine](configuration.md#a-mandatory-quarantine). `uploadMaxPartCount`, at `1000`: a request with more parts is refused — [Upload limits](configuration.md#upload-limits) |
-| 0.7.0 | `org.jahia.modules.formidable.quarantine.run.cfg`, `….retention.cfg`, `….digest.cfg`, `….files.cfg` | Four new files, shipped by `formidable-quarantine` and present only where that module is installed. The module reads them as they stand, and appends nothing to them at start. See [The files of the quarantine module](configuration.md#the-files-of-the-quarantine-module) |
+| 1.0.0 | `org.jahia.modules.formidable.uploads.cfg` | `uploadsRequireQuarantine`, at `false`: nothing changes until you set it — [A mandatory quarantine](configuration.md#a-mandatory-quarantine). `uploadMaxPartCount`, at `1000`: a request with more parts is refused — [Upload limits](configuration.md#upload-limits) |
+| 1.0.0 | `org.jahia.modules.formidable.quarantine.run.cfg`, `….retention.cfg`, `….digest.cfg`, `….files.cfg` | Four new files, shipped by `formidable-quarantine` and present only where that module is installed. The module reads them as they stand, and appends nothing to them at start. See [The files of the quarantine module](configuration.md#the-files-of-the-quarantine-module) |
 | 0.6.0 | `org.jahia.modules.formidable.formsImport.cfg` | A new file, shipped by `formidable-forms-import` and present only where that module is installed: `maxFileSizeMb`. Read as it stands — the module appends nothing to it at start |
 | 0.5.0 | — | None: the five files are new in this version and ship every setting |
 
@@ -55,13 +54,13 @@ when its module registered it, as [Startup migrations](#startup-migrations) meas
 that module is redeployed after `formidable-elements`, or Jahia restarts, the editor of its items shows no
 **Conditional display** section. The types of `formidable-elements` take the new supertype when it deploys.
 
-## 0.6.x → 0.7.0: the quarantine of the uploads is a module of its own, optional
+## 0.6.x → 1.0.0: the quarantine of the uploads is a module of its own, optional
 
 Nothing to migrate. Install the module only on a platform whose forms keep their uploads in quarantine.
 
 ### What changes
 
-0.7.0 adds the module `formidable-quarantine`. The module keeps the files of a form whose switch **Hold uploads in
+1.0.0 adds the module `formidable-quarantine`. The module keeps the files of a form whose switch **Hold uploads in
 quarantine** is on. It runs checks on the files, then releases or rejects each submission. The module also adds the manager
 screen of the quarantine to jContent.
 
@@ -84,9 +83,9 @@ administrator sets `download` ([The file access](quarantine.md#the-file-access))
 
 ### An earlier build of the quarantine module left version histories
 
-This applies only to an instance that ran a build of `formidable-quarantine` from before 0.7.0. The types of its
+This applies only to an instance that ran a build of `formidable-quarantine` from before 1.0.0. The types of its
 tree then extended `jnt:content`, which is versionable. So each node of the tree got a version history in the
-version storage (`jcr:system/jcr:versionStorage`), and a removed node left its history behind. From 0.7.0, no node
+version storage (`jcr:system/jcr:versionStorage`), and a removed node left its history behind. From 1.0.0, no node
 of the tree is versionable, and no step is needed to deploy: the module deploys over the earlier definitions, and
 the nodes written before keep working.
 
@@ -111,7 +110,7 @@ The histories already written stay until an administrator removes them:
    its time grows with the size of that storage. Run it at a quiet time, after a backup, and plan it with the
    owner of the platform.
 
-## 0.6.x → 0.7.0: the upload limits are enforced, and each refusal has its own code
+## 0.6.x → 1.0.0: the upload limits are enforced, and each refusal has its own code
 
 Nothing to migrate. Check the forms that take files.
 

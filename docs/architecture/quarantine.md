@@ -152,7 +152,7 @@ the check says so in the Page Builder and in the content editor.
 The check API follows semantic versioning, and `api/package-info.java` declares the version of the package. A check
 module outside the repository compiles against this package. ADR 0003 decides that the build compares the exported
 package with its last release. The comparison needs a released artifact of the module, and a production tag is not
-one. The first released artifact is the release 0.7.0. No pom of the repository configures the comparison
+one. The first released artifact is the release 1.0.0. No pom of the repository configures the comparison
 yet, so a reviewer checks each change to `org.jahia.modules.formidable.quarantine.api` by hand, with these rules:
 
 - `Qualifier` is marked `@ConsumerType`, because a check module implements it. A new method of `Qualifier` with no
