@@ -161,10 +161,19 @@ export function siteKeyFromRoute(pathname: string, contextPath = ''): string | u
     }
 }
 
-/** The site of the route, or the site of the jContent context when the route names none. */
+/**
+ * The site of a jContent app route, or the site of the jContent context on any other page. A route whose site
+ * segment does not decode opens no site.
+ */
 export function currentSiteKey(): string | undefined {
     const context = uiContext();
-    return siteKeyFromRoute(globalThis.location.pathname, context.contextPath ?? '') ?? context.siteKey;
+    const contextPath = context.contextPath ?? '';
+    const pathname = globalThis.location.pathname;
+    if (!JCONTENT_APP_ROUTE.test(pathname.slice(contextPath.length))) {
+        return context.siteKey;
+    }
+
+    return siteKeyFromRoute(pathname, contextPath);
 }
 
 /** A date of the API (ISO-8601, UTC) for a reader, in the language of the interface; the raw value when unreadable. */

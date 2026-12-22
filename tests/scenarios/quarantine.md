@@ -48,6 +48,8 @@ Specs:
   release.
 - `tests/cypress/e2e/quarantine/99-quarantine-operations.cy.ts` covers Q05,
   Q18, Q20 and Q24: the operations of a manager, the audit and the retention.
+- `tests/cypress/e2e/quarantine/101-quarantine-long-site-key.cy.ts` covers Q69:
+  a manager of a site with a 70-character key.
 
 ## Vocabulary
 
@@ -205,6 +207,7 @@ supertype in Q67, the control build removes that part and keeps the type:
 | Q49 | schedules no run: `RunSchedule.configure` with its body replaced by `job.unschedule();`. Q49 fails on the bound of its wait, the submission still `held` |
 | Q64 | keeps the scheduled run off: spec 86 with the period of its run set to 0. Q64 fails on the bound of its wait, both submissions still `held` |
 | Q67 | exports the quarantine tree with the site: `fmdbq:quarantineRoot` without the supertype `jmix:noImportExport`. Q67 fails by assertion on the types of the tree and on the full name |
+| Q69 | limits the manager side to site keys of 64 characters at most: `ManagerApi`, `PlatformManagers` and `HeldIds.pathOf` check the key with `[A-Za-z0-9_-]{1,64}` in place of `HeldIds.isNodeName`. Q69 fails by assertion: the screen of the site shows no row |
 
 ---
 

@@ -218,12 +218,7 @@ class SiteQuarantineTest {
 
     @Test
     void theApiOpensTheQuarantineOfASiteToItsManagersAlone() {
-        ManagerApi api = new ManagerApi(managers, (siteKey, formId) -> facts);
-        api.setStore(stores);
-        api.setCheckStore(stores);
-        api.setQueries(stores);
-        api.setOperations(new QuarantineOperations());
-        api.setRetention(new QuarantineRetention());
+        ManagerApi api = api(managers);
 
         assertNotNull(api.open(SITE), "a manager of the site");
         assertNull(api.open("otherSite"), "a site the user does not manage");
