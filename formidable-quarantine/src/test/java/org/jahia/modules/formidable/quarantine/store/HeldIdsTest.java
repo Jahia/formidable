@@ -30,10 +30,13 @@ class HeldIdsTest {
         return Stream.of("site.a", "o'site", "a".repeat(70), "a site", "café", "site\uD83D\uDE00");
     }
 
-    /** Strings that JCR does not read as one plain name: a character that XML refuses, edge whitespace, braces. */
+    /**
+     * Strings that JCR does not read as one plain name: no name, a step of a path, a character that a name cannot
+     * hold, a character that XML refuses, edge whitespace, braces.
+     */
     static Stream<String> keysThatNameNoPlainNode() {
-        return Stream.of("a\nb", "a\r", "a\u0001", "\u0000", "a\uFFFE", "a\uD800", " a", "a ", "\ta", "{}siteB",
-                "a{b", "a}b");
+        return Stream.of("", ".", "..", "a/b", "a:b", "a[1]", "a]", "a|b", "a*",
+                "a\nb", "a\r", "a\u0001", "\u0000", "a\uFFFE", "a\uD800", " a", "a ", "\ta", "{}siteB", "a{b", "a}b");
     }
 
     @ParameterizedTest
