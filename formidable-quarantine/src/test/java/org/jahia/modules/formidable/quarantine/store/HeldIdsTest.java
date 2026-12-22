@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -24,9 +25,22 @@ class HeldIdsTest {
         assertEquals(ID, HeldIds.idOf("siteA", path));
     }
 
-    /** Keys that Jahia accepts for a site, as the run reads them: a dot, a quote, more than 64 characters. */
+    /** Keys that Jahia can accept for a site, as the run reads them: a dot, a quote, a space, more than 64 characters. */
     static Stream<String> keysThatJahiaAccepts() {
-        return Stream.of("site.a", "o'site", "a".repeat(70));
+        return Stream.of("site.a", "o'site", "a".repeat(70), "a site", "café", "site\uD83D\uDE00");
+    }
+
+    /** Strings that JCR does not read as one plain name: a character that XML refuses, edge whitespace, braces. */
+    static Stream<String> keysThatNameNoPlainNode() {
+        return Stream.of("a\nb", "a\r", "a\u0001", "\u0000", "a\uFFFE", "a\uD800", " a", "a ", "\ta", "{}siteB",
+                "a{b", "a}b");
+    }
+
+    @ParameterizedTest
+    @MethodSource("keysThatNameNoPlainNode")
+    void aKeyThatJcrDoesNotReadAsOnePlainNameNamesNothing(String siteKey) {
+        assertFalse(HeldIds.isNodeName(siteKey));
+        assertNull(HeldIds.pathOf(siteKey, ID));
     }
 
     @ParameterizedTest

@@ -51,8 +51,8 @@ public class RunServlet extends HttpServlet {
     static final String IGNORE_SCHEDULE_PARAMETER = "ignoreSchedule";
     /** A JCR identifier: no path separator, so the parameter names one folder of the tree. */
     private static final Pattern FORM_ID = Pattern.compile("[A-Fa-f0-9-]{1,64}");
-    /** The characters that a JCR name with no prefix cannot hold: the rule of the run for a site key. */
-    private static final String NOT_IN_A_NAME = "/:[]|*";
+    /** The characters that a JCR name with no prefix cannot hold, and the braces of an expanded name. */
+    private static final String NOT_IN_A_NAME = "/:[]|*{}";
 
     private final transient ServerAdministrators administrators;
     private final transient LongSupplier scheduledPeriod;
@@ -136,10 +136,15 @@ public class RunServlet extends HttpServlet {
         }
     }
 
-    /** Whether the site key can name one site node: not empty, not {@code .} or {@code ..}, none of {@code / : [ ] | *}. */
+    /** Whether the site key is one plain node name, as the run reads it: the rule of {@code HeldIds.isNodeName}. */
     static boolean namesANode(String siteKey) {
         return siteKey != null && !siteKey.isEmpty() && !".".equals(siteKey) && !"..".equals(siteKey)
-                && siteKey.chars().noneMatch(c -> NOT_IN_A_NAME.indexOf(c) >= 0);
+                && siteKey.strip().equals(siteKey) && siteKey.codePoints().allMatch(RunServlet::mayBeInAName);
+    }
+
+    private static boolean mayBeInAName(int c) {
+        boolean xmlChar = c <= 0xD7FF || (c >= 0xE000 && c <= 0xFFFD) || c >= 0x10000;
+        return xmlChar && !Character.isISOControl(c) && NOT_IN_A_NAME.indexOf(c) < 0;
     }
 
     static JSONObject report(RunReport report, RunnerSettings settings) {

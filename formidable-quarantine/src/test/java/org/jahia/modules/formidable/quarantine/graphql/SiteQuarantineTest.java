@@ -279,6 +279,10 @@ class SiteQuarantineTest {
         assertNull(api.open(""));
         assertNull(api.open("a/b"));
         assertNull(api.open("a:b"));
+        assertNull(api.open("a\u0001"));
+        assertNull(api.open("x\r\nforged"));
+        assertNull(api.open(" a"));
+        assertNull(api.open("{}siteB"));
         assertNull(api.open(null, GraphQLContext.newContext().build()));
         assertEquals(List.of(), asked);
     }

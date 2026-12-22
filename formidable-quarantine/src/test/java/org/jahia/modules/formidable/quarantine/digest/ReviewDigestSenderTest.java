@@ -513,4 +513,13 @@ class ReviewDigestSenderTest {
         assertEquals("https://www.digitall.example/jahia/jcontent/digitall/en/apps/formidableQuarantine",
                 atRoot.link(SITE, site(SITE_TITLE)));
     }
+
+    /** The screen decodes the site of its route, so the link encodes it as one segment of the path. */
+    @Test
+    void theLinkEncodesTheSiteKeyAsOneSegmentOfThePath() {
+        assertEquals("https://www.digitall.example/dx/jahia/jcontent/o%27site%20100%25%23%3F/en/apps/formidableQuarantine",
+                sender.link("o'site 100%#?", site(SITE_TITLE)));
+        assertEquals("https://www.digitall.example/dx/jahia/jcontent/caf%C3%A9.a/en/apps/formidableQuarantine",
+                sender.link("café.a", site(SITE_TITLE)));
+    }
 }

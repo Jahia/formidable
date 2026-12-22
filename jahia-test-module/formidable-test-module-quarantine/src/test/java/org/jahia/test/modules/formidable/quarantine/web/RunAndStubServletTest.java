@@ -155,6 +155,10 @@ class RunAndStubServletTest {
                 call(runServlet(true), "POST", null, Map.of("site", "..")).status());
         assertEquals(HttpServletResponse.SC_BAD_REQUEST,
                 call(runServlet(true), "POST", null, Map.of("site", "a:b")).status());
+        for (String notOnePlainName : List.of("{}siteB", "a\u0001", " a")) {
+            assertEquals(HttpServletResponse.SC_BAD_REQUEST,
+                    call(runServlet(true), "POST", null, Map.of("site", notOnePlainName)).status(), notOnePlainName);
+        }
         verify(run, never()).runNow(anyString(), any(), anyBoolean());
     }
 

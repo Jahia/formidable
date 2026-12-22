@@ -9,8 +9,8 @@ import java.util.regex.Pattern;
  */
 public final class HeldIds {
 
-    /** The characters that a JCR name with no prefix cannot hold. */
-    private static final String NOT_IN_A_NAME = "/:[]|*";
+    /** The characters that a JCR name with no prefix cannot hold, and the braces of an expanded name. */
+    private static final String NOT_IN_A_NAME = "/:[]|*{}";
     /** A JCR identifier of a form: no path separator. */
     private static final Pattern FORM_ID = Pattern.compile("[A-Fa-f0-9-]{1,64}");
     /** The path of a held submission below the root, as the store writes it: no other node, no relative segment. */
@@ -21,13 +21,18 @@ public final class HeldIds {
     }
 
     /**
-     * Whether the value can name one node of JCR with no prefix: not empty, not {@code .} or {@code ..}, and none of
-     * {@code / : [ ] | *}. The name of a site node always is, so a site key that passes names one child of
-     * {@code /sites}.
+     * Whether the value is one plain name of a JCR node, with no prefix: not empty, not {@code .} or {@code ..}, no
+     * whitespace at either end, none of {@code / : [ ] | * { }}, no control character and no character that XML
+     * refuses. The name of a site node always is, so a site key that passes names one child of {@code /sites}.
      */
     public static boolean isNodeName(String value) {
         return value != null && !value.isEmpty() && !".".equals(value) && !"..".equals(value)
-                && value.chars().noneMatch(c -> NOT_IN_A_NAME.indexOf(c) >= 0);
+                && value.strip().equals(value) && value.codePoints().allMatch(HeldIds::mayBeInAName);
+    }
+
+    private static boolean mayBeInAName(int c) {
+        boolean xmlChar = c <= 0xD7FF || (c >= 0xE000 && c <= 0xFFFD) || c >= 0x10000;
+        return xmlChar && !Character.isISOControl(c) && NOT_IN_A_NAME.indexOf(c) < 0;
     }
 
     public static boolean isFormId(String formId) {
