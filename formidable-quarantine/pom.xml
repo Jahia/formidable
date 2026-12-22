@@ -19,7 +19,7 @@
              the GraphQL schema of the platform. -->
         <jahia-depends>formidable-engine,graphql-dxm-provider</jahia-depends>
         <sonar.sources>src,package.json,pom.xml</sonar.sources>
-        <jahia-module-signature>MCwCFFlaoE810AG9xmUVpFFS+OsjJzt5AhQSfvCEWub1lsEgdN/LnJtOsLoEcQ==</jahia-module-signature>
+        <jahia-module-signature>MC0CFQCFOi0rJ1V4HmRLWsRDy4JHI8iNvgIUYhm/beUKTI3CvJ+hdMHYs4n0Ie0=</jahia-module-signature>
     </properties>
 
     <dependencies>
