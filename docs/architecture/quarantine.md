@@ -254,7 +254,8 @@ sequenceDiagram
   when the submission is no longer due.
 - The queries name the tree of a site in a string literal of JCR-SQL2, where a quote of the site key is doubled.
   So they read the tree of any site, whatever the length and the characters of its key. A run asked for a key that
-  cannot be the name of a node (empty, `.`, `..`, or with one of `/ : [ ] | *`) fails before it takes a lock.
+  is not one plain name of a node fails before it takes a lock: an empty key, `.`, `..`, a key with whitespace at
+  either end, a control character, a character that XML refuses, or one of `/ : [ ] | * { }`.
 - The search index of a server sees a submission that another server of the cluster saved only after a moment. A
   pass that runs in that moment leaves the submission to the next pass, one period later.
 - A pass that brings no new verdict waits for the back-off. The delay after the first attempt is
@@ -290,8 +291,8 @@ compare-and-set of every state move:
   submissions of the site. The lock keeps one pass at a time on a site across the cluster:
   - The lock is the node `runLock` under the root of the quarantine tree of the site. It stores the owner of the
     lock and the end of its lease. The lock service grants no lease that it did not write: it refuses the lock of a
-    site with no tree, and a lease whose tree went cannot be extended. It refuses a site key that cannot name a node,
-    and so does "run now": an empty key, `.`, `..`, or a key that holds one of `/ : [ ] | *`.
+    site with no tree, and a lease whose tree went cannot be extended. It refuses a site key that is not one plain
+    name of a node, and so does "run now", as the queries state.
   - A pass on a site with no tree, or with no form in its tree, answers an empty report and takes no lock. When an
     intake creates the tree during that check, that pass ran on nothing, and the next pass takes the lock.
   - The owner is the identifier of the server (`cluster.node.serverId`), a token that each start of the lock
@@ -612,7 +613,10 @@ named `formidableQuarantine(siteKey)`:
   `additionalAccordionAccess` and privileged access to it. A role of an earlier version, granted on a form, becomes a
   site role once, and loses its privileged access then.
 - Each field `formidableQuarantine(siteKey)` checks the permission on the site node of the live workspace, under the
-  session of the user, before it reads anything. A site with no live node has no manager. A grant and a removal of
+  session of the user, before it reads anything. A site with no live node has no manager. The API, the download
+  and the run accept the same site keys: any key that is one plain name of a node, of any length, so a key with a dot
+  or a quote too. Any other key, such as `..`, `a/b` or a key with a control character, opens nothing: it is refused
+  before any permission is looked up. A grant and a removal of
   the role both apply from the next login of the user, with no publication: the platform writes the role of a site
   to the live workspace too.
 - A failure of the repository during the check answers an error, never the answer of a user who does not manage the

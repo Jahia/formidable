@@ -1,6 +1,7 @@
-import {describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
     buttonsFor,
+    currentSiteKey,
     formatSize,
     isChangedUnderneath,
     offsetInsideList,
@@ -102,6 +103,40 @@ describe('siteKeyFromRoute', () => {
         expect(siteKeyFromRoute('/jahia/jcontent/digitall/en/apps/formidableQuarantine')).toBe('digitall');
         expect(siteKeyFromRoute('/dx/jahia/jcontent/digitall/en/apps/formidableQuarantine', '/dx')).toBe('digitall');
         expect(siteKeyFromRoute('/jahia/administration')).toBeUndefined();
+    });
+
+    it('reads every key that names a site node, as the pathname encodes it', () => {
+        expect(siteKeyFromRoute('/jahia/jcontent/site.a/en/apps/formidableQuarantine')).toBe('site.a');
+        expect(siteKeyFromRoute("/jahia/jcontent/o'site/en/apps/formidableQuarantine")).toBe("o'site");
+        expect(siteKeyFromRoute('/jahia/jcontent/a%20site/en/apps/formidableQuarantine')).toBe('a site');
+        expect(siteKeyFromRoute('/jahia/jcontent/100%25/en/apps/formidableQuarantine')).toBe('100%');
+    });
+
+    it('reads no site from a segment that is not percent-encoded', () => {
+        expect(siteKeyFromRoute('/jahia/jcontent/100%/en/apps/formidableQuarantine')).toBeUndefined();
+    });
+});
+
+describe('currentSiteKey', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    const at = (pathname: string) => {
+        vi.stubGlobal('location', {pathname});
+        vi.stubGlobal('contextJsParameters', {contextPath: '/dx', siteKey: 'digitall'});
+    };
+
+    it('reads the site of the route, and the site of the jContent context on any other page', () => {
+        at('/dx/jahia/jcontent/site.a/en/apps/formidableQuarantine');
+        expect(currentSiteKey()).toBe('site.a');
+        at('/dx/jahia/administration');
+        expect(currentSiteKey()).toBe('digitall');
+    });
+
+    it('opens no site for a route whose site segment is not percent-encoded', () => {
+        at('/dx/jahia/jcontent/100%/en/apps/formidableQuarantine');
+        expect(currentSiteKey()).toBeUndefined();
     });
 });
 

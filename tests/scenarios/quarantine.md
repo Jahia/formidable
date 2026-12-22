@@ -48,6 +48,8 @@ Specs:
   release.
 - `tests/cypress/e2e/quarantine/99-quarantine-operations.cy.ts` covers Q05,
   Q18, Q20 and Q24: the operations of a manager, the audit and the retention.
+- `tests/cypress/e2e/quarantine/101-quarantine-long-site-key.cy.ts` covers Q69:
+  a manager of a site with a 70-character key.
 
 ## Vocabulary
 
@@ -205,6 +207,7 @@ supertype in Q67, the control build removes that part and keeps the type:
 | Q49 | schedules no run: `RunSchedule.configure` with its body replaced by `job.unschedule();`. Q49 fails on the bound of its wait, the submission still `held` |
 | Q64 | keeps the scheduled run off: spec 86 with the period of its run set to 0. Q64 fails on the bound of its wait, both submissions still `held` |
 | Q67 | exports the quarantine tree with the site: `fmdbq:quarantineRoot` without the supertype `jmix:noImportExport`. Q67 fails by assertion on the types of the tree and on the full name |
+| Q69 | limits the manager side to site keys of 64 characters at most: `ManagerApi`, `PlatformManagers` and `HeldIds.pathOf` check the key with `[A-Za-z0-9_-]{1,64}` in place of `HeldIds.isNodeName`. Q69 fails by assertion: the screen of the site shows no row |
 
 ---
 
@@ -1192,6 +1195,28 @@ test site.
 - The sensitive fields name the password field
 - The form does not show its values, so the detail has no value section
 
+### Q69 — A manager of a site with a long key releases its submission — control
+
+Jahia limits the characters of a site key, by default, and not its length.
+
+**Steps:**
+1. As root, create a site whose key has 70 characters, enable the quarantine
+   on it, grant the manager role to a user, and publish the site.
+2. As root, create a form on that site with the stub check, submit it with a
+   file that the run sends to review, and run the quarantine of the site.
+3. As the manager, open the screen of that site, open the submission, press
+   Release, then confirm.
+4. As root, read the held submissions of the form.
+
+**Expected:**
+- The list holds the one submission of the site
+- After the confirmation, the status region says "Submission released"
+- The submission is `releasing` or `completed`, and its audit names the
+  manager for the release
+
+**Control:** on a build where the manager side allows site keys of 64
+characters at most, the screen shows no row.
+
 ---
 
 ## The review digest
@@ -1439,3 +1464,4 @@ test, and back to `none` at the end.
 | Q64 | the product runs alone: its own check and its scheduled run decide a held submission, with no test module but the template set |
 | Q65 | a removed manager loses the quarantine at the next login, with no publication of the site |
 | Q67 | a site export carries no value and no byte of a held submission |
+| Q69 | every site whose submissions the run holds has managers who can release them |

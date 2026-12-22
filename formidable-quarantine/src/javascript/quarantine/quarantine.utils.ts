@@ -141,20 +141,39 @@ const JCONTENT_APP_ROUTE = /^\/jahia\/jcontent\/([^/]+)\/[^/]+\/apps\//;
 /**
  * The site key of a jContent app route (`<contextPath>/jahia/jcontent/<siteKey>/<lang>/apps/...`), or undefined
  * elsewhere. The pathname carries the servlet context path, hence the prefix (the same rule as the Results page of
- * formidable-engine).
+ * formidable-engine), and percent-encodes the key.
  */
 export function siteKeyFromRoute(pathname: string, contextPath = ''): string | undefined {
     if (!pathname.startsWith(contextPath)) {
         return undefined;
     }
 
-    return JCONTENT_APP_ROUTE.exec(pathname.slice(contextPath.length))?.[1];
+    const encoded = JCONTENT_APP_ROUTE.exec(pathname.slice(contextPath.length))?.[1];
+    if (encoded === undefined) {
+        return undefined;
+    }
+
+    try {
+        return decodeURIComponent(encoded);
+    } catch {
+        // A malformed escape names no site
+        return undefined;
+    }
 }
 
-/** The site of the route, or the site of the jContent context when the route names none. */
+/**
+ * The site of a jContent app route, or the site of the jContent context on any other page. A route whose site
+ * segment does not decode opens no site.
+ */
 export function currentSiteKey(): string | undefined {
     const context = uiContext();
-    return siteKeyFromRoute(globalThis.location.pathname, context.contextPath ?? '') ?? context.siteKey;
+    const contextPath = context.contextPath ?? '';
+    const pathname = globalThis.location.pathname;
+    if (!JCONTENT_APP_ROUTE.test(pathname.slice(contextPath.length))) {
+        return context.siteKey;
+    }
+
+    return siteKeyFromRoute(pathname, contextPath);
 }
 
 /** A date of the API (ISO-8601, UTC) for a reader, in the language of the interface; the raw value when unreadable. */

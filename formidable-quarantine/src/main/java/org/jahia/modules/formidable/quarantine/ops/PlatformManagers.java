@@ -86,7 +86,7 @@ final class PlatformManagers implements Managers {
 
     /** The check of {@link #holds(JCRSessionWrapper, String, boolean, String...)}, in the live session of the user. */
     private boolean holds(String siteKey, String... permissions) {
-        if (!HeldIds.isSiteKey(siteKey) || request.currentUser() == null) {
+        if (!HeldIds.isNodeName(siteKey) || request.currentUser() == null) {
             return false;
         }
         JCRSessionWrapper session;

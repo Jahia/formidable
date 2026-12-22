@@ -104,8 +104,8 @@ public class ManagerApi {
             opened = new ConcurrentHashMap<>();
             request.put(OPENED, opened);
         }
-        // open(siteKey) never reads this map; a key that is not a site key opens nothing and is not looked up
-        return HeldIds.isSiteKey(siteKey) ? opened.computeIfAbsent(siteKey, this::open) : null;
+        // open(siteKey) never reads this map; a key that names no node opens nothing and is not looked up
+        return HeldIds.isNodeName(siteKey) ? opened.computeIfAbsent(siteKey, this::open) : null;
     }
 
     /**
@@ -117,7 +117,7 @@ public class ManagerApi {
     SiteQuarantine open(String siteKey) {
         boolean manager;
         try {
-            manager = HeldIds.isSiteKey(siteKey) && managers.mayManage(siteKey);
+            manager = HeldIds.isNodeName(siteKey) && managers.mayManage(siteKey);
         } catch (RuntimeException e) {
             // the class alone, as every failure of the API
             if (log.isWarnEnabled()) {

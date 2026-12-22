@@ -32,6 +32,8 @@ import org.jahia.modules.graphql.provider.dxm.DataFetchingException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.invocation.Invocation;
 import org.slf4j.Logger;
 
@@ -52,6 +54,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -215,12 +218,7 @@ class SiteQuarantineTest {
 
     @Test
     void theApiOpensTheQuarantineOfASiteToItsManagersAlone() {
-        ManagerApi api = new ManagerApi(managers, (siteKey, formId) -> facts);
-        api.setStore(stores);
-        api.setCheckStore(stores);
-        api.setQueries(stores);
-        api.setOperations(new QuarantineOperations());
-        api.setRetention(new QuarantineRetention());
+        ManagerApi api = api(managers);
 
         assertNotNull(api.open(SITE), "a manager of the site");
         assertNull(api.open("otherSite"), "a site the user does not manage");
@@ -231,6 +229,57 @@ class SiteQuarantineTest {
         assertNull(api.open(null), "no key");
         managers.managedSites.clear();
         assertNull(api.open(SITE), "a user who manages no site");
+    }
+
+    /** The API with its services, for the user that the managers answer for. */
+    private ManagerApi api(Managers users) {
+        ManagerApi api = new ManagerApi(users, (key, formId) -> facts);
+        api.setStore(stores);
+        api.setCheckStore(stores);
+        api.setQueries(stores);
+        api.setOperations(new QuarantineOperations());
+        api.setRetention(new QuarantineRetention());
+        return api;
+    }
+
+    /** The run holds and checks the submissions of every site whose key names a node: its managers open them too. */
+    @ParameterizedTest
+    @MethodSource("keysThatNameANode")
+    void theApiOpensASiteWhoseKeyNamesANodeToItsManagers(String siteKey) {
+        ManagerApi api = api(managers);
+        managers.managedSites.add(siteKey);
+
+        assertNotNull(api.open(siteKey), siteKey);
+        assertNotNull(api.open(siteKey, GraphQLContext.newContext().build()), siteKey);
+    }
+
+    /** A dot, a quote, a space, more than 64 characters. */
+    static Stream<String> keysThatNameANode() {
+        return Stream.of("site.a", "o'site", "with space", "a".repeat(70));
+    }
+
+    @Test
+    void theApiAsksNoPermissionForAKeyThatNamesNoNode() {
+        List<String> asked = new ArrayList<>();
+        Managers recording = new FakeManagers() {
+            @Override
+            public boolean mayManage(String siteKey) {
+                asked.add(siteKey);
+                return true;
+            }
+        };
+        ManagerApi api = api(recording);
+
+        assertNull(api.open(".."));
+        assertNull(api.open(""));
+        assertNull(api.open("a/b"));
+        assertNull(api.open("a:b"));
+        assertNull(api.open("a\u0001"));
+        assertNull(api.open("x\r\nforged"));
+        assertNull(api.open(" a"));
+        assertNull(api.open("{}siteB"));
+        assertNull(api.open(null, GraphQLContext.newContext().build()));
+        assertEquals(List.of(), asked);
     }
 
     @Test

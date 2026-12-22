@@ -49,9 +49,9 @@ public class RunServlet extends HttpServlet {
     static final String SITE_PARAMETER = "site";
     static final String FORM_PARAMETER = "form";
     static final String IGNORE_SCHEDULE_PARAMETER = "ignoreSchedule";
-    /** A site key, and a JCR identifier: no path separator, so the parameters name one folder of the tree. */
-    private static final Pattern SITE_KEY = Pattern.compile("[A-Za-z0-9_-]{1,64}");
+    /** A JCR identifier: no path separator, so the parameter names one folder of the tree. */
     private static final Pattern FORM_ID = Pattern.compile("[A-Fa-f0-9-]{1,64}");
+    private static final String SITE_OR_FORM_REFUSED = "the parameter site is required, and form names one form";
 
     private final transient ServerAdministrators administrators;
     private final transient LongSupplier scheduledPeriod;
@@ -101,9 +101,8 @@ public class RunServlet extends HttpServlet {
         }
         String site = req.getParameter(SITE_PARAMETER);
         String form = req.getParameter(FORM_PARAMETER);
-        if (site == null || !SITE_KEY.matcher(site).matches() || (form != null && !FORM_ID.matcher(form).matches())) {
-            JsonAnswers.answer(resp, HttpServletResponse.SC_BAD_REQUEST,
-                    JsonAnswers.error("the parameter site is required, and form names one form"));
+        if (site == null || (form != null && !FORM_ID.matcher(form).matches())) {
+            JsonAnswers.answer(resp, HttpServletResponse.SC_BAD_REQUEST, JsonAnswers.error(SITE_OR_FORM_REFUSED));
             return;
         }
         boolean ignoreSchedule = Boolean.parseBoolean(req.getParameter(IGNORE_SCHEDULE_PARAMETER));
@@ -127,6 +126,9 @@ public class RunServlet extends HttpServlet {
             log.warn("The run of the quarantine of site {} failed: {}", site, e.getMessage());
             JsonAnswers.answer(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     JsonAnswers.error("the quarantine tree could not be read"));
+        } catch (IllegalArgumentException e) {
+            // runNow refuses a key that cannot name a site node, before it reads anything
+            JsonAnswers.answer(resp, HttpServletResponse.SC_BAD_REQUEST, JsonAnswers.error(SITE_OR_FORM_REFUSED));
         } catch (RuntimeException e) {
             // the class alone: the message of an unexpected failure may quote a held value
             log.error("The run of the quarantine of site {} failed with {}", site, e.getClass().getName());

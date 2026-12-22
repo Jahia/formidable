@@ -5,12 +5,15 @@ import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.usermanager.JahiaGroupManagerService;
 import org.jahia.services.usermanager.JahiaUser;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import javax.jcr.AccessDeniedException;
 import javax.jcr.PathNotFoundException;
 import javax.jcr.RepositoryException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -120,6 +123,25 @@ class PlatformManagersTest {
         assertEquals(List.of("live"), request.workspaces, "the sessions asked for");
     }
 
+    /** Every key that names a site node is checked on that node, with the permission: a dot, a quote, 70 characters. */
+    @ParameterizedTest
+    @MethodSource("keysThatJahiaAccepts")
+    void theSiteOfAnyKeyThatNamesANodeIsCheckedForThePermission(String siteKey) throws Exception {
+        FakeRequest request = new FakeRequest();
+        JCRNodeWrapper site = node(true, false);
+        when(request.session.getNode("/sites/" + siteKey)).thenReturn(site);
+        PlatformManagers managers = new PlatformManagers(request);
+
+        assertFalse(managers.mayManage(siteKey), "the site, without the permission");
+        when(site.hasPermission(Managers.PERMISSION)).thenReturn(true);
+        assertTrue(managers.mayManage(siteKey), "the site, with the permission");
+        assertEquals(List.of("live", "live"), request.workspaces);
+    }
+
+    static Stream<String> keysThatJahiaAccepts() {
+        return Stream.of("site.a", "o'site", "a".repeat(70));
+    }
+
     @Test
     void aKeyThatIsNotASiteKeyManagesNothingAndOpensNoSession() throws Exception {
         FakeRequest request = new FakeRequest();
@@ -128,6 +150,8 @@ class PlatformManagersTest {
         PlatformManagers managers = new PlatformManagers(request);
 
         assertFalse(managers.mayManage("siteA/../siteB"));
+        assertFalse(managers.mayManage(".."));
+        assertFalse(managers.mayManage("site:A"));
         assertFalse(managers.mayManage(""));
         assertFalse(managers.mayAccessFiles(null));
         assertEquals(List.of(), request.workspaces);

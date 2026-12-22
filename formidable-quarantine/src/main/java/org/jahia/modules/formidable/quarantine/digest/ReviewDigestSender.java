@@ -23,6 +23,8 @@ import org.slf4j.LoggerFactory;
 import javax.jcr.RepositoryException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -354,6 +356,12 @@ public class ReviewDigestSender implements ReviewDigest {
             server = "https://" + site.serverName().trim();
         }
         String context = contextPath.get();
-        return server + (context == null ? "" : context) + String.format(ROUTE, siteKey, site.language());
+        return server + (context == null ? "" : context)
+                + String.format(ROUTE, pathSegment(siteKey), site.language());
+    }
+
+    /** URLEncoder writes a space as {@code +}, which a path reads as itself. */
+    private static String pathSegment(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
     }
 }

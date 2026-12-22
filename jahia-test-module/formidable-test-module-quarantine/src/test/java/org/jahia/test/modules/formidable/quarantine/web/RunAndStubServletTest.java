@@ -145,13 +145,37 @@ class RunAndStubServletTest {
     }
 
     @Test
-    void theRunRefusesASiteOrAFormThatNamesAPath() throws Exception {
+    void theRunRefusesNoSiteOrAFormThatNamesAPath() throws Exception {
         assertEquals(HttpServletResponse.SC_BAD_REQUEST, call(runServlet(true), "POST", null, Map.of()).status());
-        assertEquals(HttpServletResponse.SC_BAD_REQUEST,
-                call(runServlet(true), "POST", null, Map.of("site", "../users")).status());
         assertEquals(HttpServletResponse.SC_BAD_REQUEST,
                 call(runServlet(true), "POST", null, Map.of("site", SITE, "form", FORM_ID + "/2026")).status());
         verify(run, never()).runNow(anyString(), any(), anyBoolean());
+    }
+
+    /** The run of the product decides which key names a site node, and the endpoint answers its refusal as 400. */
+    @Test
+    void aSiteKeyThatTheRunRefusesIsABadRequest() throws Exception {
+        when(run.runNow(anyString(), any(), anyBoolean())).thenThrow(new IllegalArgumentException("Not a site key"));
+
+        for (String refused : List.of(SITE, "../users", "..", ".", "", "a:b", "a[1]", "a|b", "a*", "{}siteB",
+                "a\u0001", " a")) {
+            Call post = call(runServlet(true), "POST", null, Map.of("site", refused));
+
+            assertEquals(HttpServletResponse.SC_BAD_REQUEST, post.status(), refused);
+            assertEquals("the parameter site is required, and form names one form",
+                    new JSONObject(post.body()).getString("error"), refused);
+        }
+    }
+
+    /** The run of the product accepts every key that names a site node: a dot, a quote, more than 64 characters. */
+    @Test
+    void theRunRunsEverySiteWhoseKeyNamesANode() throws Exception {
+        for (String siteKey : List.of("site.a", "o'site", "a".repeat(70))) {
+            Call post = call(runServlet(true), "POST", null, Map.of("site", siteKey));
+
+            assertEquals(HttpServletResponse.SC_OK, post.status(), siteKey);
+            verify(run).runNow(siteKey, null, false);
+        }
     }
 
     @Test
