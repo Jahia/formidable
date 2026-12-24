@@ -16,6 +16,7 @@ import org.jahia.services.content.JCRSessionFactory;
 import org.jahia.services.content.JCRTemplate;
 import org.jahia.services.content.decorator.JCRSiteNode;
 import org.jahia.services.usermanager.JahiaUser;
+import org.jahia.settings.readonlymode.ReadOnlyModeException;
 import org.junit.jupiter.api.Test;
 
 import javax.jcr.RepositoryException;
@@ -23,6 +24,7 @@ import javax.servlet.http.HttpServletRequest;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -32,8 +34,11 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -456,7 +461,7 @@ class FormSubmissionPipelineTest {
         // read-only rejection — anywhere in the cause chain — and must surface as FMDB-014.
         FormSubmissionPipeline pipeline = newPipelineWithReadOnlyStatus(true);
         Throwable wrapped = new RepositoryException("save failed",
-                new org.jahia.settings.readonlymode.ReadOnlyModeException("read-only mode is enabled"));
+                new ReadOnlyModeException("read-only mode is enabled"));
 
         SubmissionException error = invokeActionFailure(pipeline, "fmdb:customAction", 1, 2, wrapped);
 
@@ -510,12 +515,88 @@ class FormSubmissionPipelineTest {
         FormSubmissionPipeline pipeline = newPipelineWithReadOnlyStatus(true);
         Throwable readOnly = new FormActionException(
                 "write refused", 500,
-                new org.jahia.settings.readonlymode.ReadOnlyModeException("read-only mode is enabled"));
+                new ReadOnlyModeException("read-only mode is enabled"));
 
         SubmissionException error = invokeActionFailure(pipeline, "fmdb:customAction", 0, 1, readOnly);
 
         assertEquals(ErrorCode.FMDB_014, error.errorCode);
         assertEquals(503, error.httpStatus());
+    }
+
+    @Test
+    void aRefusalTellsTheVisitorWhyWithTheStatusTheActionChose() throws Exception {
+        // Verifies FMDB-018 for any action, a plain one included: the visitor's text travels to the servlet, the
+        // action's status is kept, and the log keeps the internal message, never the visitor's.
+        FormSubmissionPipeline pipeline = newPipelineWithReadOnlyStatus(false);
+        Throwable refusal = FormActionException.refusal(429, "rate limit hit for ada@example.com", "Trop de tentatives.");
+
+        SubmissionException error = invokeActionFailure(pipeline, "fmdb:customAction", 0, 1, refusal);
+
+        assertEquals(ErrorCode.FMDB_018, error.errorCode);
+        assertEquals(429, error.httpStatus());
+        assertEquals("Trop de tentatives.", error.visitorMessage());
+        assertTrue(error.messages().isEmpty());
+        assertTrue(error.getMessage().endsWith(": rate limit hit for ada@example.com"), error.getMessage());
+        assertFalse(error.getMessage().contains("Trop de tentatives."), error.getMessage());
+    }
+
+    @Test
+    void aRefusalWithoutAnErrorStatusAnswersTheCodesOwn() throws Exception {
+        // Verifies the status rule of every action failure holds for a refusal that refusal() did not build, a
+        // module's own subclass: a status outside 400-599, below or above, falls back to FMDB-018's 422.
+        FormSubmissionPipeline pipeline = newPipelineWithReadOnlyStatus(false);
+        for (int status : new int[]{200, 600}) {
+            FormActionException legacy = new FormActionException("odd", status) {
+                @Override public String getVisitorMessage() { return "Non."; }
+            };
+
+            SubmissionException error = invokeActionFailure(pipeline, "fmdb:customAction", 0, 1, legacy);
+
+            assertEquals(ErrorCode.FMDB_018, error.errorCode, "status " + status);
+            assertEquals(422, error.httpStatus(), "status " + status);
+        }
+    }
+
+    @Test
+    void aBlankVisitorMessageKeepsTheFailureOpaque() throws Exception {
+        // Verifies a subclass whose getVisitorMessage() answers a blank text gets no empty text above the form: the
+        // failure stays FMDB-008, as a failure with no text does.
+        FormSubmissionPipeline pipeline = newPipelineWithReadOnlyStatus(false);
+        FormActionException blank = new FormActionException("odd", 422) {
+            @Override public String getVisitorMessage() { return " "; }
+        };
+
+        SubmissionException error = invokeActionFailure(pipeline, "fmdb:customAction", 0, 1, blank);
+
+        assertEquals(ErrorCode.FMDB_008, error.errorCode);
+        assertNull(error.visitorMessage());
+    }
+
+    @Test
+    void theMaintenanceCodeWinsOverARefusal() throws Exception {
+        // Verifies a refusal whose cause is the read-only rejection answers the maintenance code, with no text: the
+        // visitor reads the maintenance message, not the action's.
+        FormSubmissionPipeline pipeline = newPipelineWithReadOnlyStatus(true);
+        Throwable refusal = FormActionException.refusal(422, "write refused", "Réessayez.",
+                List.of(), new ReadOnlyModeException("read-only mode is enabled"));
+
+        SubmissionException error = invokeActionFailure(pipeline, "fmdb:customAction", 0, 1, refusal);
+
+        assertEquals(ErrorCode.FMDB_014, error.errorCode);
+        assertEquals(503, error.httpStatus());
+        assertNull(error.visitorMessage());
+    }
+
+    @Test
+    void anOpaqueFailureCarriesNoText() throws Exception {
+        // Verifies the plain FormActionException is unchanged: FMDB-008, nothing for the visitor.
+        FormSubmissionPipeline pipeline = newPipelineWithReadOnlyStatus(false);
+
+        SubmissionException error = invokeActionFailure(pipeline, "fmdb:customAction", 0, 1,
+                FormActionException.badRequest("missing field"));
+
+        assertEquals(ErrorCode.FMDB_008, error.errorCode);
+        assertNull(error.visitorMessage());
     }
 
     @Test
@@ -897,7 +978,7 @@ class FormSubmissionPipelineTest {
         HttpServletRequest req = mock(HttpServletRequest.class);
         if (declarationJson != null) {
             when(req.getHeader("X-Formidable-Logic-State")).thenReturn(java.util.Base64.getEncoder()
-                    .encodeToString(declarationJson.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                    .encodeToString(declarationJson.getBytes(StandardCharsets.UTF_8)));
         }
         return req;
     }

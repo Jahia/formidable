@@ -106,7 +106,8 @@ The `<Island>` is the SSR-to-client hydration boundary. **Props must be serialis
 
 The public API — custom actions, the submission response, the names of the content model — lives in `formidable-engine/src/main/java/org/jahia/modules/formidable/engine/api/`:
 - `FormAction.java` — strategy interface (`getNodeType()` + `execute()`)
-- `FormActionException.java` — exception with HTTP status (`badRequest()`, `serverError()`)
+- `FormActionException.java` — exception with HTTP status (`badRequest()`, `serverError()`), and `refusal()`, which tells the visitor why (`FMDB-018`)
+- `VisitorFieldMessage.java` — a message of a refusal under one field (`error()`, `warning()`)
 - `SubmittedFile.java` — file upload abstraction
 - `FieldAction.java` + `FieldActionRequest.java` + `FieldActionResult.java` — one field's value judged server-side, at the pre-check and at submission (`getNodeType()` + `execute()`); `consumesSensitiveValues()` (default `false`) is the opt-in to run on a sensitive field
 - `FieldActionTypes.java` — the field-action types a site offers, and `consumesSensitiveValues(type)` (a default method, `false`): whether the Java action registered for a type runs on a sensitive field, which the views ask
@@ -215,6 +216,10 @@ yarn format
 - Tests create JCR content via `addNode()`, navigate into the jContent preview iframe, assert against `fmdb-` CSS selectors
 - Disabled specs use `.cy.ts.disabled` extension
 - Scenario documents: `tests/scenarios/` (coverage summaries + regression scenarios)
+- **A feature a visitor or an author can try lands in the playground too**, in the same pull request: a form, a field
+  or an action in `tests/cypress/playground/provision-forms.play.ts` (both looks come from the same entry), and its row
+  in the playground table of `tests/README.md`, with the values to type. A Cypress spec proves the feature; the
+  playground is where a reviewer or QA tries it by hand.
 
 ## Skill Map
 

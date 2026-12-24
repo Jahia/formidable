@@ -133,8 +133,9 @@ export const resolveValidationMessage = (
 export interface ShowFieldErrorOptions {
 	/**
 	 * The message is HTML to render, not text: the contributor's rejection message of a field action,
-	 * interpolated and escaped server-side — trusted as every contributor rich text of the module is.
-	 * A constraint message stays text.
+	 * interpolated and escaped server-side — trusted as every contributor rich text of the module is —
+	 * or a form action's refusal text (FMDB-018), plain and escaped server-side. A constraint message
+	 * stays text.
 	 */
 	html?: boolean;
 }

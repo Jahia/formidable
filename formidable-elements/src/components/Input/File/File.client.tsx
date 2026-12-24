@@ -158,6 +158,8 @@ export default function FileInput(
 		fileInputRef.current.setCustomValidity("");
 		setSelectionNotice(null);
 		setSelectedFiles(dt.files.length > 0 ? dt.files : null);
+		// A change of files made in code fires no event: a refusal shown under the field would outlive it
+		fileInputRef.current.dispatchEvent(new Event('input', {bubbles: true}));
 	};
 
 	const acceptAttr = buildAcceptAttr(fileTypes);

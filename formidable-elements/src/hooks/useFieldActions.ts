@@ -75,6 +75,11 @@ const NEVER_ASKED_TYPES = new Set(['file', 'button', 'submit', 'reset', 'image']
 
 const wrapperOf = (control: Element): HTMLElement | null => control.closest<HTMLElement>(`[${FIELD_ACTION_MARKER}]`);
 
+// Every field has this wrapper, field action or not: a refused submission (FMDB-018) anchors errors on any field.
+const FIELD_WRAPPER = '[data-fmdb-node-name]';
+
+const fieldWrapperOf = (control: Element): HTMLElement | null => control.closest<HTMLElement>(FIELD_WRAPPER);
+
 // The root itself counts: a screen of One-at-a-time is the field's own wrapper, not a step around it.
 const wrappersOf = (root: HTMLElement): HTMLElement[] => [
 	...(root.hasAttribute(FIELD_ACTION_MARKER) ? [root] : []),
@@ -249,7 +254,7 @@ export function useFieldActions({formRef, fieldActionUrl, enabled, labels}: UseF
 		const onInput = (event: Event) => {
 			const control = event.target;
 			if (!isFormControl(control)) return;
-			const wrapper = wrapperOf(control);
+			const wrapper = fieldWrapperOf(control);
 			const controls = wrapper && controlsOfWrapper(wrapper);
 			if (!controls) return;
 			clearFieldActionValidity(controls);
@@ -263,7 +268,7 @@ export function useFieldActions({formRef, fieldActionUrl, enabled, labels}: UseF
 		// forgotten: its answer must not land on the value typed after the reset.
 		const onReset = () => {
 			sequencesRef.current.forEach((sequence, field) => sequencesRef.current.set(field, sequence + 1));
-			for (const wrapper of wrappersOf(form)) {
+			for (const wrapper of Array.from(form.querySelectorAll<HTMLElement>(FIELD_WRAPPER))) {
 				const controls = controlsOfWrapper(wrapper);
 				if (!controls) continue;
 				setPending(wrapper, controls, false, labels.checking);

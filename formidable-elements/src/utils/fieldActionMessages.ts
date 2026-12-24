@@ -4,8 +4,9 @@ export type FormControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaEle
 
 /**
  * One entry of the engine's `messages` array — the pre-check's answer and a refused submission carry
- * the same shape (docs/administration/error-codes.md): the level, the contributor's message rendered
- * and escaped server-side, the node name of the field it is about. Nothing else: the action behind it
+ * the same shape (docs/administration/error-codes.md): the level, the message rendered and escaped
+ * server-side — the contributor's for a field action, the action's own for a form action's refusal
+ * (FMDB-018) — and the node name of the field it is about. Nothing else: the action behind it
  * stays in the server logs.
  */
 export interface FieldMessage {
@@ -60,7 +61,7 @@ export const parseFieldMessages = (body: unknown): FieldMessage[] => {
 	});
 };
 
-/** The message as `setCustomValidity` wants it: the contributor's rich text without its markup. */
+/** The message as `setCustomValidity` wants it: its rich text without the markup. */
 export const plainText = (html: string): string =>
 	new DOMParser().parseFromString(html, 'text/html').body.textContent?.replaceAll(/\s+/g, ' ').trim() ?? '';
 
@@ -121,7 +122,7 @@ export const clearFieldActionValidity = (controls: FieldControls): void => {
 /**
  * Shows a field's messages under it and nothing of its earlier ones: the first error blocks — the
  * controls' customValidity carries its text, so the browser's constraint validation refuses the
- * submission until the value changes, and the error element shows the contributor's HTML — the
+ * submission until the value changes, and the error element shows the message's HTML — the
  * first warning advises. No message: the field's own messages gone, its validity as the field
  * actions found it.
  */
@@ -148,8 +149,9 @@ export const showFieldMessages = (controls: FieldControls, messages: FieldMessag
 
 /**
  * Anchors the messages of a refused submission on their fields, as the pre-check anchors its own.
- * Returns the anchor of the first field that got an error — for the focus — or null when no message
- * found its field in the form, in which case the caller falls back on the form's own error message: a
+ * Returns the anchor of the first field that got an error — for the focus — or null when no error
+ * found its field: none found one, or the anchored ones are warnings only. The caller then shows a
+ * message above the form: a form action's own text (FMDB-018), or else the form's error message — a
  * refusal the visitor cannot see is worse than a generic one.
  */
 export const anchorFieldMessages = (form: HTMLFormElement, messages: FieldMessage[]): FormControl | null => {

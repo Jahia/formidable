@@ -4,7 +4,7 @@ import {isSecretControl} from '~/utils/sensitiveFields';
 import {applyConditionalLogicVisibility, buildLogicStateHeader} from '~/utils/conditionalLogic';
 import {FORM_LOGIC_STATE_HEADER} from '~/utils/logicProviders';
 import {submitterTimeZone, TIME_ZONE_HEADER} from '~/utils/timeZone';
-import {anchorFieldMessages, type FieldMessage, parseFieldMessages} from '~/utils/fieldActionMessages';
+import {anchorFieldMessages, fieldActionRefusalsIn, type FieldMessage, fieldControlsOf, parseFieldMessages, showFieldMessages} from '~/utils/fieldActionMessages';
 import {type CaptchaHandle} from '~/components/Form/Captcha.client';
 
 interface SubmissionLabels {
@@ -22,6 +22,8 @@ const MAINTENANCE_ERROR_CODE = 'FMDB-014';
 // under the field like one — the contributor's message anchored there, the focus moved, no global
 // error box, no code on screen. The pre-check is a courtesy; this is the authority saying the same.
 const FIELD_ACTION_REFUSED_CODE = 'FMDB-015';
+// A form action refused the submission and said why (ADR-0002).
+const ACTION_REFUSED_CODE = 'FMDB-018';
 /** How long a redirect may leave the page in place before the spinner stops and the success message shows. */
 const REDIRECT_FALLBACK_MS = 3000;
 /** The longest a redirect waits for the promises the listeners of the submitted event handed to `waitUntil`. */
@@ -160,6 +162,8 @@ interface Rejection {
 	errorCode?: string;
 	actionsProgress?: {completed: number; total: number};
 	messages: FieldMessage[];
+	/** The text of a form action's refusal (FMDB-018), escaped by the server. */
+	userMessage?: string;
 }
 
 /** The rejection a non-2xx body carries; a body that is not JSON says nothing. */
@@ -172,6 +176,7 @@ function readRejection(responseText: string): Rejection {
 				? {completed: body.actionsCompleted, total: body.actionsTotal}
 				: undefined,
 			messages: parseFieldMessages(body),
+			userMessage: typeof body.userMessage === 'string' && body.userMessage.trim() ? body.userMessage : undefined,
 		};
 	} catch {
 		return {messages: []};
@@ -266,6 +271,9 @@ export function useFormSubmission({
 	// A submission in progress, from the pre-validation to the answer: a second click meanwhile is
 	// ignored. The spinner does that once it shows; the field actions settle before it does.
 	const inFlightRef = useRef(false);
+	// The fields a form action's refusal wrote under. Its warning blocks nothing, so typing keeps it: a
+	// reset or the field action's next answer lifts it, and otherwise the next attempt, which clears it here
+	const actionAnchoredFieldsRef = useRef<string[]>([]);
 
 	const handleSubmit = async (event: FormEvent<HTMLFormElement>, preValidate?: PreValidate) => {
 		event.preventDefault();
@@ -278,6 +286,12 @@ export function useFormSubmission({
 		const form = event.currentTarget;
 
 		try {
+			// Before the field actions answer again, so their fresh warnings stay. A standing refusal still blocks.
+			if (fieldActionRefusalsIn(form).length === 0) {
+				actionAnchoredFieldsRef.current.forEach(field => showFieldMessages(fieldControlsOf(form, field), []));
+				actionAnchoredFieldsRef.current = [];
+			}
+
 			if (preValidate && !(await preValidate())) return;
 
 			setIsLoading(true);
@@ -437,7 +451,7 @@ export function useFormSubmission({
 	};
 
 	/** What the visitor sees of a rejection — or of a request that never got an answer. */
-	const showRejection = (form: HTMLFormElement, {errorCode, actionsProgress, messages}: Rejection, error: unknown) => {
+	const showRejection = (form: HTMLFormElement, {errorCode, actionsProgress, messages, userMessage}: Rejection, error: unknown) => {
 		clearSecrets(form);
 		if (errorCode === MAINTENANCE_ERROR_CODE) {
 			// Its own message type, not 'error': an error keeps the form on screen
@@ -449,18 +463,25 @@ export function useFormSubmission({
 			captchaRef.current?.reset();
 			return;
 		}
-		// A rejection naming fields (a field action's refusal, or too many answers on one field)
-		// is shown where the visitor can act on it: under the field, focused. The refusal of a
-		// field action is then all there is to say — no global box; the other codes keep theirs
-		// under the anchored message. A message that found no field falls through to the box:
-		// a refusal the visitor cannot see is worse than a generic one.
+		// A message that names a field goes under it, focused. A message that found no field falls
+		// through to the text above the form: a refusal the visitor cannot see is worse than a generic one.
 		const refused = messages.length > 0 ? anchorFieldMessages(form, messages) : null;
+		if (errorCode === ACTION_REFUSED_CODE) {
+			actionAnchoredFieldsRef.current = [...new Set(messages.map(({field}) => field))];
+		}
 		if (refused) {
 			onRefused?.(refused);
 			if (errorCode === FIELD_ACTION_REFUSED_CODE) {
 				captchaRef.current?.reset();
 				return;
 			}
+		}
+		// the server escaped userMessage
+		if (errorCode === ACTION_REFUSED_CODE && userMessage) {
+			setMessage(`<span class="fmdb-message-code">${ACTION_REFUSED_CODE}</span>: ${userMessage}`);
+			setMessageType('error');
+			captchaRef.current?.reset();
+			return;
 		}
 		setMessage(globalErrorMessage(form, errorCode, actionsProgress));
 		setMessageType('error');

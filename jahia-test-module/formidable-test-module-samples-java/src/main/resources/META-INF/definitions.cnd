@@ -65,6 +65,11 @@
 
 [fmdbsample:sensitiveNonConsumerAction] > jnt:content, fmdbmix:formAction, mix:title
 
+// A contextual form action that refuses and tells the visitor why (FMDB-018): the text above the form only on a form
+// without a vatNumber field, or with messages under vatNumber, phone and a field no form declares otherwise. Its
+// texts come from this module's bundle through core's Messages, in the submission's locale.
+[fmdbsample:refusingAction] > jnt:content, fmdbmix:formAction, mix:title
+
 // A field action that opts in to sensitive values from its Java class (consumesSensitiveValues): the only kind the
 // engine runs on a sensitive field, such as the password input. A password policy, refusing a value without a digit.
 [fmdbsample:passwordPolicyAction] > jnt:content, fmdbmix:fieldAction, mix:title

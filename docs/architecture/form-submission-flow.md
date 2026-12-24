@@ -89,6 +89,7 @@ Browser
 
        └─ { "success": true, ...entries of the response enrichers, "redirect", "userMessage" }
           or { "success": false, "errorCode": "FMDB-XXX" }
+          or { "success": false, "errorCode": "FMDB-018", "userMessage", "messages"? }   (an action's refusal)
   └─ show success or error message
 ```
 
@@ -183,7 +184,8 @@ above 65535 or one that is not a number. The island's check agrees with both rul
 `formidable-engine/src/test/resources/redirect-targets.json`, which the tests of both sides read.
 
 The servlet writes the redirect, of either kind, as `redirect` and the message as `userMessage` (HTML-escaped) in the
-`200` body, after the enrichers, which cannot take these keys. A rejected submission carries neither.
+`200` body, after the enrichers, which cannot take these keys. A rejected submission carries no redirect, whatever an
+earlier action asked; it carries a `userMessage` only when an action refused and said why (below).
 
 The island fires `formidable:submitted`, with `{formId, response, waitUntil}` as detail. A listener that sends a
 request the page must not cancel, such as the jExperience form event, hands a promise to `waitUntil(promise)`
@@ -203,7 +205,36 @@ during the dispatch; a call after the dispatch is ignored. Then:
 - without one, it waits for the rest of the minimum feedback pause, shows `userMessage` instead of the form's
   submission message when there is one, and resets the form.
 
-A failure of a contextual action is the opaque `FMDB-008`, as for a plain action.
+### A refusal that tells the visitor why
+
+A failure of an action, contextual or plain, is the opaque `FMDB-008`: the visitor reads the form's error message and
+the code. An action that wants the visitor to know why it refused throws `FormActionException.refusal(...)` instead,
+which carries, beside the log message, three things
+([ADR-0002](../adr/0002-form-action-refusal-carries-a-form-message-and-optional-field-messages.md) records why a
+refusal has both kinds of message):
+
+| Part | What it carries |
+|---|---|
+| visitor message | mandatory: the plain text above the form, already translated in the submission's locale; a blank one makes the failure opaque |
+| field messages | optional: `VisitorFieldMessage`s, each a level (`ERROR` or `WARNING`), the node name of a field and a plain text |
+| status | the action's own, 400-599: `refusal(...)` refuses any other, and a module's subclass that carries another answers the code's 422 |
+
+The pipeline answers `FMDB-018`, unless the refusal's cause is the read-only rejection, which keeps `FMDB-014` and
+carries no text. It reads the visitor message through `getVisitorMessage()`, so a module's own subclass that declares
+that getter is told to the visitor as it is. It drops some field messages.
+A blank text, or a field the form does not declare, is dropped with a warning that names the action type; a
+field the logic hides is dropped at debug level. A hidden input keeps its message, as a field action's refusal does. The text above the form still explains. An action that held sensitive values keeps its texts on the redacted path, under the same
+duty as its message: no text ever holds a secret.
+
+The servlet writes the visitor message as `userMessage` and the field messages in `messages`, both HTML-escaped,
+the field messages in the shape a field action's refusal has ([error codes](../administration/error-codes.md)). The
+island clears the secrets, anchors the field messages as it anchors a field action's (an error blocks the next submit
+until the visitor changes that value or a field action accepts it, a warning advises), and shows `FMDB-018: <text>` in place of the form's error
+message, the code in `.fmdb-message-code`. The form stays on screen for the next attempt.
+
+A refusal stops the actions after it like any action failure, and `actionsCompleted` reports how many ran; the
+[how-to](../extension/how-to-create-form-action.md#tell-the-visitor-why-formactionexceptionrefusal) states where an
+action that may refuse goes in the list.
 
 > **DoS mitigation (defence in depth):**
 - Gate 0: cross-origin requests are rejected before the multipart pipeline starts
@@ -659,7 +690,9 @@ To add a new action type, see `AGENTS.md` → *Form action pipeline*.
 
 Failed submissions return `{ "success": false, "errorCode": "FMDB-XXX" }`, plus
 `actionsCompleted` / `actionsTotal` when the failure happened inside the action pipeline —
-the client shows that progress under the error message.
+the client shows that progress under the error message. A refusal that tells the visitor why (`FMDB-018`) adds
+`userMessage` and, when it names fields, `messages`; its text replaces the form's error message, and the client shows
+no progress ([A refusal that tells the visitor why](#a-refusal-that-tells-the-visitor-why)).
 Detailed reasons are written to server logs only. See `docs/administration/error-codes.md` for the full glossary.
 
 ---
@@ -698,6 +731,7 @@ the same-origin `formidable-submit` Security Filter is the CSRF control for this
 | `formidable-engine/.../actions/form/email/SendEmailContentFormAction.java` | Sends the submitted form content by email; can optionally attach validated uploaded files, capped by action-level and global upload limits |
 | `formidable-engine/.../api/FormAction.java` | Interface implemented by each action type |
 | `formidable-engine/.../api/ContextualFormAction.java` | An action with the context and a result; `sensitiveFieldsConsumed(actionNode)`, which returns a `SensitiveFields`, is its opt-in to sensitive values |
+| `formidable-engine/.../api/FormActionException.java` | How an action fails: opaque (`FMDB-008`), or a `refusal(...)` that tells the visitor why (`FMDB-018`), with optional `VisitorFieldMessage`s |
 | `formidable-engine/.../api/SensitiveFields.java` | The sensitive fields an action reads: `none()`, the default, or `all()`. A final class with a private constructor, so no module builds a selection of its own |
 | `formidable-engine/.../config/formactions/FormActionsConfigService.java` | Reads the form actions theme; resolves forward targets by ID (CAPTCHA verification is `CaptchaConfigService.verifyCaptcha`)
 
