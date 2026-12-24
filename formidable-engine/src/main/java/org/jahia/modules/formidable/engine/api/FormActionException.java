@@ -72,7 +72,8 @@ public class FormActionException extends Exception {
      *
      * @param httpStatus      the response status, an error status (400-599): 422 is the usual choice, 429 for a rate limit
      * @param internalMessage what the server log says, never sent to the browser; never a secret
-     * @param visitorMessage  the plain text the visitor reads, already translated; never blank
+     * @param visitorMessage  the plain text the visitor reads, already translated. A blank one, such as an empty translation,
+     *                        makes the failure opaque ({@code FMDB-008}), with the same status and log message
      */
     public static FormActionException refusal(int httpStatus, String internalMessage, String visitorMessage) {
         return refusal(httpStatus, internalMessage, visitorMessage, List.of(), null);
@@ -98,9 +99,6 @@ public class FormActionException extends Exception {
      */
     public static FormActionException refusal(int httpStatus, String internalMessage, String visitorMessage,
                                               List<VisitorFieldMessage> fieldMessages, Throwable cause) {
-        if (visitorMessage == null || visitorMessage.isBlank()) {
-            throw new IllegalArgumentException("A refusal tells the visitor why: the visitor message is required");
-        }
         if (httpStatus < 400 || httpStatus > 599) {
             throw new IllegalArgumentException("A refusal answers an error status (400-599), not " + httpStatus);
         }

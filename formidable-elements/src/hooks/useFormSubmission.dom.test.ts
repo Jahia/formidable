@@ -2,6 +2,7 @@
 import {type FormEvent} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import '~/utils/testSupport/cssEscape';
+import {anchorFieldMessages} from '~/utils/fieldActionMessages';
 import {SUBMITTED_EVENT, useFormSubmission} from './useFormSubmission';
 
 /**
@@ -654,6 +655,26 @@ describe('useFormSubmission: a form action that refuses and says why', () => {
 
 		expect(form.querySelectorAll('.fmdb-validation-warning')).toHaveLength(1);
 		expect(form.querySelector('.fmdb-validation-warning')!.textContent).toBe('Check the country prefix');
+	});
+
+	it('keeps the warning a field action draws while the next attempt is validated', async () => {
+		const {handleSubmit} = hookOn(FIELDS);
+		const form = document.querySelector('form')!;
+		const refused = refusal('Check the fields below.', [{level: 'warning', field: 'phone', html: 'Old'}]);
+		const first = handleSubmit(eventOn(form));
+		await settled();
+		requests[0].answer(422, refused);
+		await first;
+
+		const second = handleSubmit(eventOn(form), () => {
+			anchorFieldMessages(form, [{level: 'warning', field: 'phone', html: 'Fresh'}]);
+			return true;
+		});
+		await settled();
+		requests[1].answer(422, refusal('Check your details.'));
+		await second;
+
+		expect(form.querySelector('.fmdb-validation-warning')!.textContent).toBe('Fresh');
 	});
 
 	it('keeps the form\'s own error message, as before, for a refusal that carries no text', async () => {

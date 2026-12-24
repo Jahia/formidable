@@ -143,10 +143,14 @@ class FormActionApiTest {
     }
 
     @Test
-    void aRefusalAlwaysTellsTheVisitorWhy() {
-        // Verifies the text above the form is mandatory, the status is an error status, and a field message names its
-        // field and has a text.
-        assertThrows(IllegalArgumentException.class, () -> FormActionException.refusal(422, "x", " "));
+    void aRefusalWithABlankTextKeepsTheActionsFailure() {
+        // Verifies a blank text, such as an empty translation, keeps the action's status, log message and cause; the
+        // status is an error status, and a field message names its field.
+        IllegalStateException cause = new IllegalStateException("crm down");
+        FormActionException blank = FormActionException.refusal(401, "x", " ", List.of(), cause);
+        assertEquals(401, blank.getHttpStatus());
+        assertEquals("x", blank.getMessage());
+        assertSame(cause, blank.getCause());
         for (int status : new int[]{200, 302, 399, 600}) {
             assertThrows(IllegalArgumentException.class, () -> FormActionException.refusal(status, "x", "Try later."),
                     String.valueOf(status));
@@ -154,10 +158,7 @@ class FormActionApiTest {
         for (int status : new int[]{400, 599}) {
             assertEquals(status, FormActionException.refusal(status, "x", "Try later.").getHttpStatus());
         }
-        List<VisitorFieldMessage> fieldMessages = List.of(VisitorFieldMessage.error("vat", "Invalid."));
-        assertThrows(IllegalArgumentException.class, () -> FormActionException.refusal(422, "x", null, fieldMessages));
         assertThrows(IllegalArgumentException.class, () -> VisitorFieldMessage.error(" ", "Invalid."));
-        assertThrows(IllegalArgumentException.class, () -> VisitorFieldMessage.warning("vat", ""));
     }
 
     @Test

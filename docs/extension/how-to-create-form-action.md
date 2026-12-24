@@ -241,10 +241,11 @@ throw FormActionException.refusal(422, "CRM rejected the field vatNumber", text(
 ```
 
 - The text above the form is still required: it explains the refusal when the visitor scrolls past the fields.
-- An `error` marks the field invalid, and the visitor must change its value before the form submits again. Use it for
+- An `error` marks the field invalid, and the form does not submit again until the visitor changes its
+  value, or a field action of the field accepts it. Use it for
   "this value is wrong", never for "try again later". A `warning` advises and blocks nothing.
-- The field is its node name, as the form submits it. The engine drops a message for a field the visitor does not see
-  (not in the form, or hidden by conditional logic), and keeps the text above the form.
+- The field is its node name, as the form submits it. The engine drops a message for a field that is not in the form
+  or that conditional logic hides, and keeps the text above the form.
 - Do not name a field when doing so gives a hint, such as a password field on a failed sign-in. When your contributors
   should choose between the text alone and the fields, offer a property on your action node and pick the call from it.
 

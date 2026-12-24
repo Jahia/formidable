@@ -726,7 +726,8 @@ class FormSubmissionPipelineContextualActionsTest {
                         VisitorFieldMessage.warning("phone", "Format international"),
                         VisitorFieldMessage.error("hiddenCompany", "Société inconnue"),
                         VisitorFieldMessage.error("campaign", "Campagne inconnue"),
-                        VisitorFieldMessage.error("notAField", "Ignoré")));
+                        VisitorFieldMessage.error("notAField", "Ignoré"),
+                        VisitorFieldMessage.warning("phone", " ")));
         Contextual refusing = new Contextual("t:crm", null, refusal);
         FormSubmissionPipeline pipeline = pipeline(List.of(refusing), resolved("t:crm"), values());
         FormFieldMetadataCollector.Result metadata = declared("vat", "phone", "hiddenCompany");
@@ -816,6 +817,29 @@ class FormSubmissionPipelineContextualActionsTest {
         assertNull(error.visitorMessage());
         assertTrue(error.messages().isEmpty());
         assertSame(broken, error.getCause());
+    }
+
+    @Test
+    void aGetterThatThrowsTheSecretDoesNotLogIt() throws Exception {
+        // Verifies the log of a failing getter is redacted when the action held sensitive values.
+        FormActionException broken = new FormActionException("Sign-in failed", 401) {
+            @Override public String getVisitorMessage() { throw new IllegalStateException(SECRET); }
+        };
+        Contextual consumer = new Contextual("t:signin", SensitiveFields.all(), FormActionResult.none(), broken);
+        FormSubmissionPipeline pipeline = pipeline(List.of(consumer), resolved("t:signin"), signUpValues(), Set.of("password"));
+
+        PrintStream previous = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+        try {
+            assertThrows(SubmissionException.class, () -> dispatch(pipeline));
+        } finally {
+            System.setErr(previous);
+        }
+
+        String log = captured.toString(StandardCharsets.UTF_8);
+        assertTrue(log.contains("its visitor message could not be read"), log);
+        assertFalse(log.contains(SECRET), log);
     }
 
     @Test

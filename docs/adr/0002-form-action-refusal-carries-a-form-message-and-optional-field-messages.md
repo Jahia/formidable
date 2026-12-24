@@ -39,4 +39,4 @@ Chosen option: "A form-level message, mandatory, with optional messages anchored
 
 ### Confirmation
 
-Unit tests of the pipeline and the servlet check the error code, the escaped form-level message and the anchored messages, and DOM tests of the island check the banner and the anchors. Review confirms that the response carries no message for a field the submitted form does not show.
+Unit tests of the pipeline and the servlet check the error code, the escaped form-level message and the anchored messages, and DOM tests of the island check the banner and the anchors. Review confirms that the response carries no message for a field that the submitted form does not declare or that conditional logic hides.

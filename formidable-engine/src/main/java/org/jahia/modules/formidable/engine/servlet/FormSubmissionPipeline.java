@@ -887,7 +887,7 @@ class FormSubmissionPipeline {
             } catch (RuntimeException e) {
                 // a subclass may override getVisitorMessage(): its failure must not replace the action's own
                 log.warn("[FormSubmissionPipeline] Action '{}' refused, but its visitor message could not be read: "
-                        + "answering {}.", nodeType, ErrorCode.FMDB_008, e);
+                        + "answering {}.", nodeType, ErrorCode.FMDB_008, logged == cause ? e : redacted(e, false));
             }
             if (text != null && !text.isBlank()) {
                 return new SubmissionException(actionFailed(nodeType, executed, total) + reason, executed, total, logged,
@@ -902,8 +902,8 @@ class FormSubmissionPipeline {
     /**
      * The messages of a refusal that the visitor can read under their field, escaped as the response carries them. A
      * message whose field the form does not declare is dropped with a warning, since the action named a field it cannot
-     * write under; one whose field the logic hides is dropped quietly, since the visitor cannot see that field. The
-     * refusal's text above the form still explains.
+     * write under, and so is one with a blank text; one whose field the logic hides is dropped quietly, since the
+     * visitor cannot see that field. The refusal's text above the form still explains.
      */
     private List<FieldActionMessage> shownFieldMessages(List<VisitorFieldMessage> fieldMessages, String nodeType) {
         List<FieldActionMessage> shown = new ArrayList<>();
@@ -913,6 +913,9 @@ class FormSubmissionPipeline {
             if (info == null) {
                 log.warn("[FormSubmissionPipeline] Action '{}' refused with a message for field '{}', which the form does "
                         + "not declare: dropped.", nodeType, field);
+            } else if (message.text() == null || message.text().isBlank()) {
+                log.warn("[FormSubmissionPipeline] Action '{}' refused with a blank message for field '{}': dropped.",
+                        nodeType, field);
             } else if (logicEvaluator != null && logicEvaluator.isHidden(field)) {
                 log.debug("[FormSubmissionPipeline] Action '{}' refused with a message for field '{}', which the visitor "
                         + "does not see: dropped.", nodeType, field);

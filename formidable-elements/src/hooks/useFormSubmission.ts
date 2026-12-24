@@ -4,7 +4,7 @@ import {isSecretControl} from '~/utils/sensitiveFields';
 import {applyConditionalLogicVisibility, buildLogicStateHeader} from '~/utils/conditionalLogic';
 import {FORM_LOGIC_STATE_HEADER} from '~/utils/logicProviders';
 import {submitterTimeZone, TIME_ZONE_HEADER} from '~/utils/timeZone';
-import {anchorFieldMessages, type FieldMessage, fieldControlsOf, parseFieldMessages, showFieldMessages} from '~/utils/fieldActionMessages';
+import {anchorFieldMessages, fieldActionRefusalsIn, type FieldMessage, fieldControlsOf, parseFieldMessages, showFieldMessages} from '~/utils/fieldActionMessages';
 import {type CaptchaHandle} from '~/components/Form/Captcha.client';
 
 interface SubmissionLabels {
@@ -286,6 +286,12 @@ export function useFormSubmission({
 		const form = event.currentTarget;
 
 		try {
+			// Before the field actions answer again, so their fresh warnings stay. A standing refusal still blocks.
+			if (fieldActionRefusalsIn(form).length === 0) {
+				actionAnchoredFieldsRef.current.forEach(field => showFieldMessages(fieldControlsOf(form, field), []));
+				actionAnchoredFieldsRef.current = [];
+			}
+
 			if (preValidate && !(await preValidate())) return;
 
 			setIsLoading(true);
@@ -332,8 +338,6 @@ export function useFormSubmission({
 		// must not read next to a stale "An error occurred" above the form.
 		setMessage(null);
 		setMessageType(null);
-		actionAnchoredFieldsRef.current.forEach(field => showFieldMessages(fieldControlsOf(form, field), []));
-		actionAnchoredFieldsRef.current = [];
 
 		try {
 			// Visibility was last applied on an input event, but the visitor may have

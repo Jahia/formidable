@@ -215,21 +215,21 @@ refusal has both kinds of message):
 
 | Part | What it carries |
 |---|---|
-| visitor message | mandatory: the plain text above the form, already translated in the submission's locale |
+| visitor message | mandatory: the plain text above the form, already translated in the submission's locale; a blank one makes the failure opaque |
 | field messages | optional: `VisitorFieldMessage`s, each a level (`ERROR` or `WARNING`), the node name of a field and a plain text |
 | status | the action's own, 400-599: `refusal(...)` refuses any other, and a module's subclass that carries another answers the code's 422 |
 
 The pipeline answers `FMDB-018`, unless the refusal's cause is the read-only rejection, which keeps `FMDB-014` and
 carries no text. It reads the visitor message through `getVisitorMessage()`, so a module's own subclass that declares
-that getter is told to the visitor as it is. It keeps a field message only when its field is a field of the submitted
-form that the visitor sees. A field the form does not declare is dropped with a warning that names the action type; a
+that getter is told to the visitor as it is. It drops some field messages.
+A blank text, or a field the form does not declare, is dropped with a warning that names the action type; a
 field the logic hides is dropped at debug level. A hidden input keeps its message, as a field action's refusal does. The text above the form still explains. An action that held sensitive values keeps its texts on the redacted path, under the same
 duty as its message: no text ever holds a secret.
 
 The servlet writes the visitor message as `userMessage` and the field messages in `messages`, both HTML-escaped,
 the field messages in the shape a field action's refusal has ([error codes](../administration/error-codes.md)). The
 island clears the secrets, anchors the field messages as it anchors a field action's (an error blocks the next submit
-until the visitor changes that value, a warning advises), and shows `FMDB-018: <text>` in place of the form's error
+until the visitor changes that value or a field action accepts it, a warning advises), and shows `FMDB-018: <text>` in place of the form's error
 message, the code in `.fmdb-message-code`. The form stays on screen for the next attempt.
 
 A refusal stops the actions after it like any action failure, and `actionsCompleted` reports how many ran; the
